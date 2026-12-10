@@ -25,6 +25,23 @@ final class TextChunkerTests: XCTestCase {
         XCTAssertTrue(chunks.allSatisfy { $0.count <= TextChunker.maxChunkLength })
         XCTAssertEqual(chunks.joined(separator: " "), paragraph)
     }
+
+    func testRealSentencesSplitAtSentenceEnds() {
+        let sentence = "The old house stood at the end of the lane, quiet and patient, as it had for a hundred years."
+        let paragraph = Array(repeating: sentence, count: 30).joined(separator: " ")
+        let chunks = TextChunker.chunks(from: paragraph)
+        XCTAssertGreaterThan(chunks.count, 1)
+        XCTAssertTrue(chunks.allSatisfy { $0.hasSuffix(".") })
+        XCTAssertTrue(chunks.allSatisfy { $0.count <= TextChunker.maxChunkLength })
+    }
+
+    func testOneHugeSentenceSplitsAtWords() {
+        let huge = Array(repeating: "word", count: 600).joined(separator: " ")
+        let chunks = TextChunker.chunks(from: huge)
+        XCTAssertGreaterThan(chunks.count, 1)
+        XCTAssertTrue(chunks.allSatisfy { $0.count <= TextChunker.maxChunkLength })
+        XCTAssertEqual(chunks.joined(separator: " "), huge)
+    }
 }
 
 final class BookTests: XCTestCase {

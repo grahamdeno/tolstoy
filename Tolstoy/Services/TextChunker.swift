@@ -22,11 +22,9 @@ enum TextChunker {
     static func split(_ paragraph: String) -> [String] {
         guard paragraph.count > maxChunkLength else { return [paragraph] }
 
-        var sentences: [String] = []
-        paragraph.enumerateSubstrings(in: paragraph.startIndex..., options: .bySentences) { sub, _, _, _ in
-            if let s = sub?.trimmingCharacters(in: .whitespaces), !s.isEmpty { sentences.append(s) }
-        }
-        if sentences.isEmpty { sentences = [paragraph] }
+        // Split after . ! ? (optionally followed by a closing quote or bracket) and whitespace.
+        // Any single sentence still over the limit is split at word boundaries.
+        let sentences = sentenceSplit(paragraph).flatMap { wordSplit($0) }
 
         var result: [String] = []
         var current = ""
@@ -38,6 +36,38 @@ enum TextChunker {
             } else {
                 result.append(current)
                 current = sentence
+            }
+        }
+        if !current.isEmpty { result.append(current) }
+        return result
+    }
+
+    private static let sentenceEnd = try! NSRegularExpression(pattern: #"(?<=[.!?]["'”’)\]]?)\s+"#)
+
+    static func sentenceSplit(_ text: String) -> [String] {
+        let ns = text as NSString
+        var pieces: [String] = []
+        var start = 0
+        for match in sentenceEnd.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+            pieces.append(ns.substring(with: NSRange(location: start, length: match.range.location - start)))
+            start = match.range.location + match.range.length
+        }
+        pieces.append(ns.substring(from: start))
+        return pieces.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    static func wordSplit(_ sentence: String) -> [String] {
+        guard sentence.count > maxChunkLength else { return [sentence] }
+        var result: [String] = []
+        var current = ""
+        for word in sentence.split(separator: " ") {
+            if current.isEmpty {
+                current = String(word)
+            } else if current.count + 1 + word.count <= maxChunkLength {
+                current += " " + word
+            } else {
+                result.append(current)
+                current = String(word)
             }
         }
         if !current.isEmpty { result.append(current) }
