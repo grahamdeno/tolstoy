@@ -47,7 +47,7 @@ jobs:
             -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.name }}" \
             CODE_SIGNING_ALLOWED=NO \
             | tee xcodebuild.log | grep -E '(Test Case|Executed|error:|BUILD|TEST)' || true
-          grep -q "** TEST SUCCEEDED **" xcodebuild.log
+          grep -qF "TEST SUCCEEDED" xcodebuild.log
       - name: Upload log
         if: always()
         uses: actions/upload-artifact@v4
