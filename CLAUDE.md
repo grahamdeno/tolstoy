@@ -10,9 +10,16 @@ Follows Graham's product playbook, version 1.5.0 (grahamdeno/playbook). Read `ru
 | Branch, workflow or path | Effect |
 |---|---|
 | `.github/workflows/ci.yml` | Tests only. Uploads nothing, deploys nothing. |
+| `testflight` branch (`.github/workflows/testflight.yml`) | **Uploads a build to TestFlight** (internal only). Push to it only on Graham's "Test build [version] from [commit]" go. |
 
-Nothing in this repo uploads a build or deploys anything yet. A TestFlight workflow will be added on Graham's first
-"test build" go and listed here before it is merged.
+Nothing deploys anything. Merging to `main` uploads nothing.
+
+## App Store
+
+- App Store Connect record: **Tolstoy: Read Aloud**, Apple ID 6845759888, SKU `tolstoy-ios`, bundle ID
+  `com.grahamdeno.tolstoy` (created 2026-12-10). Plain "Tolstoy" is taken by another account.
+- Home screen name: Tolstoy.
+- TestFlight secrets (set by Grok): `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `APPLE_TEAM_ID`.
 
 ## Standing chats (only these)
 
