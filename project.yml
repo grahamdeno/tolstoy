@@ -1,0 +1,56 @@
+name: Tolstoy
+options:
+  bundleIdPrefix: com.grahamdeno
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Tolstoy:
+    type: application
+    platform: iOS
+    sources:
+      - Tolstoy
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.grahamdeno.tolstoy
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: Tolstoy/Info.plist
+      properties:
+        CFBundleDisplayName: Tolstoy
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UIBackgroundModes:
+          - audio
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+  TolstoyTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - TolstoyTests
+    dependencies:
+      - target: Tolstoy
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.grahamdeno.tolstoy.tests
+schemes:
+  Tolstoy:
+    build:
+      targets:
+        Tolstoy: all
+        TolstoyTests: [test]
+    test:
+      targets:
+        - TolstoyTests

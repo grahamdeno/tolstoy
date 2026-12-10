@@ -1,0 +1,133 @@
+import AVFoundation
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var keyInput = ""
+    @State private var keySaved = false
+    @State private var voices: [AVSpeechSynthesisVoice] = []
+    @State private var personalVoiceStatus = AVSpeechSynthesizer.personalVoiceAuthorizationStatus
+    @State private var previewSynth = AVSpeechSynthesizer()
+
+    var body: some View {
+        @Bindable var settings = settings
+
+        NavigationStack {
+            Form {
+                Section {
+                    if settings.hasAPIKey {
+                        Label("API key saved on this iPhone", systemImage: "checkmark.seal")
+                        Button("Remove key", role: .destructive) {
+                            Keychain.deleteAPIKey()
+                            settings.refreshKeyState()
+                        }
+                    } else {
+                        SecureField("sk-ant-…", text: $keyInput)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Button("Save key") {
+                            if Keychain.saveAPIKey(keyInput) {
+                                keyInput = ""
+                                settings.refreshKeyState()
+                            }
+                        }
+                        .disabled(keyInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                        Link("Get a key from the Claude Console", destination: URL(string: "https://console.anthropic.com/settings/keys")!)
+                    }
+                } header: {
+                    Text("Claude API key")
+                } footer: {
+                    Text("Stored in this iPhone's Keychain. Only used to send page images to Anthropic for conversion. Usage is billed to your Anthropic account.")
+                }
+
+                Section {
+                    Picker("Model", selection: $settings.model) {
+                        ForEach(TranscriptionModel.allCases) { model in
+                            Text(model.label).tag(model)
+                        }
+                    }
+                } header: {
+                    Text("Converting pages")
+                } footer: {
+                    Text("Sonnet handles old type, columns and footnotes best. Haiku costs less and suits clean, modern scans.")
+                }
+
+                Section {
+                    Picker("Voice", selection: $settings.voiceIdentifier) {
+                        Text("System default").tag(String?.none)
+                        ForEach(voices, id: \.identifier) { voice in
+                            Text(VoiceList.label(for: voice)).tag(Optional(voice.identifier))
+                        }
+                    }
+                    Button("Hear a sample") { previewVoice() }
+
+                    if personalVoiceStatus == .notDetermined {
+                        Button("Use my Personal Voice") {
+                            AVSpeechSynthesizer.requestPersonalVoiceAuthorization { status in
+                                Task { @MainActor in
+                                    personalVoiceStatus = status
+                                    voices = VoiceList.available()
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Listening")
+                } footer: {
+                    Text("Voices run on your iPhone; nothing you listen to leaves it. For the most natural sound, download a Premium or Enhanced voice in Settings > Accessibility > Read & Speak > Voices.")
+                }
+
+                Section {
+                    Text("Page images go to Anthropic only to be turned into text. Your books, their text and your listening stay on this iPhone. Tolstoy has no account, no tracking and no analytics.")
+                        .font(.footnote)
+                } header: {
+                    Text("Privacy")
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .onAppear { voices = VoiceList.available() }
+        }
+    }
+
+    private func previewVoice() {
+        previewSynth.stopSpeaking(at: .immediate)
+        let utterance = AVSpeechUtterance(string: "This is how your books will sound.")
+        utterance.rate = settings.speechRate
+        if let id = settings.voiceIdentifier {
+            utterance.voice = AVSpeechSynthesisVoice(identifier: id)
+        }
+        previewSynth.speak(utterance)
+    }
+}
+
+enum VoiceList {
+    /// Voices for the phone's language, best quality first, Personal Voice at the top.
+    static func available(language: String = AVSpeechSynthesisVoice.currentLanguageCode()) -> [AVSpeechSynthesisVoice] {
+        let prefix = String(language.prefix(2))
+        return AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language.hasPrefix(prefix) }
+            .sorted { a, b in
+                let ap = a.voiceTraits.contains(.isPersonalVoice), bp = b.voiceTraits.contains(.isPersonalVoice)
+                if ap != bp { return ap }
+                if a.quality != b.quality { return a.quality.rawValue > b.quality.rawValue }
+                return a.name < b.name
+            }
+    }
+
+    static func label(for voice: AVSpeechSynthesisVoice) -> String {
+        if voice.voiceTraits.contains(.isPersonalVoice) { return "\(voice.name) (Personal Voice)" }
+        switch voice.quality {
+        case .premium: return "\(voice.name) (Premium)"
+        case .enhanced: return "\(voice.name) (Enhanced)"
+        default: return voice.name
+        }
+    }
+}
