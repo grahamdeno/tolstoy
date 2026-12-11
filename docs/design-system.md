@@ -1,8 +1,6 @@
 # Tolstoy design
 
-Warm paper and ink, with a serif for reading and the system font for controls. The icon is a bay of a library: wooden shelves, cloth and leather spines, and a brass rolling ladder.
-
-Source for the icon: `scripts/render-app-icon.py`. It writes the three opaque 1024 PNGs in `AppIcon.appiconset` (default, dark, tinted). There is no alpha channel.
+Warm paper and ink, with a serif for reading and the system font for controls. The icon is a glass book with a ribbon of light. It is a raster asset: the three opaque 1024 PNGs in `AppIcon.appiconset` (default, dark, tinted). There is no alpha channel, and nothing in the repo redraws them.
 
 ## Color
 

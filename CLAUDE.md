@@ -43,7 +43,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, VoiceOver actions for every gesture
   ("Listen from here"), AA contrast, no guilt mechanics.
 - **Design:** tokens and components are in `docs/design-system.md`. Reading text is a serif. Controls use the system
-  font. Text size, line spacing, and theme sit on top of Dynamic Type. The icon source is `scripts/render-app-icon.py`.
+  font. Text size, line spacing, and theme sit on top of Dynamic Type. The icon is the raster set in `AppIcon.appiconset`.
 
 ## Build
 
