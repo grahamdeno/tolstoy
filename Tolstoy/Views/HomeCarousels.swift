@@ -240,31 +240,61 @@ struct WantMenu: View {
     }
 }
 
-/// "Put this book on this shelf?" from Apple Intelligence. Accept files it (creating the shelf if new); Decline dismisses it.
-struct ShelfSuggestionCard: View {
-    let suggestion: ShelfSuggestion
+/// One shelf from Claude's plan: its name, its books (all ticked), Accept or Decline.
+struct ShelfGroupCard: View {
+    let group: ShelfGroupSuggestion
     let remaining: Int
 
     @Environment(Library.self) private var library
     @Environment(ShelfSuggestionQueue.self) private var queue
+    @State private var chosen: Set<UUID> = []
+    @State private var ready = false
 
     var body: some View {
-        let title = library.book(id: suggestion.bookID)?.title ?? "This book"
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 Image(systemName: "sparkles").foregroundStyle(Theme.accent).accessibilityHidden(true)
-                Text(remaining > 1 ? "Shelf suggestion, 1 of \(remaining)" : "Shelf suggestion")
+                Text(remaining > 1 ? "Suggested shelf, 1 of \(remaining)" : "Suggested shelf")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.secondary)
             }
-            Text("Put \(Text(title).italic()) on \(Text(suggestion.shelfName).bold())\(suggestion.shelfID == nil ? Text(" (new shelf)") : Text(""))?")
-                .font(.body)
-                .foregroundStyle(Theme.ink)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(group.name)
+                    .font(.system(.title3, design: .serif).weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                Text(group.shelfID == nil ? "new shelf" : "your shelf")
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondary)
+            }
+            ForEach(group.bookIDs, id: \.self) { id in
+                let title = library.book(id: id)?.title ?? "Removed item"
+                Button {
+                    if chosen.contains(id) { chosen.remove(id) } else { chosen.insert(id) }
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: chosen.contains(id) ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(chosen.contains(id) ? Theme.accent : Theme.secondary)
+                            .accessibilityHidden(true)
+                        Text(title)
+                            .font(.system(.body, design: .serif))
+                            .foregroundStyle(Theme.ink)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(title)
+                .accessibilityAddTraits(chosen.contains(id) ? .isSelected : [])
+            }
             HStack(spacing: 12) {
-                Button("Accept") { queue.accept(suggestion) }
-                    .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
-                Button("Decline") { queue.decline(suggestion) }
+                Button(chosen.count == group.bookIDs.count ? "Accept" : "Accept \(chosen.count)") {
+                    queue.accept(group, books: chosen)
+                }
+                .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
+                .disabled(chosen.isEmpty)
+                Button("Decline") { queue.decline(group) }
                     .buttonStyle(.bordered)
                     .tint(Theme.accent)
                     .frame(minHeight: 44)
@@ -274,5 +304,8 @@ struct ShelfSuggestionCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .contain)
+        .onAppear {
+            if !ready { chosen = Set(group.bookIDs); ready = true }
+        }
     }
 }

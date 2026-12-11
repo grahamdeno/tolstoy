@@ -89,8 +89,20 @@ struct LibraryView: View {
                     .padding(.horizontal, 16)
                 }
 
-                if let suggestion = shelfSuggestions.pending.first {
-                    ShelfSuggestionCard(suggestion: suggestion, remaining: shelfSuggestions.pending.count)
+                if let group = shelfSuggestions.pending.first {
+                    ShelfGroupCard(group: group, remaining: shelfSuggestions.pending.count)
+                        .id(group.id)
+                        .padding(.horizontal, 16)
+                } else if shelfSuggestions.isWorking {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Claude is sorting your library…").foregroundStyle(Theme.secondary)
+                    }
+                    .padding(.horizontal, 16)
+                } else if let error = shelfSuggestions.lastError {
+                    Label(error, systemImage: "exclamationmark.circle")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.warning)
                         .padding(.horizontal, 16)
                 }
 
@@ -131,17 +143,17 @@ struct LibraryView: View {
                     }
                     .buttonStyle(.bordered)
                     .tint(Theme.accent)
-                    if ShelfSuggestionQueue.isAvailable {
+                    if settings.hasAPIKey {
                         Button {
                             shelfSuggestions.suggest(includeDeclined: true)
                         } label: {
-                            Label(shelfSuggestions.isWorking ? "Sorting…" : "Suggest", systemImage: "sparkles")
+                            Label(shelfSuggestions.isWorking ? "Sorting…" : "Sort", systemImage: "sparkles")
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered)
                         .tint(Theme.accent)
                         .disabled(shelfSuggestions.isWorking)
-                        .accessibilityLabel("Suggest shelves with Apple Intelligence")
+                        .accessibilityLabel("Sort my library onto shelves with Claude")
                     }
                     NavigationLink(value: LibraryRoute.collection(.all)) {
                         Label("All \(library.books.count)", systemImage: "square.grid.2x2")
@@ -155,7 +167,6 @@ struct LibraryView: View {
             }
             .padding(.vertical, 12)
         }
-        .onAppear { shelfSuggestions.suggest() }
     }
 
     /// Items for the carousel: most recently opened first, then anything else with converted pages.

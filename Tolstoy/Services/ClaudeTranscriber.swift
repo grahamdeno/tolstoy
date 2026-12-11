@@ -495,3 +495,38 @@ extension ClaudeChat {
         return try await oneShot(book: book, aroundPage: chapterInText ? chapter : 0, prompt: prompt, maxTokens: 700)
     }
 }
+
+// MARK: - Shelf plan
+
+extension ClaudeChat {
+    /// One request that plans shelves for a list of books. Titles and short openings only.
+    func planShelves(prompt: String) async throws -> String {
+        var request = URLRequest(url: ClaudeTranscriber.endpoint)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 120
+        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+        request.setValue(ClaudeTranscriber.apiVersion, forHTTPHeaderField: "anthropic-version")
+        request.setValue("application/json", forHTTPHeaderField: "content-type")
+        let body: [String: Any] = [
+            "model": model.rawValue,
+            "max_tokens": 4000,
+            "system": "You organize a reader's library into a few well-named shelves. Reply with JSON only.",
+            "messages": [["role": "user", "content": prompt]],
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        do {
+            let (data, response) = try await session.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else { throw ClaudeTranscriber.error(status: status, body: data) }
+            return try ClaudeTranscriber.parseText(from: data)
+        } catch let e as TranscribeError {
+            throw e
+        } catch let urlError as URLError where urlError.code == .cancelled {
+            throw CancellationError()
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw TranscribeError.network(error.localizedDescription)
+        }
+    }
+}

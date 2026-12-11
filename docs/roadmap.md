@@ -264,6 +264,18 @@ so that my library sorts itself with my say-so.
 
 Approved by Graham 2026-12-11.
 
+## v0.9.4 Shelf sorting with Claude (approved 2026-12-11)
+
+Graham found the Apple Intelligence suggestions put books on the wrong shelves. Item 24 now uses Claude:
+
+- One request plans shelves for the whole library (books on no shelf), using what Claude knows about each title and a
+  short opening (front matter skipped). It reuses existing shelves and aims for a small set, about 5 to 10.
+- The home screen shows one shelf at a time: its name, "new shelf" or "your shelf", and its books, all ticked.
+  Untick any, then Accept (files the ticked ones, creating the shelf if new) or Decline. Unticked books count as declined.
+- Runs from the Sort button (includes books declined before) and for newly added books. It no longer runs on every
+  library open, since each run costs a little on the reader's key.
+- Privacy: titles and short openings go to Anthropic for this. Apple Intelligence is no longer used.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.
