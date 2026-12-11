@@ -152,8 +152,6 @@ final class Library {
         books.first { $0.id == id }
     }
 
-    /// Imports a PDF picked from Files. Handles security-scoped URLs.
-    @discardableResult
     /// Imports a PDF or an EPUB picked from Files.
     @discardableResult
     func importFile(from url: URL) throws -> Book {
@@ -188,6 +186,8 @@ final class Library {
     /// "Chapter" for EPUBs, "Page" for PDFs.
     func unitName(for bookID: UUID) -> String { isEPUB(bookID) ? "Chapter" : "Page" }
 
+    /// Imports a PDF picked from Files. Handles security-scoped URLs.
+    @discardableResult
     func importPDF(from url: URL) throws -> Book {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
