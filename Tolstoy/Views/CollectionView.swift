@@ -10,6 +10,7 @@ struct CollectionView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(ConversionQueue.self) private var conversion
     @Environment(SpeechPlayer.self) private var player
+    @Environment(ShelfSuggestionQueue.self) private var shelfSuggestions
     @Environment(\.dismiss) private var dismiss
 
     @State private var dialogs = LibraryDialogState()
@@ -95,6 +96,7 @@ struct CollectionView: View {
                 }
             }
             if outcome.added.count == 1, let only = outcome.added.first { openedBookID = only.id }
+            shelfSuggestions.suggest(for: outcome.added.map(\.id))
             importNotice = outcome.notice
         }
         .sheet(isPresented: $addingToShelf) {
