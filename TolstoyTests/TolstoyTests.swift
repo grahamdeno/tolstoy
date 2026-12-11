@@ -221,3 +221,47 @@ final class LibraryAddButtonTests: XCTestCase {
         XCTAssertTrue(LibraryView.showsToolbarAdd(bookCount: 40))
     }
 }
+
+@MainActor
+final class ConversionLineTests: XCTestCase {
+    func testMergeKeepsOrderAndSkipsDuplicatesAndActive() {
+        let a = UUID(), b = UUID(), c = UUID(), d = UUID()
+        let merged = ConversionQueue.merged(waiting: [b], adding: [a, b, c, d], active: a)
+        XCTAssertEqual(merged, [b, c, d])
+    }
+
+    func testNextInLineSkipsMissingAndFinishedBooks() {
+        var done = Book(title: "Done", pageCount: 1)
+        done.pages[0].text = "x"
+        let todo = Book(title: "Todo", pageCount: 2)
+        let later = Book(title: "Later", pageCount: 1)
+        let missing = UUID()
+        let pick = ConversionQueue.nextInLine(waiting: [missing, done.id, todo.id, later.id], books: [done, todo, later])
+        XCTAssertEqual(pick.next, todo.id)
+        XCTAssertEqual(pick.remaining, [later.id])
+    }
+
+    func testNextInLineEmpty() {
+        let pick = ConversionQueue.nextInLine(waiting: [], books: [])
+        XCTAssertNil(pick.next)
+        XCTAssertEqual(pick.remaining, [])
+    }
+}
+
+final class ImportSummaryTests: XCTestCase {
+    func testAllAddedGivesNoMessage() {
+        XCTAssertNil(LibraryView.ImportSummary.message(failures: [], total: 5))
+    }
+
+    func testSingleFailureShowsReasonOnly() {
+        let f = LibraryView.ImportSummary.Failure(fileName: "a.pdf", reason: "That PDF has no pages.")
+        XCTAssertEqual(LibraryView.ImportSummary.message(failures: [f], total: 1), "That PDF has no pages.")
+    }
+
+    func testSomeFailuresListEachFile() {
+        let f1 = LibraryView.ImportSummary.Failure(fileName: "a.pdf", reason: "No pages.")
+        let f2 = LibraryView.ImportSummary.Failure(fileName: "b.pdf", reason: "Unreadable.")
+        let message = LibraryView.ImportSummary.message(failures: [f1, f2], total: 5)
+        XCTAssertEqual(message, "2 of 5 files couldn't be added.\na.pdf: No pages.\nb.pdf: Unreadable.")
+    }
+}

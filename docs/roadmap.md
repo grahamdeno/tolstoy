@@ -65,6 +65,23 @@ Steps: build (Sonnet), review (Opus), phone check (Graham).
 
 Approved by Graham 2026-12-11.
 
+### 13. Add several PDFs at once
+
+As a reader, I want to pick several PDFs in Files at once, so that I can bring in a whole shelf of books in one go.
+
+Acceptance criteria:
+- Given I tap Add, when I select several PDFs in Files, then each becomes a book in my library.
+- Given several were added and a key is saved, then they convert one at a time, in the order picked, without me
+  starting each one.
+- Given one file was picked, then its book opens straight away; given several, I stay on the library.
+- Given some files fail, then one message names each failed file and why; the others are still added.
+- Removing a book takes it out of the line; Pause stops the line; converted pages are kept.
+
+Out of scope: folders, the share sheet, converting several books at the same time.
+Steps: build (Opus, at Graham's direction), review (Fable), phone check (Graham).
+
+Approved by Graham 2026-12-11.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.

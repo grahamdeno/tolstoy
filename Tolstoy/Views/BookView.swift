@@ -142,11 +142,19 @@ struct BookView: View {
                         .font(.footnote)
                         .foregroundStyle(theme.secondary.color)
                         .fixedSize(horizontal: false, vertical: true)
-                } else if conversion.isRunning {
-                    Text("Another book is converting. It will finish first.")
+                } else if conversion.isWaiting(bookID) {
+                    Text("In line to convert. It starts when the books ahead of it finish.")
                         .font(.footnote)
                         .foregroundStyle(theme.secondary.color)
                         .fixedSize(horizontal: false, vertical: true)
+                } else if conversion.isRunning && !book.isFullyConverted {
+                    Button("Convert after the current book") {
+                        conversion.enqueue([bookID])
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .tint(theme.accent.color)
+                    .frame(minHeight: 44)
                 } else if !book.isFullyConverted {
                     Button(book.convertedCount == 0 ? "Convert pages" : "Continue converting") {
                         conversion.start(bookID: bookID)

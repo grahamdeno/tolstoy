@@ -10,6 +10,7 @@ struct LibraryView: View {
     @State private var showImporter = false
     @State private var showSettings = false
     @State private var importError: String?
+    @State private var importErrorTitle = "Couldn't add that file"
     @State private var pendingDelete: Book?
     @State private var path: [UUID] = []
 
@@ -46,13 +47,13 @@ struct LibraryView: View {
                     }
                 }
             }
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf]) { result in
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf], allowsMultipleSelection: true) { result in
                 handleImport(result)
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
             }
-            .alert("Couldn't add that file", isPresented: Binding(
+            .alert(importErrorTitle, isPresented: Binding(
                 get: { importError != nil },
                 set: { if !$0 { importError = nil } }
             )) {
@@ -77,6 +78,21 @@ struct LibraryView: View {
     }
 
     static func showsToolbarAdd(bookCount: Int) -> Bool { bookCount > 0 }
+
+    enum ImportSummary {
+        struct Failure: Equatable {
+            let fileName: String
+            let reason: String
+        }
+
+        /// Nil when everything was added. Otherwise one line per file that failed.
+        static func message(failures: [Failure], total: Int) -> String? {
+            guard !failures.isEmpty else { return nil }
+            if total == 1, let only = failures.first { return only.reason }
+            let lines = failures.map { "\($0.fileName): \($0.reason)" }.joined(separator: "\n")
+            return "\(failures.count) of \(total) files couldn't be added.\n\(lines)"
+        }
+    }
 
     private var emptyState: some View {
         VStack(spacing: 20) {
@@ -170,23 +186,32 @@ struct LibraryView: View {
         )
     }
 
-    private func handleImport(_ result: Result<URL, Error>) {
+    private func handleImport(_ result: Result<[URL], Error>) {
         switch result {
-        case .success(let url):
-            do {
-                let book = try library.importPDF(from: url)
-                path.append(book.id)
-                if settings.hasAPIKey { conversion.start(bookID: book.id) }
-            } catch {
-                importError = error.localizedDescription
+        case .success(let urls):
+            var added: [Book] = []
+            var failures: [ImportSummary.Failure] = []
+            for url in urls {
+                do {
+                    added.append(try library.importPDF(from: url))
+                } catch {
+                    failures.append(.init(fileName: url.lastPathComponent, reason: error.localizedDescription))
+                }
             }
+            // Convert in the order the files were picked.
+            if settings.hasAPIKey { conversion.enqueue(added.map(\.id)) }
+            // One book opens straight away; several stay on the library so you can see them all.
+            if added.count == 1, let only = added.first { path.append(only.id) }
+            importErrorTitle = urls.count > 1 ? "Some files weren't added" : "Couldn't add that file"
+            importError = ImportSummary.message(failures: failures, total: urls.count)
         case .failure(let error):
+            importErrorTitle = "Couldn't add that file"
             importError = error.localizedDescription
         }
     }
 
     private func remove(_ book: Book) {
-        if conversion.isConverting(book.id) { conversion.stop() }
+        conversion.remove(bookID: book.id)
         if player.isActive(for: book.id) { player.stop() }
         library.delete(bookID: book.id)
         pendingDelete = nil
