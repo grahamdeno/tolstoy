@@ -78,7 +78,8 @@ final class Library {
     // MARK: Kinds
 
     func kind(of book: Book) -> LibraryKind {
-        kindOverrides[book.id] ?? LibraryKind.guess(pageCount: book.pageCount)
+        if let set = kindOverrides[book.id] { return set }
+        return isEPUB(book.id) ? .book : LibraryKind.guess(pageCount: book.pageCount)
     }
 
     func setKind(_ kind: LibraryKind, for bookID: UUID) {
@@ -153,6 +154,40 @@ final class Library {
 
     /// Imports a PDF picked from Files. Handles security-scoped URLs.
     @discardableResult
+    /// Imports a PDF or an EPUB picked from Files.
+    @discardableResult
+    func importFile(from url: URL) throws -> Book {
+        if url.pathExtension.lowercased() == "epub" { return try importEPUB(from: url) }
+        return try importPDF(from: url)
+    }
+
+    /// EPUBs already hold their text: every chapter is ready at once, and nothing goes to Claude.
+    @discardableResult
+    func importEPUB(from url: URL) throws -> Book {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let data = try Data(contentsOf: url)
+        let id = UUID()
+        do {
+            let content = try EPUBReader.read(data) { [store] image in try? store.saveFigure(image, bookID: id) }
+            let title = content.title ?? url.deletingPathExtension().lastPathComponent
+            var book = Book(id: id, title: title, pageCount: content.chapters.count)
+            for (i, text) in content.chapters.enumerated() { book.pages[i].text = text }
+            try store.storeEPUB(data, cover: content.cover, for: id)
+            try store.save(book)
+            books.insert(book, at: 0)
+            return book
+        } catch {
+            try? store.delete(id: id)
+            throw error
+        }
+    }
+
+    func isEPUB(_ bookID: UUID) -> Bool { store.isEPUB(bookID) }
+
+    /// "Chapter" for EPUBs, "Page" for PDFs.
+    func unitName(for bookID: UUID) -> String { isEPUB(bookID) ? "Chapter" : "Page" }
+
     func importPDF(from url: URL) throws -> Book {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }

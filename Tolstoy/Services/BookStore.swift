@@ -20,6 +20,19 @@ struct BookStore {
         folder(for: id).appendingPathComponent("source.pdf")
     }
 
+    func epubURL(for id: UUID) -> URL {
+        folder(for: id).appendingPathComponent("source.epub")
+    }
+
+    /// Cover picture for an EPUB (PDF covers are drawn from the first page instead).
+    func coverURL(for id: UUID) -> URL {
+        folder(for: id).appendingPathComponent("cover.jpg")
+    }
+
+    func isEPUB(_ id: UUID) -> Bool {
+        FileManager.default.fileExists(atPath: epubURL(for: id).path)
+    }
+
     func jsonURL(for id: UUID) -> URL {
         folder(for: id).appendingPathComponent("book.json")
     }
@@ -171,6 +184,12 @@ struct BookStore {
     }
 
     /// Copies the PDF into the book's folder.
+    func storeEPUB(_ data: Data, cover: Data?, for id: UUID) throws {
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        try data.write(to: epubURL(for: id), options: [.atomic])
+        if let cover { try? cover.write(to: coverURL(for: id), options: [.atomic]) }
+    }
+
     func storePDF(from source: URL, for id: UUID) throws {
         try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
         let dest = pdfURL(for: id)

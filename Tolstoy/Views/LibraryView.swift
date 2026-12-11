@@ -44,7 +44,7 @@ struct LibraryView: View {
                     // On an empty library the center "Add a PDF" button is the only way in.
                     if Self.showsToolbarAdd(bookCount: library.books.count) {
                         Menu {
-                            Button("Add PDFs", systemImage: "doc.badge.plus") { showImporter = true }
+                            Button("Add PDFs or EPUBs", systemImage: "doc.badge.plus") { showImporter = true }
                             Button("New shelf", systemImage: "books.vertical") { startNewShelf() }
                         } label: {
                             Image(systemName: "plus")
@@ -53,7 +53,7 @@ struct LibraryView: View {
                     }
                 }
             }
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf], allowsMultipleSelection: true) { result in
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf, .epub], allowsMultipleSelection: true) { result in
                 let outcome = ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
                 // One item opens straight away; several stay on the library so you can see them all.
                 if outcome.added.count == 1, let only = outcome.added.first { path.append(.book(only.id)) }
@@ -172,12 +172,12 @@ struct LibraryView: View {
                 .font(.system(.title2, design: .serif))
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
-            Text("Add a scanned PDF. Tolstoy turns its pages into text you can read or listen to.")
+            Text("Add a scanned PDF or an EPUB. Tolstoy turns it into text you can read or listen to.")
                 .font(.body)
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Add a PDF") { showImporter = true }
+            Button("Add a book") { showImporter = true }
                 .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
                 .frame(maxWidth: 280)
                 .padding(.top, 4)

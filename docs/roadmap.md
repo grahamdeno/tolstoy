@@ -174,6 +174,25 @@ As a reader, I want to see my books on the home screen, not counts, so that pick
 
 Approved by Graham 2026-12-11.
 
+## v0.8.0 EPUB (approved 2026-12-11)
+
+### 19. Add EPUB books
+
+As a reader, I want to add EPUB files as well as scanned PDFs, so that my whole library lives in one place.
+
+- Add accepts PDFs and EPUBs (one or many). An EPUB's chapters are ready at once: its text is read on the phone, nothing
+  is sent to Claude and nothing costs anything.
+- Title and cover come from the EPUB; pictures appear in place with their alt text as the caption; the cover-only page is skipped.
+- EPUBs are filed as Books; the reader and player say "Chapter" instead of "Page". "Convert again with pictures" and
+  "Show the whole page" only appear for PDFs.
+- Copy-protected (DRM) EPUBs are refused with a plain message; font obfuscation alone is not treated as DRM.
+- Stored data: `source.epub` and `cover.jpg` beside `book.json`; one page per chapter. No change to book files' format.
+- Built with Apple's Compression and XMLParser only: no new dependency, and nothing new reaches the network.
+
+Out of scope: fixed-layout EPUBs, comics, tables of contents, chapter titles in the player.
+
+Approved by Graham 2026-12-11.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.

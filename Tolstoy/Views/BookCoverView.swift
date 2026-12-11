@@ -76,6 +76,13 @@ private enum ThumbnailCache {
     static func image(for url: URL) -> UIImage? {
         let key = url.path as NSString
         if let hit = cache.object(forKey: key) { return hit }
+        if !FileManager.default.fileExists(atPath: url.path) {
+            // EPUBs keep their cover picture beside where the PDF would be.
+            let cover = url.deletingLastPathComponent().appendingPathComponent("cover.jpg")
+            guard let image = UIImage(contentsOfFile: cover.path) else { return nil }
+            cache.setObject(image, forKey: key)
+            return image
+        }
         guard FileManager.default.fileExists(atPath: url.path),
               let document = PDFDocument(url: url),
               let page = document.page(at: 0) else { return nil }

@@ -98,7 +98,7 @@ struct BookView: View {
                     } label: {
                         Label("Rename", systemImage: "pencil")
                     }
-                    if book.convertedCount > 0 {
+                    if book.convertedCount > 0 && !library.isEPUB(bookID) {
                         Button {
                             confirmReconvert = true
                         } label: {
@@ -229,7 +229,7 @@ struct BookView: View {
 
     @ViewBuilder
     private func convertedPage(book: Book, page: PageText) -> some View {
-        Text("Page \(page.index + 1)")
+        Text("\(library.unitName(for: bookID)) \(page.index + 1)")
             .font(.system(.subheadline, design: .serif))
             .foregroundStyle(theme.secondary.color)
             .padding(.top, 22)
@@ -465,6 +465,7 @@ struct FigureViewer: View {
                     .accessibilityLabel("Zoom in")
                     .disabled(scale >= 4)
                 }
+                if FileManager.default.fileExists(atPath: pdfURL.path) {
                 Button(showWholePage ? "Show the picture" : "Show the whole page") {
                     showWholePage.toggle()
                     setZoom(1)
@@ -473,6 +474,7 @@ struct FigureViewer: View {
                 .buttonStyle(.bordered)
                 .frame(minHeight: 44)
                 .padding(.bottom, 8)
+                }
             }
             .navigationTitle(showWholePage ? "Page \(pageIndex + 1)" : "Picture")
             .navigationBarTitleDisplayMode(.inline)

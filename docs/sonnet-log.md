@@ -8,3 +8,4 @@
 | 2026-12-11 | Fable review fixes (convert again keeps text, failed-page retries, stop on repeated errors, background time, save failures, removed-book race, workflow gates and logs, privacy guard, dated set-aside, zoom, contrast, audio interruptions), v0.5.1 | Opus | Fable reviewed c77bfa7 and re-checked be0e4e6; N1 to N5 fixed in 0.5.2 | #3 | 6 new tests; CI pending | |
 | 2026-12-11 | v0.6.0 review follow-ups | Opus (Graham: build all remaining) | Pending | #5 | 4 new tests; CI pending | |
 | 2026-12-11 | v0.7.0 colors from the icon and home carousels (items 17, 18) | Opus | Pending | #5 | Contrast checked by script; DesignTests cover reader themes; CI pending | |
+| 2026-12-11 | v0.8.0 EPUB import (item 19) | Opus | Pending | #5 | 9 new tests (ZIP, EPUB reading, DRM, import); CI pending | |
