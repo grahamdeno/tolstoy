@@ -154,6 +154,26 @@ Approved by Graham 2026-12-11.
 - Picture captions are never split; dense pages get 8,192 output tokens and a note if still cut off; rotated pages render full size.
 - Listening skips pages that couldn't be converted; Next page while paused stays paused; a failed key save says so.
 
+## v0.7.0 Colors from the icon, and carousels (approved 2026-12-11)
+
+### 17. Midnight and amber colors
+
+As a reader, I want the app's colors to match its icon, so that the app feels like one piece.
+
+- Chrome: navy and cream with amber for actions and progress, in light and dark. Reading themes: Paper (cream and navy),
+  Sepia (unchanged ground, deeper amber), Ink (navy and cream). Every text pair meets WCAG AA (4.5:1), checked in DesignTests.
+
+### 18. Home as carousels
+
+As a reader, I want to see my books on the home screen, not counts, so that picking one up is one swipe and a tap.
+
+- "Now reading": large covers that snap to the center, most recently opened first, an amber ribbon for progress,
+  and a play button that resumes listening without opening the book.
+- One sideways row per section (Books, Documents, each shelf) with a count and See all, which opens the grid.
+- New shelf and All at the bottom. Scaling follows Reduce Motion. Every cover is also reachable by tap and VoiceOver.
+
+Approved by Graham 2026-12-11.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.

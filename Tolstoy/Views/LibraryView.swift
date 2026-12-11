@@ -70,61 +70,27 @@ struct LibraryView: View {
     // MARK: Home
 
     private var home: some View {
-        List {
-            if !settings.hasAPIKey {
-                Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 26) {
+                if !settings.hasAPIKey {
                     Button {
                         showSettings = true
                     } label: {
                         keyBanner
                     }
                     .buttonStyle(.plain)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                    .padding(.horizontal, 16)
                 }
-            }
 
-            if let current = continueBook {
-                Section {
-                    NavigationLink(value: LibraryRoute.book(current.id)) {
-                        HStack(spacing: 14) {
-                            BookCover(title: current.title, pdfURL: library.pdfURL(for: current.id), width: 52)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Continue")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Theme.accent)
-                                Text(current.title)
-                                    .font(.system(.headline, design: .serif))
-                                    .foregroundStyle(Theme.ink)
-                                    .lineLimit(2)
-                                Text("Page \(current.position.page + 1) of \(current.pageCount)")
-                                    .font(.subheadline)
-                                    .foregroundStyle(Theme.secondary)
-                            }
-                        }
-                        .padding(.vertical, 4)
-                        .accessibilityElement(children: .combine)
-                    }
+                if !nowReading.isEmpty {
+                    NowReadingCarousel(books: nowReading)
                 }
-            }
 
-            Section("Library") {
-                placeRow(.all, title: "All", systemImage: "square.grid.2x2")
-                placeRow(.kind(.book), title: "Books", systemImage: LibraryKind.book.systemImage)
-                placeRow(.kind(.document), title: "Documents", systemImage: LibraryKind.document.systemImage)
-            }
+                ShelfRow(title: "Books", filter: .kind(.book), systemImage: LibraryKind.book.systemImage)
+                ShelfRow(title: "Documents", filter: .kind(.document), systemImage: LibraryKind.document.systemImage)
 
-            Section("Shelves") {
                 ForEach(library.shelves) { shelf in
-                    placeRow(.shelf(shelf.id), title: shelf.name, systemImage: "books.vertical")
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button("Delete", role: .destructive) { dialogs.pendingShelfDelete = shelf }
-                            Button("Rename") {
-                                dialogs.renameShelfName = shelf.name
-                                dialogs.renamingShelfID = shelf.id
-                            }
-                            .tint(Theme.accent)
-                        }
+                    ShelfRow(title: shelf.name, filter: .shelf(shelf.id), systemImage: "books.vertical")
                         .contextMenu {
                             Button("Rename shelf", systemImage: "pencil") {
                                 dialogs.renameShelfName = shelf.name
@@ -140,41 +106,38 @@ struct LibraryView: View {
                         }
                         .accessibilityAction(named: "Delete shelf") { dialogs.pendingShelfDelete = shelf }
                 }
-                Button {
-                    startNewShelf()
-                } label: {
-                    Label("New shelf", systemImage: "plus")
-                        .foregroundStyle(Theme.accent)
-                        .frame(minHeight: 44)
+
+                HStack(spacing: 12) {
+                    Button {
+                        startNewShelf()
+                    } label: {
+                        Label("New shelf", systemImage: "plus")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(Theme.accent)
+                    NavigationLink(value: LibraryRoute.collection(.all)) {
+                        Label("All \(library.books.count)", systemImage: "square.grid.2x2")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(Theme.accent)
+                    .accessibilityLabel("All items, \(library.books.count)")
                 }
+                .padding(.horizontal, 16)
             }
+            .padding(.vertical, 12)
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
     }
 
-    private func placeRow(_ filter: LibraryFilter, title: String, systemImage: String) -> some View {
-        let count = library.items(filter).count
-        return NavigationLink(value: LibraryRoute.collection(filter)) {
-            HStack {
-                Label {
-                    Text(title).foregroundStyle(Theme.ink)
-                } icon: {
-                    Image(systemName: systemImage).foregroundStyle(Theme.accent)
-                }
-                Spacer()
-                Text("\(count)")
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(Theme.secondary)
-            }
-            .frame(minHeight: 44)
-        }
-        .accessibilityLabel("\(title), \(count) \(count == 1 ? "item" : "items")")
-    }
-
-    /// The item you opened or listened to most recently.
-    private var continueBook: Book? {
-        library.mostRecentlyOpened
+    /// Items for the carousel: most recently opened first, then anything else with converted pages.
+    private var nowReading: [Book] {
+        let opened = library.books
+            .compactMap { book in library.lastOpened[book.id].map { (book, $0) } }
+            .sorted { $0.1 > $1.1 }
+            .map(\.0)
+        let rest = library.books.filter { $0.convertedCount > 0 && library.lastOpened[$0.id] == nil }
+        return Array((opened + rest).prefix(10))
     }
 
     private func startNewShelf() {

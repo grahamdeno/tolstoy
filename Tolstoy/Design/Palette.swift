@@ -128,15 +128,15 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
 
     private var paperHex: UInt32 {
         switch self {
-        case .paper: return 0xF4EFE6
+        case .paper: return 0xF6F2EA
         case .sepia: return 0xE9D7B8
-        case .ink: return 0x1A1613
+        case .ink: return 0x0B1530
         }
     }
 
     private var inkHex: UInt32 {
         switch self {
-        case .paper: return 0x231C16
+        case .paper: return 0x13213F
         case .sepia: return 0x2A1D12
         case .ink: return 0xF4EFE6
         }
@@ -144,53 +144,54 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
 
     private var secondaryHex: UInt32 {
         switch self {
-        case .paper: return 0x5E534A
+        case .paper: return 0x4A5677
         case .sepia: return 0x5C4832
-        case .ink: return 0xD2C3B0
+        case .ink: return 0xA9B3CF
         }
     }
 
     private var accentHex: UInt32 {
         switch self {
-        case .paper, .sepia: return 0x6B3E24
-        case .ink: return 0xF0C98A
+        case .paper: return 0x9A4F0A
+        case .sepia: return 0x844206
+        case .ink: return 0xF5A54A
         }
     }
 
     private var highlightHex: UInt32 {
         switch self {
-        case .paper: return 0xE8D4B4
+        case .paper: return 0xF3DDB8
         case .sepia: return 0xDCC49A
-        case .ink: return 0x3A2F26
+        case .ink: return 0x26365F
         }
     }
 
     private var surfaceHex: UInt32 {
         switch self {
-        case .paper: return 0xFBF7F1
+        case .paper: return 0xFFFDF8
         case .sepia: return 0xF6E6C8
-        case .ink: return 0x261F1A
+        case .ink: return 0x16234A
         }
     }
 
     private var warningHex: UInt32 {
         switch self {
-        case .paper, .sepia: return 0x8E2F2A
-        case .ink: return 0xF0B4AE
+        case .paper, .sepia: return 0xA12C2C
+        case .ink: return 0xF2A7A0
         }
     }
 
     private var hairlineHex: UInt32 {
         switch self {
         case .paper, .sepia: return 0x6F6256
-        case .ink: return 0xA89888
+        case .ink: return 0x7D8BB5
         }
     }
 
     private var trackHex: UInt32 {
         switch self {
         case .paper, .sepia: return 0xB7A48A
-        case .ink: return 0x5C5148
+        case .ink: return 0x2E3D68
         }
     }
 }
