@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Privacy guard for Tolstoy.
+# Promise: page images go only to Anthropic; books, text and listening stay on the phone.
+# Enforced here:
+#   1. The only network host in app code is api.anthropic.com (console.anthropic.com is allowed as a plain link).
+#   2. Only ClaudeTranscriber.swift may use a network API (URLSession, web views, sockets and so on).
+#   3. No analytics or tracking SDK names appear anywhere in app code.
+# Usage: scripts/privacy-guard.sh [source-dir]   (default: Tolstoy)
+#        scripts/privacy-guard.sh --self-test
+set -euo pipefail
+
+ALLOWED_HOSTS='^(api\.anthropic\.com|console\.anthropic\.com)$'
+NETWORK_FILE='ClaudeTranscriber.swift'
+# Other ways to reach the network. None may appear outside the transcriber.
+NETWORK_APIS='URLSession|NWConnection|CFNetwork|NSURLConnection|AsyncImage|WKWebView|SFSafariViewController|import Network|import WebKit|NSStream|CFStream'
+BANNED='Firebase|Amplitude|Mixpanel|Segment|Sentry|Crashlytics|AppsFlyer|Adjust|FacebookSDK|GoogleAnalytics|TelemetryDeck'
+
+check() {
+  local dir="$1" fail=0
+
+  # 1. Hosts
+  while IFS= read -r line; do
+    file="${line%%:*}"
+    host=$(echo "$line" | grep -oE '(https?|wss?)://[^/"[:space:])]+' | sed -E 's#(https?|wss?)://##')
+    for h in $host; do
+      if ! [[ "$h" =~ $ALLOWED_HOSTS ]]; then
+        echo "FAIL: $file uses host $h (not on the allowed list)"
+        fail=1
+      fi
+    done
+  done < <(grep -rnE '(https?|wss?)://' "$dir" --include='*.swift' || true)
+
+  # 2. URLSession only in the transcriber
+  while IFS= read -r file; do
+    if [[ "$(basename "$file")" != "$NETWORK_FILE" ]]; then
+      echo "FAIL: $file uses a network API (only $NETWORK_FILE may)"
+      fail=1
+    fi
+  done < <(grep -rlE "$NETWORK_APIS" "$dir" --include='*.swift' || true)
+
+  # 3. No tracking SDKs
+  if grep -rnE "import ($BANNED)" "$dir" --include='*.swift'; then
+    echo "FAIL: analytics or tracking SDK imported"
+    fail=1
+  fi
+
+  return $fail
+}
+
+self_test() {
+  local tmp
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' RETURN
+
+  # A clean tree must pass.
+  mkdir -p "$tmp/clean"
+  cat > "$tmp/clean/ClaudeTranscriber.swift" <<'EOF'
+let u = URL(string: "https://api.anthropic.com/v1/messages")!
+let s = URLSession.shared
+EOF
+  if ! check "$tmp/clean" >/dev/null; then echo "SELF-TEST FAIL: clean tree rejected"; return 1; fi
+
+  # A bad host must fail.
+  mkdir -p "$tmp/host"
+  echo 'let u = URL(string: "https://evil.example.com/collect")!' > "$tmp/host/Spy.swift"
+  if check "$tmp/host" >/dev/null; then echo "SELF-TEST FAIL: bad host not caught"; return 1; fi
+
+  # URLSession outside the transcriber must fail.
+  mkdir -p "$tmp/session"
+  echo 'let s = URLSession.shared' > "$tmp/session/Other.swift"
+  if check "$tmp/session" >/dev/null; then echo "SELF-TEST FAIL: stray URLSession not caught"; return 1; fi
+
+  # A tracking SDK must fail.
+  mkdir -p "$tmp/sdk"
+  echo 'import Firebase' > "$tmp/sdk/App.swift"
+  if check "$tmp/sdk" >/dev/null; then echo "SELF-TEST FAIL: tracking SDK not caught"; return 1; fi
+
+  # A web view import must fail.
+  mkdir -p "$tmp/web"
+  echo 'import WebKit' > "$tmp/web/Page.swift"
+  if check "$tmp/web" >/dev/null; then echo "SELF-TEST FAIL: WebKit not caught"; return 1; fi
+
+  # A websocket host must fail.
+  mkdir -p "$tmp/ws"
+  echo 'let u = URL(string: "wss://evil.example.com/socket")!' > "$tmp/ws/Socket.swift"
+  if check "$tmp/ws" >/dev/null; then echo "SELF-TEST FAIL: websocket host not caught"; return 1; fi
+
+  echo "Privacy guard self-test passed (6 cases)."
+}
+
+if [[ "${1:-}" == "--self-test" ]]; then
+  self_test
+else
+  dir="${1:-Tolstoy}"
+  if check "$dir"; then
+    echo "Privacy guard passed for $dir."
+  else
+    exit 1
+  fi
+fi

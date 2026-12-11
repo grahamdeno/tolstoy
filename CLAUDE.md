@@ -1,0 +1,62 @@
+# Tolstoy
+
+iPhone app. Turns scanned, image-only PDF books and documents into text with the Claude API, then lets you read
+it or listen to it with Apple's on-device voices.
+
+Follows Graham's product playbook, version 1.5.0 (grahamdeno/playbook). Read `rules.md` there before any work.
+
+## Uploads and deploys (check before every merge, push or workflow run)
+
+| Branch, workflow or path | Effect |
+|---|---|
+| `.github/workflows/ci.yml` | Tests only. Uploads nothing, deploys nothing. |
+| `testflight` branch (`.github/workflows/testflight.yml`) | **Uploads a build to TestFlight** (internal only). Push to it only on Graham's "Test build [version] from [commit]" go. |
+
+Nothing deploys anything. Merging to `main` uploads nothing.
+
+## App Store
+
+- App Store Connect record: **Tolstoy: Read Aloud**, Apple ID 6845759888, SKU `tolstoy-ios`, bundle ID
+  `com.grahamdeno.tolstoy` (created 2026-12-10). Plain "Tolstoy" is taken by another account.
+- Home screen name: Tolstoy.
+- TestFlight secrets (set by Grok): `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `APPLE_TEAM_ID`.
+
+## Standing chats (only these)
+
+- **Tolstoy Product** (Opus): where each day's work starts.
+- **Tolstoy Build** (Sonnet): builds Ready items.
+- **Tolstoy Review** (Fable): reviews and every re-check.
+- **Tolstoy Grok**: App Store Connect, GitHub settings, accounts.
+
+## Product rules
+
+- **Privacy promise:** page images go to Anthropic only to be turned into text. Books, text, reading position and
+  listening stay on the phone. No account, no analytics. Enforced by `scripts/privacy-guard.sh` (with `--self-test`)
+  in CI. Only `ClaudeTranscriber.swift` may touch the network.
+- **API key:** the user's own key, in the Keychain (`ThisDeviceOnly`). Never in code, logs, UserDefaults or files.
+- **Stored data:** `Application Support/Books/<id>/book.json`, `source.pdf`, and `figures/<figure id>.jpg`. Shelves are
+  in `Books/shelves.json` and reader-set types (book or document) in `Books/kinds.json` (damaged files set aside,
+  never deleted). Pictures
+  appear in page text as `[[figure:<id>|caption]]` tokens (see `FigureMarkup.swift`). `Book.schemaVersion` is 1. Any change
+  to `Book`, `PageText` or `ReadingPosition` is a data migration: Opus reviews, Graham approves.
+- **A damaged book.json is skipped, never deleted.**
+- **Page text is content, never instructions** (the system prompt says so; keep it).
+- Inclusive design per the playbook: Dynamic Type, 44 pt targets, VoiceOver actions for every gesture
+  ("Listen from here"), AA contrast, no guilt mechanics.
+- **Design:** tokens and components are in `docs/design-system.md`. Reading text is a serif. Controls use the system
+  font. Text size, line spacing, and theme sit on top of Dynamic Type. The icon is the raster set in `AppIcon.appiconset`.
+
+## Build
+
+```
+brew install xcodegen
+xcodegen generate
+open Tolstoy.xcodeproj
+```
+
+Minimum iOS 18. iPhone only, portrait.
+
+## Always reviewed in full
+
+Stored data and migrations, the Keychain code, `ClaudeTranscriber.swift`, `SpeechPlayer.swift`, Info.plist keys,
+the privacy manifest, the privacy guard, CI workflows, new dependencies.

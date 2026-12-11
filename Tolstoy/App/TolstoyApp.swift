@@ -1,0 +1,35 @@
+import SwiftUI
+
+@main
+struct TolstoyApp: App {
+    @State private var library: Library
+    @State private var settings: AppSettings
+    @State private var conversion: ConversionQueue
+    @State private var player: SpeechPlayer
+
+    init() {
+        let library = Library()
+        let settings = AppSettings()
+        _library = State(initialValue: library)
+        _settings = State(initialValue: settings)
+        _conversion = State(initialValue: ConversionQueue(library: library, settings: settings))
+        _player = State(initialValue: SpeechPlayer(library: library, settings: settings))
+    }
+
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some Scene {
+        WindowGroup {
+            LibraryView()
+                .onChange(of: scenePhase) { _, phase in
+                    // If iOS ran out of background time mid-page, carry on converting now the app is back.
+                    if phase == .active { conversion.resumeIfPaused() }
+                }
+                .environment(library)
+                .environment(settings)
+                .environment(conversion)
+                .environment(player)
+                .tint(Theme.accent)
+        }
+    }
+}

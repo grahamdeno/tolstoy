@@ -1,0 +1,158 @@
+# Tolstoy roadmap
+
+Playbook 1.5.0.
+
+## Chats
+
+Tolstoy Product (Opus), Tolstoy Build (Sonnet), Tolstoy Review (Fable), Tolstoy Grok.
+
+## v0.1 foundation (in review)
+
+| # | Item | Status | Approved |
+|---|---|---|---|
+| 1 | Import a scanned PDF from Files | Built, waiting for review | 2026-12-10 (Graham: "build it all now") |
+| 2 | Convert pages to text with Claude, resumable | Built, waiting for review | 2026-12-10 |
+| 3 | Read converted text, page by page | Built, waiting for review | 2026-12-10 |
+| 4 | Listen with Apple voices, lock screen controls, saved position | Built, waiting for review | 2026-12-10 |
+| 5 | Settings: API key (Keychain), model, voice, speed | Built, waiting for review | 2026-12-10 |
+| 6 | Privacy guard in CI | Built, waiting for review | 2026-12-10 |
+| 7 | TestFlight upload workflow (testflight branch) | Built, waiting for review | 2026-12-10 |
+
+Note: Graham directed a direct build on 2026-12-10, skipping Stage 0 discovery and the Fable go or no-go. The
+Review chat should run both against the built v0.1 before any test build.
+
+## App Store
+
+Record "Tolstoy: Read Aloud", Apple ID 6845759888, SKU tolstoy-ios, bundle ID com.grahamdeno.tolstoy, created 2026-12-10.
+
+## v0.2 Reading and the library (2026-12-11)
+
+The icon and the screens were redesigned around a library: wooden shelves, a rolling ladder, warm paper, and ink. Stored data is unchanged. `Book.schemaVersion` stays 1.
+
+| # | Item | Status |
+|---|---|---|
+| 8 | App icon, with dark and tinted appearances | Built |
+| 9 | Library, reader, listening bar, and settings share the paper and ink design | Built |
+| 10 | Reading controls: text size, line spacing, and theme, on top of the system text size | Built |
+
+## v0.5.0 (approved 2026-12-11, built, waiting for review)
+
+### 11. Test the API key in Settings
+
+As a reader, I want to check my Claude API key right after I enter it, so that I know conversion will work before
+I add a book.
+
+Acceptance criteria:
+- Given a key is saved, when I tap Test key, then within 10 seconds I see "Key works" or a plain reason it failed:
+  key rejected, no internet, or Claude busy.
+- Saving a key runs the test automatically.
+- The test sends one small text-only request and no page images.
+- VoiceOver reads the result.
+
+Out of scope: usage or remaining credit.
+Steps: build (Sonnet), review (Opus), phone check (Graham).
+
+### 12. One way to add a book on an empty library
+
+As a new reader, I want a single obvious way to add my first book, so that the first screen asks one thing of me.
+
+Acceptance criteria:
+- Given the library is empty, then only the center "Add a PDF" button shows and the toolbar + is hidden.
+- Given the library has at least one book, then the toolbar + shows.
+
+Out of scope: drag and drop, share sheet import.
+Steps: build (Sonnet), review (Opus), phone check (Graham).
+
+Approved by Graham 2026-12-11.
+
+### 13. Add several PDFs at once
+
+As a reader, I want to pick several PDFs in Files at once, so that I can bring in a whole shelf of books in one go.
+
+Acceptance criteria:
+- Given I tap Add, when I select several PDFs in Files, then each becomes a book in my library.
+- Given several were added and a key is saved, then they convert one at a time, in the order picked, without me
+  starting each one.
+- Given one file was picked, then its book opens straight away; given several, I stay on the library.
+- Given some files fail, then one message names each failed file and why; the others are still added.
+- Removing a book takes it out of the line; Pause stops the line; converted pages are kept.
+
+Out of scope: folders, the share sheet, converting several books at the same time.
+Steps: build (Opus, at Graham's direction), review (Fable), phone check (Graham).
+
+Approved by Graham 2026-12-11.
+
+### 14. Pictures from the book, in place
+
+As a reader, I want the book's photos, maps and diagrams to appear where they belong in the text, so that I don't
+lose what the pictures show.
+
+Acceptance criteria:
+- Given a page with a picture, when it converts, then the picture is cropped from the page and shown at its place
+  in the text with its caption.
+- Given a picture, when I tap it, then it opens full size with pinch to zoom and a "Show the whole page" switch.
+- Given "Read picture captions aloud" is on (the default), when listening reaches a picture, then it says "Figure"
+  and the caption; when off, or with no caption, the picture is skipped.
+- Given a picture can't be cropped, then its caption stays in the text as "[Figure: caption]".
+- Shared text shows pictures as "[Figure: caption]".
+- Given a book converted before pictures existed, then it loads unchanged, and "Convert again with pictures" (with a
+  cost warning) converts it again.
+- Stored data: page text keeps a plain string with a picture token; pictures are JPEGs in the book's figures folder.
+  No change to `Book`, `PageText` or `ReadingPosition`; `schemaVersion` stays 1.
+
+Out of scope: pictures spread across two pages, editing crops.
+Steps: build (Opus, at Graham's direction), review (Fable), phone check (Graham).
+
+Approved by Graham 2026-12-11.
+
+### 15. Shelves
+
+As a reader, I want to sort my books onto named shelves, so that a growing library stays easy to browse.
+
+Acceptance criteria:
+- Given I tap New shelf and enter a name, then the shelf appears as a section of the library.
+- Given a book, when I choose Move to shelf (menu, swipe, or VoiceOver action), then it moves to that shelf; a book
+  is on at most one shelf. New shelf… from that menu creates a shelf and puts the book on it.
+- Books on no shelf appear under "Not on a shelf". With no shelves, the library looks as before.
+- A shelf can be renamed or deleted; deleting a shelf keeps its books, on no shelf. Deleting a book takes it off its shelf.
+- Stored data: shelves live in `shelves.json` beside the book folders. Book files don't change. A damaged
+  shelves file is set aside under a dated name, never deleted.
+
+Out of scope: a book on several shelves, dragging to reorder, choosing a shelf while importing.
+Steps: build (Opus), review (Fable), phone check (Graham).
+
+Approved by Graham 2026-12-11.
+
+### 16. Library like Hope: by type and by shelf
+
+As a reader, I want the library laid out like Hope's Studio, split into books and other material and by shelf,
+so that a growing collection is easy to browse.
+
+Acceptance criteria:
+- The library home is a short list: Continue (the item last read or listened to), then All, Books and Documents
+  with counts, then Shelves with counts and New shelf.
+- Each place opens a grid of covers (Hope's layout: tight adaptive grid, rounded tiles) with small badges for pages
+  converted, converting, waiting and playing.
+- Every item is a Book or a Document. Items of 50 pages or more start as Books, shorter ones as Documents; "Mark as
+  book / document" changes it. PDFs added from inside Books or Documents are filed there.
+- Inside a shelf: Add books to this shelf (checklist), Add PDFs (filed on the shelf), Rename shelf, Delete shelf.
+- Every long-press action is also a VoiceOver action.
+- Stored data: types the reader changed live in `kinds.json` beside the book folders; book files don't change. A
+  damaged file is set aside under a dated name, never deleted.
+
+Out of scope: more types, tags, search, dragging to reorder.
+Steps: build (Opus), review (Fable), phone check (Graham).
+
+Approved by Graham 2026-12-11.
+
+## Review follow-ups (from Fable, 2026-12-11, not yet built)
+
+- Continue shows the item last opened (needs a last-used time kept beside the books).
+- One PDF added from inside Books, Documents or a shelf opens straight away.
+- Share text is built when the menu opens, not on every screen update; position saves are batched.
+- iCloud Backup includes Application Support, so "stays on your phone" needs a wording decision.
+- Picture captions over about 1,200 characters; `max_tokens` truncation check; rotated pages.
+
+## Next version (not scoped)
+
+See open questions in `docs/product-plan.md`.
