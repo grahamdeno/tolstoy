@@ -25,6 +25,16 @@ Review chat should run both against the built v0.1 before any test build.
 
 Record "Tolstoy: Read Aloud", Apple ID 6845759888, SKU tolstoy-ios, bundle ID com.grahamdeno.tolstoy, created 2026-12-10.
 
+## v0.2 Reading and the library (2026-12-11)
+
+The icon and the screens were redesigned around a library: wooden shelves, a rolling ladder, warm paper, and ink. Stored data is unchanged. `Book.schemaVersion` stays 1.
+
+| # | Item | Status |
+|---|---|---|
+| 8 | App icon, with dark and tinted appearances | Built |
+| 9 | Library, reader, listening bar, and settings share the paper and ink design | Built |
+| 10 | Reading controls: text size, line spacing, and theme, on top of the system text size | Built |
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.

@@ -6,10 +6,10 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var keyInput = ""
-    @State private var keySaved = false
     @State private var voices: [AVSpeechSynthesisVoice] = []
     @State private var personalVoiceStatus = AVSpeechSynthesizer.personalVoiceAuthorizationStatus
     @State private var previewSynth = AVSpeechSynthesizer()
+    @State private var showReading = false
 
     var body: some View {
         @Bindable var settings = settings
@@ -80,21 +80,68 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Button {
+                        showReading = true
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Reading")
+                                    .foregroundStyle(Theme.ink)
+                                Text(readingSummary)
+                                    .font(.subheadline)
+                                    .foregroundStyle(Theme.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Theme.secondary)
+                                .accessibilityHidden(true)
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                } footer: {
+                    Text("Text size follows your iPhone's text size as well. These choices adjust it further.")
+                }
+
+                Section {
                     Text("Page images go to Anthropic only to be turned into text. Your books, their text and your listening stay on this iPhone. Tolstoy has no account, no tracking and no analytics.")
                         .font(.footnote)
                 } header: {
                     Text("Privacy")
                 }
+
+                Section {
+                    LabeledContent("Version", value: versionText)
+                }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.ground)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.ground, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
+            .sheet(isPresented: $showReading) { ReadingControls() }
             .onAppear { voices = VoiceList.available() }
         }
+    }
+
+    private var readingSummary: String {
+        let theme = settings.readerTheme?.label ?? "Match appearance"
+        return "\(settings.readerTextSize.label), \(settings.readerLeading.label), \(theme)"
+    }
+
+    private var versionText: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        if version.isEmpty { return build }
+        if build.isEmpty { return version }
+        return "\(version) (\(build))"
     }
 
     private func previewVoice() {

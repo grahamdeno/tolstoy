@@ -1,0 +1,85 @@
+import PDFKit
+import SwiftUI
+import UIKit
+
+/// First page of the PDF when it can be drawn, otherwise a cloth binding with the title's letter.
+struct BookCover: View {
+    let title: String
+    let pdfURL: URL
+
+    @State private var thumbnail: UIImage?
+
+    var body: some View {
+        ZStack {
+            ClothCover(title: title)
+            if let thumbnail {
+                Image(uiImage: thumbnail)
+                    .resizable()
+                    .scaledToFill()
+            }
+        }
+        .frame(width: 72, height: 104)
+        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(Color(red: 0.12, green: 0.08, blue: 0.05).opacity(0.35))
+                .frame(width: 6)
+        }
+        .shadow(color: Color(red: 0.12, green: 0.08, blue: 0.05).opacity(0.18), radius: 4, y: 2)
+        .accessibilityHidden(true)
+        .task(id: pdfURL.path) {
+            thumbnail = ThumbnailCache.image(for: pdfURL)
+        }
+    }
+}
+
+private struct ClothCover: View {
+    let title: String
+
+    var body: some View {
+        let cloth = CoverCloth.cloth(for: title)
+        ZStack {
+            cloth.cloth.color
+            VStack(spacing: 0) {
+                foilLine(cloth.foil.color)
+                    .padding(.top, 12)
+                Spacer()
+                Text(CoverCloth.monogram(for: title))
+                    .font(.system(size: 28, weight: .semibold, design: .serif))
+                    .foregroundStyle(cloth.foil.color)
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                Spacer()
+                foilLine(cloth.foil.color)
+                    .padding(.bottom, 12)
+            }
+        }
+    }
+
+    private func foilLine(_ color: Color) -> some View {
+        Rectangle()
+            .fill(color)
+            .frame(height: 1.5)
+            .padding(.horizontal, 8)
+    }
+}
+
+@MainActor
+private enum ThumbnailCache {
+    private static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 40
+        return cache
+    }()
+
+    static func image(for url: URL) -> UIImage? {
+        let key = url.path as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        guard FileManager.default.fileExists(atPath: url.path),
+              let document = PDFDocument(url: url),
+              let page = document.page(at: 0) else { return nil }
+        let image = page.thumbnail(of: CGSize(width: 216, height: 312), for: .mediaBox)
+        cache.setObject(image, forKey: key)
+        return image
+    }
+}
