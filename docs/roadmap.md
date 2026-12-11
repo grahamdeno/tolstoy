@@ -255,8 +255,9 @@ so that my library sorts itself with my say-so.
 
 - Runs on the phone with Apple's on-device model (iOS 26, Apple Intelligence on). Nothing leaves the phone and nothing
   is charged. On other phones the feature is hidden; there is no Claude fallback.
-- Suggests for books that have text and no shelf: after adding books, on opening the library, and with the Suggest
-  button (which also retries books declined before).
+- Sorts the whole library: every book on no shelf gets a suggestion, one card at a time (books with no text yet are
+  judged by title). Runs after adding books, on opening the library, and with the Suggest button (which also retries
+  books declined before).
 - A card on the home screen: "Put <book> on <shelf> (new shelf)?" with Accept and Decline, one at a time.
   Accept files the book, creating the shelf if needed (reusing a shelf with the same name). Decline is remembered.
 - Stored data: `Books/shelf-suggestions-declined.json` (damaged file set aside). Book files don't change.

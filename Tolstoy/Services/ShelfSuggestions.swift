@@ -38,7 +38,8 @@ enum ShelfSuggestionLogic {
         The reader's shelves:
         \(list)
 
-        Choose the one best shelf for this book. Use an existing shelf when it fits well. Otherwise propose a short
+        Choose the one best shelf for this book. If there is no text, judge by the title.
+        Use an existing shelf when it fits well. Otherwise propose a short
         new shelf name of one to three words naming a genre, subject or kind of material, in Title Case.
         """
     }
@@ -92,14 +93,14 @@ final class ShelfSuggestionQueue {
         return false
     }
 
-    /// Suggests shelves for books that aren't on one yet and have some text.
+    /// Suggests shelves, one card at a time, for every book that isn't on a shelf yet.
+    /// Books without text yet (unconverted scans) are judged by their title.
     /// Automatic runs skip books the reader declined before; the "Suggest shelves" button includes them.
     func suggest(for bookIDs: [UUID]? = nil, includeDeclined: Bool = false) {
         guard Self.isAvailable, task == nil else { return }
         let candidates = (bookIDs.map { ids in library.books.filter { ids.contains($0.id) } } ?? library.books)
             .filter { book in
                 library.shelf(containing: book.id) == nil
-                    && book.convertedCount > 0
                     && !pending.contains { $0.bookID == book.id }
                     && (includeDeclined || !library.declinedShelfSuggestions.contains(book.id))
             }
