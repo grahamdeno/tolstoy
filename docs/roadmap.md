@@ -246,6 +246,23 @@ want most at the top.
 
 Approved by Graham 2026-12-11 (count stays; Most wanted is the default).
 
+## v0.9.2 Shelf suggestions with Apple Intelligence (approved 2026-12-11)
+
+### 24. Suggested shelves
+
+As a reader, I want Apple Intelligence to suggest which shelf a book belongs on, creating a shelf when none fits,
+so that my library sorts itself with my say-so.
+
+- Runs on the phone with Apple's on-device model (iOS 26, Apple Intelligence on). Nothing leaves the phone and nothing
+  is charged. On other phones the feature is hidden; there is no Claude fallback.
+- Suggests for books that have text and no shelf: after adding books, on opening the library, and with the Suggest
+  button (which also retries books declined before).
+- A card on the home screen: "Put <book> on <shelf> (new shelf)?" with Accept and Decline, one at a time.
+  Accept files the book, creating the shelf if needed (reusing a shelf with the same name). Decline is remembered.
+- Stored data: `Books/shelf-suggestions-declined.json` (damaged file set aside). Book files don't change.
+
+Approved by Graham 2026-12-11.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.

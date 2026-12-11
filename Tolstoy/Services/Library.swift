@@ -26,6 +26,8 @@ final class Library {
     private(set) var reconvertProgress: [UUID: Int] = [:]
     /// How many times each book has been plussed as "want to read".
     private(set) var wants: [UUID: Int] = [:]
+    /// Books whose shelf suggestion the reader declined; automatic suggestions skip them.
+    private(set) var declinedShelfSuggestions: Set<UUID> = []
     /// Order for book lists. Most wanted unless the reader picks another.
     var sort: LibrarySort = .mostWanted
     /// When each item was last opened or listened to.
@@ -42,6 +44,12 @@ final class Library {
         reconvertProgress = store.loadReconvert()
         lastOpened = store.loadRecents()
         wants = store.loadWants()
+        declinedShelfSuggestions = store.loadDeclinedSuggestions()
+    }
+
+    func declineShelfSuggestion(for bookID: UUID) {
+        declinedShelfSuggestions.insert(bookID)
+        try? store.saveDeclinedSuggestions(declinedShelfSuggestions)
     }
 
     // MARK: Want to read
@@ -346,6 +354,9 @@ final class Library {
             try? store.saveReconvert(reconvertProgress)
         }
         unsavedPositions.remove(bookID)
+        if declinedShelfSuggestions.remove(bookID) != nil {
+            try? store.saveDeclinedSuggestions(declinedShelfSuggestions)
+        }
         if wants.removeValue(forKey: bookID) != nil {
             try? store.saveWants(wants)
         }

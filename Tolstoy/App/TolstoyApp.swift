@@ -6,6 +6,7 @@ struct TolstoyApp: App {
     @State private var settings: AppSettings
     @State private var conversion: ConversionQueue
     @State private var player: SpeechPlayer
+    @State private var shelfSuggestions: ShelfSuggestionQueue
 
     init() {
         let library = Library()
@@ -14,6 +15,7 @@ struct TolstoyApp: App {
         _settings = State(initialValue: settings)
         _conversion = State(initialValue: ConversionQueue(library: library, settings: settings))
         _player = State(initialValue: SpeechPlayer(library: library, settings: settings))
+        _shelfSuggestions = State(initialValue: ShelfSuggestionQueue(library: library))
     }
 
     @Environment(\.scenePhase) private var scenePhase
@@ -30,6 +32,7 @@ struct TolstoyApp: App {
                 .environment(settings)
                 .environment(conversion)
                 .environment(player)
+                .environment(shelfSuggestions)
                 .tint(Theme.accent)
         }
     }
