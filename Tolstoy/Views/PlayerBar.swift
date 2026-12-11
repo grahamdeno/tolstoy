@@ -2,6 +2,8 @@ import SwiftUI
 
 struct PlayerBar: View {
     let book: Book
+    /// Opens the conversation with the author or Jung at the spot being listened to.
+    var onTalk: () -> Void = {}
 
     @Environment(SpeechPlayer.self) private var player
     @Environment(Library.self) private var library
@@ -42,6 +44,7 @@ struct PlayerBar: View {
                     playButton
                     nextButton
                     Spacer(minLength: 8)
+                    talkButton
                     SpeedControl(ink: theme.ink.color)
                 }
                 VStack(spacing: 4) {
@@ -50,7 +53,10 @@ struct PlayerBar: View {
                         playButton
                         nextButton
                     }
-                    SpeedControl(ink: theme.ink.color)
+                    HStack(spacing: 18) {
+                        talkButton
+                        SpeedControl(ink: theme.ink.color)
+                    }
                 }
             }
         }
@@ -65,6 +71,16 @@ struct PlayerBar: View {
                 .frame(height: 1)
                 .accessibilityHidden(true)
         }
+    }
+
+    private var talkButton: some View {
+        Button(action: onTalk) {
+            Image(systemName: "bubble.left.and.bubble.right")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(theme.accent.color)
+                .frame(width: 44, height: 44)
+        }
+        .accessibilityLabel("Talk about this part")
     }
 
     private var progressTrack: some View {

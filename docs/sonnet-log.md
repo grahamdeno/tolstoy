@@ -9,3 +9,4 @@
 | 2026-12-11 | v0.6.0 review follow-ups | Opus (Graham: build all remaining) | Pending | #5 | 4 new tests; CI pending | |
 | 2026-12-11 | v0.7.0 colors from the icon and home carousels (items 17, 18) | Opus | Pending | #5 | Contrast checked by script; DesignTests cover reader themes; CI pending | |
 | 2026-12-11 | v0.8.0 EPUB import (item 19) | Opus | Pending | #5 | 9 new tests (ZIP, EPUB reading, DRM, import); CI pending | |
+| 2026-12-11 | v0.9.0 talk with the author, Carl Jung, shadow study (items 20 to 22) | Opus | Pending | #6 | 10 new tests; CI pending | |

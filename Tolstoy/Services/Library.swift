@@ -39,6 +39,29 @@ final class Library {
         lastOpened = store.loadRecents()
     }
 
+    // MARK: Conversations
+
+    func chat(for bookID: UUID) -> BookChat { store.loadChat(for: bookID) }
+
+    func saveChat(_ chat: BookChat, for bookID: UUID) {
+        try? store.saveChat(chat, for: bookID)
+    }
+
+    /// The paragraph at a reading position, as plain text, if that page is converted.
+    func passage(bookID: UUID, at position: ReadingPosition) -> String? {
+        guard let book = book(id: bookID), let text = book.pages[safe: position.page]?.text else { return nil }
+        let chunks = TextChunker.chunks(from: text)
+        guard let chunk = chunks[safe: position.chunk] ?? chunks.first else { return nil }
+        if let figure = FigureMarkup.token(in: chunk) { return "[Figure: \(figure.caption)]" }
+        return chunk
+    }
+
+    func shadowStudy(for bookID: UUID) -> ShadowStudy? { store.loadShadowStudy(for: bookID) }
+
+    func saveShadowStudy(_ study: ShadowStudy, for bookID: UUID) {
+        try? store.saveShadowStudy(study, for: bookID)
+    }
+
     // MARK: Last opened
 
     func markOpened(_ bookID: UUID, at date: Date = Date()) {
