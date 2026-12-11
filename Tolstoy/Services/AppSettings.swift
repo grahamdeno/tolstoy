@@ -41,6 +41,11 @@ final class AppSettings {
         }
     }
 
+    /// When listening, read each picture's caption aloud ("Figure. ...") or skip pictures.
+    var readsCaptions: Bool {
+        didSet { defaults.set(readsCaptions, forKey: Keys.captions) }
+    }
+
     var hasAPIKey: Bool
 
     init(defaults: UserDefaults = .standard) {
@@ -56,6 +61,7 @@ final class AppSettings {
         } else {
             readerTheme = nil
         }
+        readsCaptions = defaults.object(forKey: Keys.captions) as? Bool ?? true
         hasAPIKey = Keychain.readAPIKey() != nil
     }
 
@@ -74,5 +80,6 @@ final class AppSettings {
         static let textSize = "readerTextSize"
         static let leading = "readerLeading"
         static let theme = "readerTheme"
+        static let captions = "readsCaptions"
     }
 }

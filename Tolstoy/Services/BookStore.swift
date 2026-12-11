@@ -24,6 +24,26 @@ struct BookStore {
         folder(for: id).appendingPathComponent("book.json")
     }
 
+    /// Pictures cropped from pages: <root>/<book id>/figures/<figure id>.jpg
+    func figuresFolder(for id: UUID) -> URL {
+        folder(for: id).appendingPathComponent("figures", isDirectory: true)
+    }
+
+    func figureURL(bookID: UUID, figureID: String) -> URL {
+        figuresFolder(for: bookID).appendingPathComponent("\(figureID).jpg")
+    }
+
+    func saveFigure(_ jpeg: Data, bookID: UUID) throws -> String {
+        try FileManager.default.createDirectory(at: figuresFolder(for: bookID), withIntermediateDirectories: true)
+        let id = UUID().uuidString
+        try jpeg.write(to: figureURL(bookID: bookID, figureID: id), options: [.atomic])
+        return id
+    }
+
+    func deleteFigures(bookID: UUID) {
+        try? FileManager.default.removeItem(at: figuresFolder(for: bookID))
+    }
+
     private var encoder: JSONEncoder {
         let e = JSONEncoder()
         e.dateEncodingStrategy = .iso8601
@@ -41,6 +61,79 @@ struct BookStore {
         try FileManager.default.createDirectory(at: folder(for: book.id), withIntermediateDirectories: true)
         let data = try encoder.encode(book)
         try data.write(to: jsonURL(for: book.id), options: [.atomic])
+    }
+
+    // MARK: Shelves
+
+    var shelvesURL: URL { root.appendingPathComponent("shelves.json") }
+
+    /// Moves a damaged file aside under a dated name, so nothing is ever deleted or overwritten.
+    func setAside(_ url: URL) {
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let base = url.deletingPathExtension().lastPathComponent
+        let aside = root.appendingPathComponent("\(base).damaged-\(stamp)-\(UUID().uuidString.prefix(6)).json")
+        try? FileManager.default.moveItem(at: url, to: aside)
+    }
+
+    /// Loads shelves. A damaged file is set aside under a dated name (never deleted) and shelves start empty.
+    func loadShelves() -> [Shelf] {
+        guard let data = try? Data(contentsOf: shelvesURL) else { return [] }
+        if let shelves = try? decoder.decode([Shelf].self, from: data) { return shelves }
+        setAside(shelvesURL)
+        return []
+    }
+
+    // MARK: Kinds (book or document)
+
+    var kindsURL: URL { root.appendingPathComponent("kinds.json") }
+
+    /// Loads kind overrides. A damaged file is set aside under a dated name (never deleted).
+    func loadKinds() -> [UUID: LibraryKind] {
+        guard let data = try? Data(contentsOf: kindsURL) else { return [:] }
+        guard let raw = try? decoder.decode([String: LibraryKind].self, from: data) else {
+            setAside(kindsURL)
+            return [:]
+        }
+        var result: [UUID: LibraryKind] = [:]
+        for (key, kind) in raw { if let id = UUID(uuidString: key) { result[id] = kind } }
+        return result
+    }
+
+    func saveKinds(_ kinds: [UUID: LibraryKind]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let raw = Dictionary(uniqueKeysWithValues: kinds.map { ($0.key.uuidString, $0.value) })
+        try encoder.encode(raw).write(to: kindsURL, options: [.atomic])
+    }
+
+    // MARK: Converting again (with pictures)
+
+    /// Books being converted again, and the next page to redo. Old text stays until each page's new text is saved.
+    var reconvertURL: URL { root.appendingPathComponent("reconvert.json") }
+
+    func loadReconvert() -> [UUID: Int] {
+        guard let data = try? Data(contentsOf: reconvertURL) else { return [:] }
+        guard let raw = try? decoder.decode([String: Int].self, from: data) else {
+            setAside(reconvertURL)
+            return [:]
+        }
+        var result: [UUID: Int] = [:]
+        for (key, page) in raw { if let id = UUID(uuidString: key) { result[id] = page } }
+        return result
+    }
+
+    func saveReconvert(_ progress: [UUID: Int]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let raw = Dictionary(uniqueKeysWithValues: progress.map { ($0.key.uuidString, $0.value) })
+        try encoder.encode(raw).write(to: reconvertURL, options: [.atomic])
+    }
+
+    func deleteFigure(bookID: UUID, figureID: String) {
+        try? FileManager.default.removeItem(at: figureURL(bookID: bookID, figureID: figureID))
+    }
+
+    func saveShelves(_ shelves: [Shelf]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(shelves).write(to: shelvesURL, options: [.atomic])
     }
 
     /// Loads every readable book. A damaged book.json is skipped, never deleted.

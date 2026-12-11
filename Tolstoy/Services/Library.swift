@@ -20,9 +20,110 @@ final class Library {
     private(set) var books: [Book] = []
     let store: BookStore
 
+    private(set) var shelves: [Shelf] = []
+    private(set) var kindOverrides: [UUID: LibraryKind] = [:]
+    /// Books being converted again with pictures, and the next page to redo.
+    private(set) var reconvertProgress: [UUID: Int] = [:]
+
     init(store: BookStore = BookStore(root: BookStore.defaultRoot())) {
         self.store = store
         books = store.loadAll()
+        shelves = store.loadShelves()
+        kindOverrides = store.loadKinds()
+        reconvertProgress = store.loadReconvert()
+    }
+
+    // MARK: Conversion work
+
+    func isReconverting(_ bookID: UUID) -> Bool { reconvertProgress[bookID] != nil }
+
+    /// The next page this book needs converted, or nil when there is nothing to do.
+    /// Converting again comes first; otherwise the first unconverted page that hasn't failed too often.
+    func nextPageToWork(on book: Book) -> Int? {
+        if let next = reconvertProgress[book.id] {
+            return next < book.pageCount ? next : nil
+        }
+        return book.pages.first { $0.text == nil && $0.failedAttempts < ConversionQueue.maxFailuresPerPage }?.index
+    }
+
+    /// Gives failed pages a fresh set of tries. Called when the reader taps Convert or Continue.
+    func resetFailures(bookID: UUID) {
+        guard let book = self.book(id: bookID), book.pages.contains(where: { $0.failedAttempts > 0 && $0.text == nil }) else { return }
+        _ = mutate(bookID) { book in
+            for i in book.pages.indices where book.pages[i].text == nil { book.pages[i].failedAttempts = 0 }
+        }
+    }
+
+    // MARK: Kinds
+
+    func kind(of book: Book) -> LibraryKind {
+        kindOverrides[book.id] ?? LibraryKind.guess(pageCount: book.pageCount)
+    }
+
+    func setKind(_ kind: LibraryKind, for bookID: UUID) {
+        kindOverrides[bookID] = kind
+        try? store.saveKinds(kindOverrides)
+    }
+
+    func items(_ filter: LibraryFilter) -> [Book] {
+        LibraryFilter.items(books, filter: filter, shelves: shelves, kindOf: kind(of:))
+    }
+
+    func title(for filter: LibraryFilter) -> String {
+        switch filter {
+        case .all: return "All"
+        case .kind(let kind): return kind.pluralTitle
+        case .shelf(let id): return shelves.first { $0.id == id }?.name ?? "Shelf"
+        }
+    }
+
+    // MARK: Shelves
+
+    var sections: [ShelfSection] { ShelfSection.sections(books: books, shelves: shelves) }
+
+    func shelf(containing bookID: UUID) -> Shelf? {
+        shelves.first { $0.bookIDs.contains(bookID) }
+    }
+
+    @discardableResult
+    func addShelf(named name: String) -> UUID? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let shelf = Shelf(name: trimmed)
+        shelves.append(shelf)
+        saveShelves()
+        return shelf.id
+    }
+
+    func renameShelf(_ shelfID: UUID, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let i = shelves.firstIndex(where: { $0.id == shelfID }) else { return }
+        shelves[i].name = trimmed
+        saveShelves()
+    }
+
+    /// Removes the shelf only. Its books stay in the library, on no shelf.
+    func deleteShelf(_ shelfID: UUID) {
+        shelves.removeAll { $0.id == shelfID }
+        saveShelves()
+    }
+
+    /// Puts a book on a shelf (taking it off any other), or on no shelf when `shelfID` is nil.
+    func move(bookID: UUID, toShelf shelfID: UUID?) {
+        for i in shelves.indices { shelves[i].bookIDs.removeAll { $0 == bookID } }
+        if let shelfID, let i = shelves.firstIndex(where: { $0.id == shelfID }) {
+            shelves[i].bookIDs.append(bookID)
+        }
+        saveShelves()
+    }
+
+    func moveShelf(fromOffsets: IndexSet, toOffset: Int) {
+        shelves.move(fromOffsets: fromOffsets, toOffset: toOffset)
+        saveShelves()
+    }
+
+    private func saveShelves() {
+        try? store.saveShelves(shelves)
     }
 
     func book(id: UUID) -> Book? {
@@ -54,15 +155,44 @@ final class Library {
         return fallbackURL.deletingPathExtension().lastPathComponent
     }
 
-    func setPageText(bookID: UUID, index: Int, text: String) {
-        mutate(bookID) { book in
+    /// Saves a page's text. Returns false if it couldn't be written to disk.
+    /// When converting again, the page's old pictures are removed once the new text is safely saved.
+    @discardableResult
+    func setPageText(bookID: UUID, index: Int, text: String) -> Bool {
+        let oldText = book(id: bookID)?.pages[safe: index]?.text
+        let saved = mutate(bookID) { book in
             guard book.pages.indices.contains(index) else { return }
             book.pages[index].text = text
+            book.pages[index].failedAttempts = 0
         }
+        guard saved else { return false }
+        if let oldText {
+            let keep = Set(FigureMarkup.figureIDs(in: text))
+            for id in FigureMarkup.figureIDs(in: oldText) where !keep.contains(id) {
+                store.deleteFigure(bookID: bookID, figureID: id)
+            }
+        }
+        if let next = reconvertProgress[bookID], next == index {
+            let pageCount = book(id: bookID)?.pageCount ?? 0
+            if index + 1 >= pageCount {
+                reconvertProgress.removeValue(forKey: bookID)
+            } else {
+                reconvertProgress[bookID] = index + 1
+            }
+            try? store.saveReconvert(reconvertProgress)
+        }
+        return true
     }
 
     func markPageFailed(bookID: UUID, index: Int) {
-        mutate(bookID) { book in
+        // A page that fails while converting again keeps its old text; move on to the next page.
+        if let next = reconvertProgress[bookID], next == index {
+            let pageCount = book(id: bookID)?.pageCount ?? 0
+            if index + 1 >= pageCount { reconvertProgress.removeValue(forKey: bookID) } else { reconvertProgress[bookID] = index + 1 }
+            try? store.saveReconvert(reconvertProgress)
+            return
+        }
+        _ = mutate(bookID) { book in
             guard book.pages.indices.contains(index) else { return }
             book.pages[index].failedAttempts += 1
         }
@@ -81,15 +211,52 @@ final class Library {
     func delete(bookID: UUID) {
         try? store.delete(id: bookID)
         books.removeAll { $0.id == bookID }
+        if kindOverrides.removeValue(forKey: bookID) != nil {
+            try? store.saveKinds(kindOverrides)
+        }
+        if reconvertProgress.removeValue(forKey: bookID) != nil {
+            try? store.saveReconvert(reconvertProgress)
+        }
+        if shelves.contains(where: { $0.bookIDs.contains(bookID) }) {
+            for i in shelves.indices { shelves[i].bookIDs.removeAll { $0 == bookID } }
+            saveShelves()
+        }
     }
 
     func pdfURL(for bookID: UUID) -> URL {
         store.pdfURL(for: bookID)
     }
 
-    private func mutate(_ bookID: UUID, _ change: (inout Book) -> Void) {
-        guard let i = books.firstIndex(where: { $0.id == bookID }) else { return }
-        change(&books[i])
-        try? store.save(books[i])
+    func figureURL(bookID: UUID, figureID: String) -> URL {
+        store.figureURL(bookID: bookID, figureID: figureID)
     }
+
+    func saveFigure(_ jpeg: Data, bookID: UUID) -> String? {
+        try? store.saveFigure(jpeg, bookID: bookID)
+    }
+
+    /// Starts converting the whole book again from page 1. Nothing is erased: each page's text and pictures
+    /// are replaced only when its new version has been saved. Stopping partway leaves a mix of old and new pages.
+    func startReconvert(bookID: UUID) {
+        guard book(id: bookID) != nil else { return }
+        reconvertProgress[bookID] = 0
+        try? store.saveReconvert(reconvertProgress)
+    }
+
+    /// Saves a change to a book. Returns false if it couldn't be written to disk.
+    @discardableResult
+    private func mutate(_ bookID: UUID, _ change: (inout Book) -> Void) -> Bool {
+        guard let i = books.firstIndex(where: { $0.id == bookID }) else { return false }
+        change(&books[i])
+        do {
+            try store.save(books[i])
+            return true
+        } catch {
+            return false
+        }
+    }
+}
+
+extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

@@ -4,3 +4,5 @@
 |---|---|---|---|---|---|---|
 | 2026-12-10 | v0.1 foundation (items 1 to 6) | Opus | Pending (Tolstoy Review) | #1 | First CI run: compiled, 14 of 16 passed; long-paragraph splitting fixed, 2 tests added; second run 18 of 18 passed (check step fixed after). Test build 0.1.0 from 57c95fe on Graham's go 2026-12-10 | |
 | 2026-12-11 | v0.2 icon and reading design (items 8 to 10) | Grok | Pending | #2 | Not run on this machine (no Xcode). CI on #2 is the check. | |
+| 2026-12-11 | Items 11 (test API key), 12 (one add button when empty) and 13 (add several PDFs), 14 (pictures), 15 (shelves) and 16 (library like Hope), v0.5.0 | Opus (Graham: build here) | Pending (Tolstoy Review) | #3 | 41 new tests; CI pending | |
+| 2026-12-11 | Fable review fixes (convert again keeps text, failed-page retries, stop on repeated errors, background time, save failures, removed-book race, workflow gates and logs, privacy guard, dated set-aside, zoom, contrast, audio interruptions), v0.5.1 | Opus | Fable reviewed c77bfa7 and re-checked be0e4e6; N1 to N5 fixed in 0.5.2 | #3 | 6 new tests; CI pending | |

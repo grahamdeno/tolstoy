@@ -6,6 +6,7 @@ import UIKit
 struct BookCover: View {
     let title: String
     let pdfURL: URL
+    var width: CGFloat = 72
 
     @State private var thumbnail: UIImage?
 
@@ -18,7 +19,7 @@ struct BookCover: View {
                     .scaledToFill()
             }
         }
-        .frame(width: 72, height: 104)
+        .frame(width: width, height: (width * 1.444).rounded())
         .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
         .overlay(alignment: .leading) {
             Rectangle()

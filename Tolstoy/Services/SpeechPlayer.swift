@@ -24,6 +24,15 @@ final class SpeechPlayer: NSObject {
         super.init()
         synthesizer.delegate = self
         configureRemoteCommands()
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            MainActor.assumeIsolated {
+                // A phone call or alarm stops speech; show it as paused so Play resumes from the same place.
+                if raw == AVAudioSession.InterruptionType.began.rawValue { self?.pause() }
+            }
+        }
     }
 
     // MARK: Controls
@@ -84,6 +93,7 @@ final class SpeechPlayer: NSObject {
         isPlaying = false
         bookID = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        releaseAudioSession()
     }
 
     private func jump(to target: ReadingPosition) {
@@ -116,16 +126,27 @@ final class SpeechPlayer: NSObject {
                 return
             }
             let chunks = TextChunker.chunks(from: text)
-            if chunk < chunks.count {
+            while chunk < chunks.count {
+                guard let spoken = SpeechPlayer.spokenText(for: chunks[chunk], readsCaptions: settings.readsCaptions) else {
+                    chunk += 1   // a picture with nothing to say: skip it
+                    continue
+                }
                 position = ReadingPosition(page: page, chunk: chunk)
                 library.setPosition(bookID: bookID, position: position)
-                speak(chunks[chunk])
+                speak(spoken)
                 return
             }
             page += 1
             chunk = 0
         }
         finishListening(at: .start, message: "End of book.")
+    }
+
+    /// What to say for a reading chunk. Pictures say "Figure." plus the caption, or nothing.
+    nonisolated static func spokenText(for chunk: String, readsCaptions: Bool) -> String? {
+        guard let figure = FigureMarkup.token(in: chunk) else { return chunk }
+        guard readsCaptions, !figure.caption.isEmpty else { return nil }
+        return "Figure. \(figure.caption)"
     }
 
     private func speak(_ text: String) {
@@ -149,6 +170,7 @@ final class SpeechPlayer: NSObject {
         notice = message
         if let bookID { library.setPosition(bookID: bookID, position: newPosition) }
         updateNowPlaying()
+        releaseAudioSession()
     }
 
     private func advance(after utterance: AVSpeechUtterance) {
@@ -158,6 +180,16 @@ final class SpeechPlayer: NSObject {
     }
 
     // MARK: Audio session and lock screen
+
+    /// Lets other audio (the reader's music or podcast) resume after listening stops.
+    private func releaseAudioSession() {
+        // Give the synthesizer a moment to wind down; iOS refuses to deactivate while audio is still playing.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard let self, !self.isPlaying else { return }
+            try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+        }
+    }
 
     private func activateAudioSession() {
         let session = AVAudioSession.sharedInstance()

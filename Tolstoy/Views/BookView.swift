@@ -1,3 +1,4 @@
+import PDFKit
 import SwiftUI
 
 struct BookView: View {
@@ -17,6 +18,8 @@ struct BookView: View {
     @State private var showReading = false
     @State private var renaming = false
     @State private var newTitle = ""
+    @State private var viewing: FigureViewing?
+    @State private var confirmReconvert = false
 
     var body: some View {
         if let book = library.book(id: bookID) {
@@ -93,6 +96,14 @@ struct BookView: View {
                     } label: {
                         Label("Rename", systemImage: "pencil")
                     }
+                    if book.convertedCount > 0 {
+                        Button {
+                            confirmReconvert = true
+                        } label: {
+                            Label("Convert again with pictures", systemImage: "photo.on.rectangle")
+                        }
+                        .disabled(conversion.isConverting(bookID) || conversion.isWaiting(bookID) || library.isReconverting(bookID))
+                    }
                 } label: {
                     Label("More", systemImage: "ellipsis.circle")
                 }
@@ -103,6 +114,24 @@ struct BookView: View {
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $showReading) { ReadingControls() }
+        .sheet(item: $viewing) { item in
+            FigureViewer(
+                imageURL: library.figureURL(bookID: bookID, figureID: item.figureID),
+                pdfURL: library.pdfURL(for: bookID),
+                pageIndex: item.pageIndex,
+                caption: item.caption
+            )
+        }
+        .alert("Convert again with pictures?", isPresented: $confirmReconvert) {
+            Button("Convert again") {
+                if player.isActive(for: bookID) { player.stop() }
+                library.startReconvert(bookID: bookID)
+                conversion.start(bookID: bookID)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Every page is sent to Claude again, at about the same cost as the first time. Nothing is erased: each page keeps its current text until its new version is ready. Your place in the book is kept.")
+        }
         .alert("Rename book", isPresented: $renaming) {
             TextField("Title", text: $newTitle)
             Button("Save") { library.rename(bookID: bookID, to: newTitle) }
@@ -112,17 +141,21 @@ struct BookView: View {
 
     @ViewBuilder
     private func conversionSection(_ book: Book) -> some View {
-        if !book.isFullyConverted || conversion.lastError != nil {
+        if !book.isFullyConverted || conversion.error(for: bookID) != nil || library.isReconverting(bookID) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(book.statusLine)
+                Text(statusLine(book))
                     .font(.system(.headline, design: .serif))
                     .foregroundStyle(theme.ink.color)
                     .fixedSize(horizontal: false, vertical: true)
-                ProgressView(value: Double(book.convertedCount), total: Double(max(book.pageCount, 1)))
+                ProgressView(value: Double(progressCount(book)), total: Double(max(book.pageCount, 1)))
                     .tint(theme.accent.color)
                     .accessibilityHidden(true)
 
-                if let error = conversion.lastError, !conversion.isRunning {
+                if let error = conversion.error(for: bookID), !conversion.isConverting(bookID) {
+                    if book.isFullyConverted && !library.isReconverting(bookID) {
+                        Button("Dismiss") { conversion.clearError() }
+                            .frame(minHeight: 44)
+                    }
                     Label(error, systemImage: "exclamationmark.circle")
                         .font(.footnote)
                         .foregroundStyle(theme.warning.color)
@@ -142,12 +175,20 @@ struct BookView: View {
                         .font(.footnote)
                         .foregroundStyle(theme.secondary.color)
                         .fixedSize(horizontal: false, vertical: true)
-                } else if conversion.isRunning {
-                    Text("Another book is converting. It will finish first.")
+                } else if conversion.isWaiting(bookID) {
+                    Text("In line to convert. It starts when the books ahead of it finish.")
                         .font(.footnote)
                         .foregroundStyle(theme.secondary.color)
                         .fixedSize(horizontal: false, vertical: true)
-                } else if !book.isFullyConverted {
+                } else if conversion.isRunning && (!book.isFullyConverted || library.isReconverting(bookID)) {
+                    Button("Convert after the current book") {
+                        conversion.enqueue([bookID])
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .tint(theme.accent.color)
+                    .frame(minHeight: 44)
+                } else if !book.isFullyConverted || library.isReconverting(bookID) {
                     Button(book.convertedCount == 0 ? "Convert pages" : "Continue converting") {
                         conversion.start(bookID: bookID)
                     }
@@ -205,13 +246,36 @@ struct BookView: View {
             } else {
                 ForEach(Array(chunks.enumerated()), id: \.offset) { offset, chunk in
                     let here = ReadingPosition(page: page.index, chunk: offset)
-                    ParagraphRow(text: chunk, isCurrent: isCurrent(here), style: style) {
-                        player.play(bookID: bookID, from: here)
+                    if let figure = FigureMarkup.token(in: chunk) {
+                        FigureRow(
+                            imageURL: library.figureURL(bookID: bookID, figureID: figure.id),
+                            caption: figure.caption,
+                            isCurrent: isCurrent(here),
+                            style: style
+                        ) {
+                            viewing = FigureViewing(figureID: figure.id, caption: figure.caption, pageIndex: page.index)
+                        }
+                        .id(anchorID(here))
+                    } else {
+                        ParagraphRow(text: chunk, isCurrent: isCurrent(here), style: style) {
+                            player.play(bookID: bookID, from: here)
+                        }
+                        .id(anchorID(here))
                     }
-                    .id(anchorID(here))
                 }
             }
         }
+    }
+
+    private func statusLine(_ book: Book) -> String {
+        if let next = library.reconvertProgress[bookID] {
+            return "Converting again with pictures: \(next) of \(book.pageCount) pages done"
+        }
+        return book.statusLine
+    }
+
+    private func progressCount(_ book: Book) -> Int {
+        library.reconvertProgress[bookID] ?? book.convertedCount
     }
 
     private func waitingLabel(_ range: ClosedRange<Int>) -> String {
@@ -293,5 +357,142 @@ private struct ParagraphRow: View {
             .accessibilityLabel(isCurrent ? "Listening. \(text)" : text)
             .accessibilityAction(named: "Listen from here", listen)
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
+}
+
+struct FigureViewing: Identifiable {
+    let figureID: String
+    let caption: String
+    let pageIndex: Int
+    var id: String { figureID }
+}
+
+private struct FigureRow: View {
+    let imageURL: URL
+    let caption: String
+    let isCurrent: Bool
+    let style: ReaderStyle
+    let open: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let image = UIImage(contentsOfFile: imageURL.path) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .accessibilityHidden(true)
+            } else {
+                Label("Picture unavailable", systemImage: "photo")
+                    .font(.footnote)
+                    .foregroundStyle(style.theme.secondary.color)
+            }
+            if !caption.isEmpty {
+                Text(caption)
+                    .font(.system(size: style.fontSize * 0.82, weight: style.weight, design: .serif))
+                    .italic()
+                    .foregroundStyle(style.theme.secondary.color)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(isCurrent ? style.theme.highlight.color : .clear)
+        )
+        .contentShape(Rectangle())
+        .onTapGesture(perform: open)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(caption.isEmpty ? "Picture" : "Picture: \(caption)")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Opens the picture full size")
+        .accessibilityAction(named: "Open picture", open)
+        .padding(.vertical, 8)
+    }
+}
+
+/// Full-size picture, pinch to zoom, with a switch to the whole original page in case the crop is off.
+struct FigureViewer: View {
+    let imageURL: URL
+    let pdfURL: URL
+    let pageIndex: Int
+    let caption: String
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var showWholePage = false
+    @State private var scale: CGFloat = 1
+    @State private var baseScale: CGFloat = 1
+    @State private var pageImage: UIImage?
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                ScrollView([.horizontal, .vertical]) {
+                    if let image = shownImage {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: UIScreen.main.bounds.width * scale)
+                            .gesture(
+                                MagnifyGesture()
+                                    .onChanged { value in scale = min(max(baseScale * value.magnification, 1), 4) }
+                                    .onEnded { _ in baseScale = scale }
+                            )
+                            .accessibilityLabel(showWholePage ? "Page \(pageIndex + 1)" : (caption.isEmpty ? "Picture" : caption))
+                    } else {
+                        ProgressView().padding(40)
+                    }
+                }
+                if !caption.isEmpty && !showWholePage {
+                    Text(caption)
+                        .font(.system(.body, design: .serif))
+                        .italic()
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal)
+                }
+                HStack(spacing: 24) {
+                    Button { setZoom(scale / 1.5) } label: {
+                        Image(systemName: "minus.magnifyingglass").frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Zoom out")
+                    .disabled(scale <= 1)
+                    Button { setZoom(scale * 1.5) } label: {
+                        Image(systemName: "plus.magnifyingglass").frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Zoom in")
+                    .disabled(scale >= 4)
+                }
+                Button(showWholePage ? "Show the picture" : "Show the whole page") {
+                    showWholePage.toggle()
+                    setZoom(1)
+                    if showWholePage && pageImage == nil { loadPage() }
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 44)
+                .padding(.bottom, 8)
+            }
+            .navigationTitle(showWholePage ? "Page \(pageIndex + 1)" : "Picture")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func setZoom(_ value: CGFloat) {
+        scale = min(max(value, 1), 4)
+        baseScale = scale
+    }
+
+    private var shownImage: UIImage? {
+        showWholePage ? pageImage : UIImage(contentsOfFile: imageURL.path)
+    }
+
+    private func loadPage() {
+        guard let document = PDFDocument(url: pdfURL), let page = document.page(at: pageIndex) else { return }
+        pageImage = PDFPageRenderer.image(for: page, maxDimension: 2400)
     }
 }

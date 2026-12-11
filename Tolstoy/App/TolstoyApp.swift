@@ -16,9 +16,15 @@ struct TolstoyApp: App {
         _player = State(initialValue: SpeechPlayer(library: library, settings: settings))
     }
 
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some Scene {
         WindowGroup {
             LibraryView()
+                .onChange(of: scenePhase) { _, phase in
+                    // If iOS ran out of background time mid-page, carry on converting now the app is back.
+                    if phase == .active { conversion.resumeIfPaused() }
+                }
                 .environment(library)
                 .environment(settings)
                 .environment(conversion)

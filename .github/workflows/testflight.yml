@@ -12,8 +12,21 @@ concurrency:
   group: testflight
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
+  privacy-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Guard self-test
+        run: bash scripts/privacy-guard.sh --self-test
+      - name: Guard
+        run: bash scripts/privacy-guard.sh Tolstoy
+
   upload:
+    needs: privacy-guard
     runs-on: macos-15-intel
     timeout-minutes: 60
     env:
@@ -42,6 +55,10 @@ jobs:
           xcodegen generate
           xcodebuild -version
 
+      - name: Build number
+        # run_number * 10 + attempt: a re-run never reuses a build number, and numbers only go up.
+        run: echo "BUILD_NUMBER=$(( ${{ github.run_number }} * 10 + ${{ github.run_attempt }} ))" >> "$GITHUB_ENV"
+
       - name: Write App Store Connect API key
         env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
@@ -63,7 +80,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Tolstoy.xcarchive" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             CODE_SIGNING_ALLOWED=NO \
             | tee archive.log | grep -E '(error:|warning: .*signing|ARCHIVE)' || true
           grep -q "ARCHIVE SUCCEEDED" archive.log
@@ -95,17 +112,9 @@ jobs:
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             | tee export.log | grep -E '(error:|Upload|EXPORT)' || true
           grep -q "EXPORT SUCCEEDED" export.log
-          echo "Uploaded build ${{ github.run_number }}. Apple processing usually takes 10 to 30 minutes."
+          echo "Uploaded build $BUILD_NUMBER. Apple processing usually takes 10 to 30 minutes."
 
+      # Logs are not uploaded as artifacts: this repo is public and artifact files are not masked.
       - name: Remove key
         if: always()
         run: rm -rf "$RUNNER_TEMP/keys"
-
-      - name: Upload logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: testflight-logs
-          path: |
-            archive.log
-            export.log

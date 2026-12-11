@@ -1,6 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// The library home, laid out like Hope's Studio: a short list of places (All, Books, Documents, then your shelves),
+/// each opening a grid of covers.
 struct LibraryView: View {
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
@@ -9,9 +11,9 @@ struct LibraryView: View {
 
     @State private var showImporter = false
     @State private var showSettings = false
-    @State private var importError: String?
-    @State private var pendingDelete: Book?
-    @State private var path: [UUID] = []
+    @State private var importNotice: ImportNotice?
+    @State private var dialogs = LibraryDialogState()
+    @State private var path: [LibraryRoute] = []
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -19,13 +21,16 @@ struct LibraryView: View {
                 if library.books.isEmpty {
                     emptyState
                 } else {
-                    bookList
+                    home
                 }
             }
             .background(Theme.ground.ignoresSafeArea())
             .navigationTitle("Tolstoy")
-            .navigationDestination(for: UUID.self) { id in
-                BookView(bookID: id)
+            .navigationDestination(for: LibraryRoute.self) { route in
+                switch route {
+                case .book(let id): BookView(bookID: id)
+                case .collection(let filter): CollectionView(filter: filter)
+                }
             }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -36,40 +41,163 @@ struct LibraryView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showImporter = true
-                    } label: {
-                        Label("Add PDF", systemImage: "plus")
+                    // On an empty library the center "Add a PDF" button is the only way in.
+                    if Self.showsToolbarAdd(bookCount: library.books.count) {
+                        Menu {
+                            Button("Add PDFs", systemImage: "doc.badge.plus") { showImporter = true }
+                            Button("New shelf", systemImage: "books.vertical") { startNewShelf() }
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .accessibilityLabel("Add")
                     }
                 }
             }
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf]) { result in
-                handleImport(result)
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf], allowsMultipleSelection: true) { result in
+                let outcome = ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
+                // One item opens straight away; several stay on the library so you can see them all.
+                if outcome.added.count == 1, let only = outcome.added.first { path.append(.book(only.id)) }
+                importNotice = outcome.notice
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
             }
-            .alert("Couldn't add that file", isPresented: Binding(
-                get: { importError != nil },
-                set: { if !$0 { importError = nil } }
-            )) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(importError ?? "")
+            .importNoticeAlert($importNotice)
+            .libraryDialogs($dialogs)
+        }
+    }
+
+    // MARK: Home
+
+    private var home: some View {
+        List {
+            if !settings.hasAPIKey {
+                Section {
+                    Button {
+                        showSettings = true
+                    } label: {
+                        keyBanner
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
             }
-            .alert(
-                "Remove this book?",
-                isPresented: Binding(
-                    get: { pendingDelete != nil },
-                    set: { if !$0 { pendingDelete = nil } }
-                ),
-                presenting: pendingDelete
-            ) { book in
-                Button("Remove", role: .destructive) { remove(book) }
-                Button("Cancel", role: .cancel) {}
-            } message: { book in
-                Text("“\(book.title)” will be deleted from this iPhone, including its PDF and converted text.")
+
+            if let current = continueBook {
+                Section {
+                    NavigationLink(value: LibraryRoute.book(current.id)) {
+                        HStack(spacing: 14) {
+                            BookCover(title: current.title, pdfURL: library.pdfURL(for: current.id), width: 52)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Continue")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Theme.accent)
+                                Text(current.title)
+                                    .font(.system(.headline, design: .serif))
+                                    .foregroundStyle(Theme.ink)
+                                    .lineLimit(2)
+                                Text("Page \(current.position.page + 1) of \(current.pageCount)")
+                                    .font(.subheadline)
+                                    .foregroundStyle(Theme.secondary)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
             }
+
+            Section("Library") {
+                placeRow(.all, title: "All", systemImage: "square.grid.2x2")
+                placeRow(.kind(.book), title: "Books", systemImage: LibraryKind.book.systemImage)
+                placeRow(.kind(.document), title: "Documents", systemImage: LibraryKind.document.systemImage)
+            }
+
+            Section("Shelves") {
+                ForEach(library.shelves) { shelf in
+                    placeRow(.shelf(shelf.id), title: shelf.name, systemImage: "books.vertical")
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button("Delete", role: .destructive) { dialogs.pendingShelfDelete = shelf }
+                            Button("Rename") {
+                                dialogs.renameShelfName = shelf.name
+                                dialogs.renamingShelfID = shelf.id
+                            }
+                            .tint(Theme.accent)
+                        }
+                        .contextMenu {
+                            Button("Rename shelf", systemImage: "pencil") {
+                                dialogs.renameShelfName = shelf.name
+                                dialogs.renamingShelfID = shelf.id
+                            }
+                            Button("Delete shelf", systemImage: "trash", role: .destructive) {
+                                dialogs.pendingShelfDelete = shelf
+                            }
+                        }
+                        .accessibilityAction(named: "Rename shelf") {
+                            dialogs.renameShelfName = shelf.name
+                            dialogs.renamingShelfID = shelf.id
+                        }
+                        .accessibilityAction(named: "Delete shelf") { dialogs.pendingShelfDelete = shelf }
+                }
+                Button {
+                    startNewShelf()
+                } label: {
+                    Label("New shelf", systemImage: "plus")
+                        .foregroundStyle(Theme.accent)
+                        .frame(minHeight: 44)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+    }
+
+    private func placeRow(_ filter: LibraryFilter, title: String, systemImage: String) -> some View {
+        let count = library.items(filter).count
+        return NavigationLink(value: LibraryRoute.collection(filter)) {
+            HStack {
+                Label {
+                    Text(title).foregroundStyle(Theme.ink)
+                } icon: {
+                    Image(systemName: systemImage).foregroundStyle(Theme.accent)
+                }
+                Spacer()
+                Text("\(count)")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(Theme.secondary)
+            }
+            .frame(minHeight: 44)
+        }
+        .accessibilityLabel("\(title), \(count) \(count == 1 ? "item" : "items")")
+    }
+
+    /// The item you listened to or read most recently, if you've started one.
+    private var continueBook: Book? {
+        if let id = player.bookID, let book = library.book(id: id) { return book }
+        return library.books.first { $0.position != .start && $0.convertedCount > 0 }
+    }
+
+    private func startNewShelf() {
+        dialogs.newShelfName = ""
+        dialogs.shelfForNewBook = nil
+        dialogs.creatingShelf = true
+    }
+
+    static func showsToolbarAdd(bookCount: Int) -> Bool { bookCount > 0 }
+
+    enum ImportSummary {
+        struct Failure: Equatable {
+            let fileName: String
+            let reason: String
+        }
+
+        /// Nil when everything was added. Otherwise one line per file that failed.
+        static func message(failures: [Failure], total: Int) -> String? {
+            guard !failures.isEmpty else { return nil }
+            if total == 1, let only = failures.first { return only.reason }
+            let lines = failures.map { "\($0.fileName): \($0.reason)" }.joined(separator: "\n")
+            return "\(failures.count) of \(total) files couldn't be added.\n\(lines)"
         }
     }
 
@@ -96,52 +224,6 @@ struct LibraryView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var bookList: some View {
-        List {
-            if !settings.hasAPIKey {
-                Section {
-                    Button {
-                        showSettings = true
-                    } label: {
-                        keyBanner
-                    }
-                    .buttonStyle(.plain)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(rowInsets)
-                }
-            }
-            Section {
-                ForEach(library.books) { book in
-                    NavigationLink(value: book.id) {
-                        BookCard(
-                            book: book,
-                            pdfURL: library.pdfURL(for: book.id),
-                            converting: conversion.isConverting(book.id),
-                            playing: player.isActive(for: book.id) && player.isPlaying
-                        )
-                    }
-                    .navigationLinkIndicatorVisibility(.hidden)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(rowInsets)
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button("Remove", role: .destructive) { pendingDelete = book }
-                    }
-                    .contextMenu {
-                        Button("Remove", role: .destructive) { pendingDelete = book }
-                    }
-                }
-            }
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-    }
-
-    private var rowInsets: EdgeInsets {
-        EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16)
-    }
-
     private var keyBanner: some View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: "key")
@@ -163,104 +245,6 @@ struct LibraryView: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(Theme.hairline, lineWidth: 1)
         )
-    }
-
-    private func handleImport(_ result: Result<URL, Error>) {
-        switch result {
-        case .success(let url):
-            do {
-                let book = try library.importPDF(from: url)
-                path.append(book.id)
-                if settings.hasAPIKey { conversion.start(bookID: book.id) }
-            } catch {
-                importError = error.localizedDescription
-            }
-        case .failure(let error):
-            importError = error.localizedDescription
-        }
-    }
-
-    private func remove(_ book: Book) {
-        if conversion.isConverting(book.id) { conversion.stop() }
-        if player.isActive(for: book.id) { player.stop() }
-        library.delete(bookID: book.id)
-        pendingDelete = nil
-    }
-}
-
-private struct BookCard: View {
-    let book: Book
-    let pdfURL: URL
-    let converting: Bool
-    let playing: Bool
-
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    var body: some View {
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 12) {
-                    BookCover(title: book.title, pdfURL: pdfURL)
-                    textBlock
-                }
-            } else {
-                HStack(alignment: .top, spacing: 14) {
-                    BookCover(title: book.title, pdfURL: pdfURL)
-                    textBlock
-                }
-            }
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Theme.hairline, lineWidth: 1)
-        )
-        .accessibilityElement(children: .combine)
-    }
-
-    private var textBlock: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(book.title)
-                .font(.system(.title3, design: .serif))
-                .foregroundStyle(Theme.ink)
-                .multilineTextAlignment(.leading)
-                .lineLimit(titleLineLimit)
-            Text(detail)
-                .font(.subheadline)
-                .foregroundStyle(Theme.secondary)
-            if !book.isFullyConverted {
-                ProgressView(value: Double(book.convertedCount), total: Double(max(book.pageCount, 1)))
-                    .tint(Theme.accent)
-                    .accessibilityHidden(true)
-            }
-            if converting || playing {
-                HStack(spacing: 12) {
-                    if converting {
-                        Label("Converting", systemImage: "arrow.triangle.2.circlepath")
-                    }
-                    if playing {
-                        Label("Playing", systemImage: "speaker.wave.2.fill")
-                    }
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.accent)
-                .labelStyle(.titleAndIcon)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var titleLineLimit: Int? {
-        dynamicTypeSize.isAccessibilitySize ? nil : 3
-    }
-
-    private var detail: String {
-        if book.isFullyConverted {
-            return book.pageCount == 1 ? "1 page" : "\(book.pageCount) pages"
-        }
-        return book.statusLine
     }
 }
 

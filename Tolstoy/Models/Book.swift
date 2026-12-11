@@ -43,6 +43,7 @@ struct Book: Codable, Identifiable, Hashable {
     var fullText: String {
         pages.compactMap { $0.text }
             .filter { !$0.isEmpty }
+            .map(FigureMarkup.plainText)
             .joined(separator: "\n\n")
     }
 

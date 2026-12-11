@@ -10,6 +10,13 @@ struct SettingsView: View {
     @State private var personalVoiceStatus = AVSpeechSynthesizer.personalVoiceAuthorizationStatus
     @State private var previewSynth = AVSpeechSynthesizer()
     @State private var showReading = false
+    @State private var keyCheck: KeyCheckState = .idle
+
+    enum KeyCheckState: Equatable {
+        case idle
+        case checking
+        case done(ClaudeTranscriber.KeyCheckResult)
+    }
 
     var body: some View {
         @Bindable var settings = settings
@@ -19,8 +26,28 @@ struct SettingsView: View {
                 Section {
                     if settings.hasAPIKey {
                         Label("API key saved on this iPhone", systemImage: "checkmark.seal")
+                        Button {
+                            testKey()
+                        } label: {
+                            HStack {
+                                Text("Test key")
+                                if keyCheck == .checking {
+                                    Spacer()
+                                    ProgressView()
+                                }
+                            }
+                            .frame(minHeight: 44)
+                        }
+                        .disabled(keyCheck == .checking)
+                        if case .done(let result) = keyCheck {
+                            Label(result.message,
+                                  systemImage: result == .works ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .foregroundStyle(result == .works ? Theme.ink : Theme.warning)
+                                .accessibilityLabel(result == .works ? "Key works" : "Key test failed. \(result.message)")
+                        }
                         Button("Remove key", role: .destructive) {
                             Keychain.deleteAPIKey()
+                            keyCheck = .idle
                             settings.refreshKeyState()
                         }
                     } else {
@@ -31,6 +58,7 @@ struct SettingsView: View {
                             if Keychain.saveAPIKey(keyInput) {
                                 keyInput = ""
                                 settings.refreshKeyState()
+                                testKey()
                             }
                         }
                         .disabled(keyInput.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -62,6 +90,7 @@ struct SettingsView: View {
                         }
                     }
                     Button("Hear a sample") { previewVoice() }
+                    Toggle("Read picture captions aloud", isOn: $settings.readsCaptions)
 
                     if personalVoiceStatus == .notDetermined {
                         Button("Use my Personal Voice") {
@@ -142,6 +171,20 @@ struct SettingsView: View {
         if version.isEmpty { return build }
         if build.isEmpty { return version }
         return "\(version) (\(build))"
+    }
+
+    private func testKey() {
+        guard let key = Keychain.readAPIKey() else {
+            keyCheck = .done(.failed(ClaudeTranscriber.keyCheckReason(for: .missingKey)))
+            return
+        }
+        keyCheck = .checking
+        Task { @MainActor in
+            let result = await ClaudeTranscriber.checkKey(key)
+            keyCheck = .done(result)
+            let spoken = result == .works ? "Key works" : "Key test failed. \(result.message)"
+            AccessibilityNotification.Announcement(spoken).post()
+        }
     }
 
     private func previewVoice() {
