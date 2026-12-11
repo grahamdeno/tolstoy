@@ -145,13 +145,53 @@ Steps: build (Opus), review (Fable), phone check (Graham).
 
 Approved by Graham 2026-12-11.
 
-## Review follow-ups (from Fable, 2026-12-11, not yet built)
+## v0.6.0 Review follow-ups (built 2026-12-11, at Graham's direction)
 
-- Continue shows the item last opened (needs a last-used time kept beside the books).
+- Continue shows the item opened or listened to most recently (`recents.json` beside the books).
 - One PDF added from inside Books, Documents or a shelf opens straight away.
-- Share text is built when the menu opens, not on every screen update; position saves are batched.
-- iCloud Backup includes Application Support, so "stays on your phone" needs a wording decision.
-- Picture captions over about 1,200 characters; `max_tokens` truncation check; rotated pages.
+- Share text is built only when the share sheet opens; reading positions are saved in batches (and on leaving the app).
+- Privacy wording now says books are also in the iPhone's own backup when iCloud Backup is on. No data change.
+- Picture captions are never split; dense pages get 8,192 output tokens and a note if still cut off; rotated pages render full size.
+- Listening skips pages that couldn't be converted; Next page while paused stays paused; a failed key save says so.
+
+## v0.7.0 Colors from the icon, and carousels (approved 2026-12-11)
+
+### 17. Midnight and amber colors
+
+As a reader, I want the app's colors to match its icon, so that the app feels like one piece.
+
+- Chrome: navy and cream with amber for actions and progress, in light and dark. Reading themes: Paper (cream and navy),
+  Sepia (unchanged ground, deeper amber), Ink (navy and cream). Every text pair meets WCAG AA (4.5:1), checked in DesignTests.
+
+### 18. Home as carousels
+
+As a reader, I want to see my books on the home screen, not counts, so that picking one up is one swipe and a tap.
+
+- "Now reading": large covers that snap to the center, most recently opened first, an amber ribbon for progress,
+  and a play button that resumes listening without opening the book.
+- One sideways row per section (Books, Documents, each shelf) with a count and See all, which opens the grid.
+- New shelf and All at the bottom. Scaling follows Reduce Motion. Every cover is also reachable by tap and VoiceOver.
+
+Approved by Graham 2026-12-11.
+
+## v0.8.0 EPUB (approved 2026-12-11)
+
+### 19. Add EPUB books
+
+As a reader, I want to add EPUB files as well as scanned PDFs, so that my whole library lives in one place.
+
+- Add accepts PDFs and EPUBs (one or many). An EPUB's chapters are ready at once: its text is read on the phone, nothing
+  is sent to Claude and nothing costs anything.
+- Title and cover come from the EPUB; pictures appear in place with their alt text as the caption; the cover-only page is skipped.
+- EPUBs are filed as Books; the reader and player say "Chapter" instead of "Page". "Convert again with pictures" and
+  "Show the whole page" only appear for PDFs.
+- Copy-protected (DRM) EPUBs are refused with a plain message; font obfuscation alone is not treated as DRM.
+- Stored data: `source.epub` and `cover.jpg` beside `book.json`; one page per chapter. No change to book files' format.
+- Built with Apple's Compression and XMLParser only: no new dependency, and nothing new reaches the network.
+
+Out of scope: fixed-layout EPUBs, comics, tables of contents, chapter titles in the player.
+
+Approved by Graham 2026-12-11.
 
 ## Next version (not scoped)
 

@@ -44,7 +44,7 @@ struct LibraryView: View {
                     // On an empty library the center "Add a PDF" button is the only way in.
                     if Self.showsToolbarAdd(bookCount: library.books.count) {
                         Menu {
-                            Button("Add PDFs", systemImage: "doc.badge.plus") { showImporter = true }
+                            Button("Add PDFs or EPUBs", systemImage: "doc.badge.plus") { showImporter = true }
                             Button("New shelf", systemImage: "books.vertical") { startNewShelf() }
                         } label: {
                             Image(systemName: "plus")
@@ -53,7 +53,7 @@ struct LibraryView: View {
                     }
                 }
             }
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf], allowsMultipleSelection: true) { result in
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf, .epub], allowsMultipleSelection: true) { result in
                 let outcome = ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
                 // One item opens straight away; several stay on the library so you can see them all.
                 if outcome.added.count == 1, let only = outcome.added.first { path.append(.book(only.id)) }
@@ -70,61 +70,27 @@ struct LibraryView: View {
     // MARK: Home
 
     private var home: some View {
-        List {
-            if !settings.hasAPIKey {
-                Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 26) {
+                if !settings.hasAPIKey {
                     Button {
                         showSettings = true
                     } label: {
                         keyBanner
                     }
                     .buttonStyle(.plain)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                    .padding(.horizontal, 16)
                 }
-            }
 
-            if let current = continueBook {
-                Section {
-                    NavigationLink(value: LibraryRoute.book(current.id)) {
-                        HStack(spacing: 14) {
-                            BookCover(title: current.title, pdfURL: library.pdfURL(for: current.id), width: 52)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Continue")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Theme.accent)
-                                Text(current.title)
-                                    .font(.system(.headline, design: .serif))
-                                    .foregroundStyle(Theme.ink)
-                                    .lineLimit(2)
-                                Text("Page \(current.position.page + 1) of \(current.pageCount)")
-                                    .font(.subheadline)
-                                    .foregroundStyle(Theme.secondary)
-                            }
-                        }
-                        .padding(.vertical, 4)
-                        .accessibilityElement(children: .combine)
-                    }
+                if !nowReading.isEmpty {
+                    NowReadingCarousel(books: nowReading)
                 }
-            }
 
-            Section("Library") {
-                placeRow(.all, title: "All", systemImage: "square.grid.2x2")
-                placeRow(.kind(.book), title: "Books", systemImage: LibraryKind.book.systemImage)
-                placeRow(.kind(.document), title: "Documents", systemImage: LibraryKind.document.systemImage)
-            }
+                ShelfRow(title: "Books", filter: .kind(.book), systemImage: LibraryKind.book.systemImage)
+                ShelfRow(title: "Documents", filter: .kind(.document), systemImage: LibraryKind.document.systemImage)
 
-            Section("Shelves") {
                 ForEach(library.shelves) { shelf in
-                    placeRow(.shelf(shelf.id), title: shelf.name, systemImage: "books.vertical")
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button("Delete", role: .destructive) { dialogs.pendingShelfDelete = shelf }
-                            Button("Rename") {
-                                dialogs.renameShelfName = shelf.name
-                                dialogs.renamingShelfID = shelf.id
-                            }
-                            .tint(Theme.accent)
-                        }
+                    ShelfRow(title: shelf.name, filter: .shelf(shelf.id), systemImage: "books.vertical")
                         .contextMenu {
                             Button("Rename shelf", systemImage: "pencil") {
                                 dialogs.renameShelfName = shelf.name
@@ -140,42 +106,38 @@ struct LibraryView: View {
                         }
                         .accessibilityAction(named: "Delete shelf") { dialogs.pendingShelfDelete = shelf }
                 }
-                Button {
-                    startNewShelf()
-                } label: {
-                    Label("New shelf", systemImage: "plus")
-                        .foregroundStyle(Theme.accent)
-                        .frame(minHeight: 44)
+
+                HStack(spacing: 12) {
+                    Button {
+                        startNewShelf()
+                    } label: {
+                        Label("New shelf", systemImage: "plus")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(Theme.accent)
+                    NavigationLink(value: LibraryRoute.collection(.all)) {
+                        Label("All \(library.books.count)", systemImage: "square.grid.2x2")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(Theme.accent)
+                    .accessibilityLabel("All items, \(library.books.count)")
                 }
+                .padding(.horizontal, 16)
             }
+            .padding(.vertical, 12)
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
     }
 
-    private func placeRow(_ filter: LibraryFilter, title: String, systemImage: String) -> some View {
-        let count = library.items(filter).count
-        return NavigationLink(value: LibraryRoute.collection(filter)) {
-            HStack {
-                Label {
-                    Text(title).foregroundStyle(Theme.ink)
-                } icon: {
-                    Image(systemName: systemImage).foregroundStyle(Theme.accent)
-                }
-                Spacer()
-                Text("\(count)")
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(Theme.secondary)
-            }
-            .frame(minHeight: 44)
-        }
-        .accessibilityLabel("\(title), \(count) \(count == 1 ? "item" : "items")")
-    }
-
-    /// The item you listened to or read most recently, if you've started one.
-    private var continueBook: Book? {
-        if let id = player.bookID, let book = library.book(id: id) { return book }
-        return library.books.first { $0.position != .start && $0.convertedCount > 0 }
+    /// Items for the carousel: most recently opened first, then anything else with converted pages.
+    private var nowReading: [Book] {
+        let opened = library.books
+            .compactMap { book in library.lastOpened[book.id].map { (book, $0) } }
+            .sorted { $0.1 > $1.1 }
+            .map(\.0)
+        let rest = library.books.filter { $0.convertedCount > 0 && library.lastOpened[$0.id] == nil }
+        return Array((opened + rest).prefix(10))
     }
 
     private func startNewShelf() {
@@ -210,12 +172,12 @@ struct LibraryView: View {
                 .font(.system(.title2, design: .serif))
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
-            Text("Add a scanned PDF. Tolstoy turns its pages into text you can read or listen to.")
+            Text("Add a scanned PDF or an EPUB. Tolstoy turns it into text you can read or listen to.")
                 .font(.body)
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Add a PDF") { showImporter = true }
+            Button("Add a book") { showImporter = true }
                 .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
                 .frame(maxWidth: 280)
                 .padding(.top, 4)

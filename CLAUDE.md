@@ -34,8 +34,10 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   listening stay on the phone. No account, no analytics. Enforced by `scripts/privacy-guard.sh` (with `--self-test`)
   in CI. Only `ClaudeTranscriber.swift` may touch the network.
 - **API key:** the user's own key, in the Keychain (`ThisDeviceOnly`). Never in code, logs, UserDefaults or files.
-- **Stored data:** `Application Support/Books/<id>/book.json`, `source.pdf`, and `figures/<figure id>.jpg`. Shelves are
-  in `Books/shelves.json` and reader-set types (book or document) in `Books/kinds.json` (damaged files set aside,
+- **Stored data:** `Application Support/Books/<id>/book.json`, `source.pdf` (or `source.epub` and `cover.jpg` for EPUBs; one page per chapter),
+  and `figures/<figure id>.jpg`. Shelves are
+  in `Books/shelves.json` and reader-set types (book or document) in `Books/kinds.json`, last-opened times in `Books/recents.json`, and convert-again
+  progress in `Books/reconvert.json` (damaged files set aside,
   never deleted). Pictures
   appear in page text as `[[figure:<id>|caption]]` tokens (see `FigureMarkup.swift`). `Book.schemaVersion` is 1. Any change
   to `Book`, `PageText` or `ReadingPosition` is a data migration: Opus reviews, Graham approves.

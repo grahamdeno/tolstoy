@@ -6,3 +6,6 @@
 | 2026-12-11 | v0.2 icon and reading design (items 8 to 10) | Grok | Pending | #2 | Not run on this machine (no Xcode). CI on #2 is the check. | |
 | 2026-12-11 | Items 11 (test API key), 12 (one add button when empty) and 13 (add several PDFs), 14 (pictures), 15 (shelves) and 16 (library like Hope), v0.5.0 | Opus (Graham: build here) | Pending (Tolstoy Review) | #3 | 41 new tests; CI pending | |
 | 2026-12-11 | Fable review fixes (convert again keeps text, failed-page retries, stop on repeated errors, background time, save failures, removed-book race, workflow gates and logs, privacy guard, dated set-aside, zoom, contrast, audio interruptions), v0.5.1 | Opus | Fable reviewed c77bfa7 and re-checked be0e4e6; N1 to N5 fixed in 0.5.2 | #3 | 6 new tests; CI pending | |
+| 2026-12-11 | v0.6.0 review follow-ups | Opus (Graham: build all remaining) | Pending | #5 | 4 new tests; CI pending | |
+| 2026-12-11 | v0.7.0 colors from the icon and home carousels (items 17, 18) | Opus | Pending | #5 | Contrast checked by script; DesignTests cover reader themes; CI pending | |
+| 2026-12-11 | v0.8.0 EPUB import (item 19) | Opus | Pending | #5 | 9 new tests (ZIP, EPUB reading, DRM, import); CI pending | |

@@ -40,6 +40,7 @@ final class SpeechPlayer: NSObject {
     func isActive(for id: UUID) -> Bool { bookID == id }
 
     func play(bookID: UUID, from start: ReadingPosition? = nil) {
+        library.markOpened(bookID)
         guard let book = library.book(id: bookID) else { return }
         stopSpeaking()
         self.bookID = bookID
@@ -98,7 +99,7 @@ final class SpeechPlayer: NSObject {
 
     private func jump(to target: ReadingPosition) {
         guard let bookID else { return }
-        let wasPlaying = isPlaying || synthesizer.isPaused
+        let wasPlaying = isPlaying
         stopSpeaking()
         position = target
         library.setPosition(bookID: bookID, position: target)
@@ -119,6 +120,12 @@ final class SpeechPlayer: NSObject {
         var page = position.page
         var chunk = position.chunk
         while page < book.pageCount {
+            if book.pages[page].text == nil, book.pages[page].failedAttempts >= ConversionQueue.maxFailuresPerPage {
+                // A page that couldn't be converted: skip it rather than stopping.
+                page += 1
+                chunk = 0
+                continue
+            }
             guard let text = book.pages[page].text else {
                 // Reached a page that hasn't been converted yet.
                 finishListening(at: ReadingPosition(page: page, chunk: 0),

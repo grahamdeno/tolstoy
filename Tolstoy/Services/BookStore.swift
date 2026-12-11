@@ -20,6 +20,19 @@ struct BookStore {
         folder(for: id).appendingPathComponent("source.pdf")
     }
 
+    func epubURL(for id: UUID) -> URL {
+        folder(for: id).appendingPathComponent("source.epub")
+    }
+
+    /// Cover picture for an EPUB (PDF covers are drawn from the first page instead).
+    func coverURL(for id: UUID) -> URL {
+        folder(for: id).appendingPathComponent("cover.jpg")
+    }
+
+    func isEPUB(_ id: UUID) -> Bool {
+        FileManager.default.fileExists(atPath: epubURL(for: id).path)
+    }
+
     func jsonURL(for id: UUID) -> URL {
         folder(for: id).appendingPathComponent("book.json")
     }
@@ -131,6 +144,27 @@ struct BookStore {
         try? FileManager.default.removeItem(at: figureURL(bookID: bookID, figureID: figureID))
     }
 
+    // MARK: Last opened
+
+    var recentsURL: URL { root.appendingPathComponent("recents.json") }
+
+    func loadRecents() -> [UUID: Date] {
+        guard let data = try? Data(contentsOf: recentsURL) else { return [:] }
+        guard let raw = try? decoder.decode([String: Date].self, from: data) else {
+            setAside(recentsURL)
+            return [:]
+        }
+        var result: [UUID: Date] = [:]
+        for (key, date) in raw { if let id = UUID(uuidString: key) { result[id] = date } }
+        return result
+    }
+
+    func saveRecents(_ recents: [UUID: Date]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let raw = Dictionary(uniqueKeysWithValues: recents.map { ($0.key.uuidString, $0.value) })
+        try encoder.encode(raw).write(to: recentsURL, options: [.atomic])
+    }
+
     func saveShelves(_ shelves: [Shelf]) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try encoder.encode(shelves).write(to: shelvesURL, options: [.atomic])
@@ -150,6 +184,12 @@ struct BookStore {
     }
 
     /// Copies the PDF into the book's folder.
+    func storeEPUB(_ data: Data, cover: Data?, for id: UUID) throws {
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        try data.write(to: epubURL(for: id), options: [.atomic])
+        if let cover { try? cover.write(to: coverURL(for: id), options: [.atomic]) }
+    }
+
     func storePDF(from source: URL, for id: UUID) throws {
         try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
         let dest = pdfURL(for: id)

@@ -1,3 +1,5 @@
+**Palette (v0.7.0): Midnight and amber**, taken from the icon. Light: ground #F6F2EA, surface #FFFDF8, ink #13213F, secondary #4A5677, accent #9A4F0A, on-accent #FFFDF8. Dark: ground #0B1530, surface #16234A, ink #F4EFE6, secondary #A9B3CF, accent #F5A54A, on-accent #13213F. Older color notes below are superseded where they differ.
+
 # Tolstoy design
 
 Warm paper and ink, with a serif for reading and the system font for controls. The icon is a glass book with a ribbon of light. It is a raster asset: the three opaque 1024 PNGs in `AppIcon.appiconset` (default, dark, tinted). There is no alpha channel, and nothing in the repo redraws them.

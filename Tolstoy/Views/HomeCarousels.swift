@@ -1,0 +1,180 @@
+import SwiftUI
+
+/// "Now reading": large covers that snap to the center, with an amber ribbon for progress
+/// and a play button that resumes listening without opening the book.
+struct NowReadingCarousel: View {
+    let books: [Book]
+
+    @Environment(Library.self) private var library
+    @Environment(SpeechPlayer.self) private var player
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Now reading")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.secondary)
+                .padding(.horizontal, 16)
+                .accessibilityAddTraits(.isHeader)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 18) {
+                    ForEach(books) { book in
+                        NowReadingCard(book: book)
+                            .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                                content
+                                    .scaleEffect(reduceMotion ? 1 : (phase.isIdentity ? 1 : 0.82))
+                                    .opacity(phase.isIdentity ? 1 : 0.6)
+                            }
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .contentMargins(.horizontal, 60, for: .scrollContent)
+            .frame(height: 300)
+        }
+    }
+}
+
+private struct NowReadingCard: View {
+    let book: Book
+
+    @Environment(Library.self) private var library
+    @Environment(SpeechPlayer.self) private var player
+
+    private var playing: Bool { player.isActive(for: book.id) && player.isPlaying }
+    private var progress: Double {
+        guard book.pageCount > 0 else { return 0 }
+        return min(1, Double(book.position.page + 1) / Double(book.pageCount))
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            NavigationLink(value: LibraryRoute.book(book.id)) {
+                BookCover(title: book.title, pdfURL: library.pdfURL(for: book.id), width: 160)
+                    .overlay(alignment: .bottom) {
+                        Ribbon(progress: progress)
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 12)
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(book.title), page \(book.position.page + 1) of \(book.pageCount)")
+            .accessibilityHint("Opens the book")
+
+            HStack(spacing: 10) {
+                Text(book.title)
+                    .font(.system(.footnote, design: .serif).weight(.medium))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if book.convertedCount > 0 {
+                    Button {
+                        player.toggle(bookID: book.id)
+                    } label: {
+                        Image(systemName: playing ? "pause.fill" : "play.fill")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Theme.onAccent)
+                            .frame(width: 44, height: 44)
+                            .background(Theme.accent, in: Circle())
+                    }
+                    .accessibilityLabel(playing ? "Pause \(book.title)" : "Listen to \(book.title)")
+                }
+            }
+            .frame(width: 168)
+        }
+    }
+}
+
+/// A thin amber ribbon showing how far along a book is, echoing the app icon.
+struct Ribbon: View {
+    let progress: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.55))
+                Capsule().fill(Theme.accent)
+                    .frame(width: max(6, geo.size.width * progress))
+            }
+        }
+        .frame(height: 5)
+        .accessibilityHidden(true)
+    }
+}
+
+/// One section of the home screen: a title with a count, "See all", and a sideways row of covers.
+struct ShelfRow: View {
+    let title: String
+    let filter: LibraryFilter
+    let systemImage: String
+
+    @Environment(Library.self) private var library
+    @Environment(ConversionQueue.self) private var conversion
+    @Environment(SpeechPlayer.self) private var player
+
+    var body: some View {
+        let items = library.items(filter)
+        VStack(alignment: .leading, spacing: 10) {
+            NavigationLink(value: LibraryRoute.collection(filter)) {
+                HStack(spacing: 8) {
+                    Image(systemName: systemImage)
+                        .foregroundStyle(Theme.accent)
+                        .accessibilityHidden(true)
+                    Text(title)
+                        .font(.system(.title3, design: .serif).weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                    Text("\(items.count)")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(Theme.secondary)
+                    Spacer()
+                    Text("See all")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Theme.accent)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 16)
+            .accessibilityLabel("\(title), \(items.count) \(items.count == 1 ? "item" : "items"). See all")
+            .accessibilityAddTraits(.isHeader)
+
+            if items.isEmpty {
+                Text(emptyText)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondary)
+                    .padding(.horizontal, 16)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(items) { book in
+                            NavigationLink(value: LibraryRoute.book(book.id)) {
+                                CoverTile(
+                                    book: book,
+                                    pdfURL: library.pdfURL(for: book.id),
+                                    converting: conversion.isConverting(book.id),
+                                    waiting: conversion.isWaiting(book.id),
+                                    playing: player.isActive(for: book.id) && player.isPlaying
+                                )
+                                .frame(width: 104)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .scrollTargetLayout()
+                    .padding(.horizontal, 16)
+                }
+                .scrollTargetBehavior(.viewAligned)
+            }
+        }
+    }
+
+    private var emptyText: String {
+        switch filter {
+        case .shelf: return "Nothing here yet. Open the shelf to add books."
+        case .kind(let kind): return "No \(kind.pluralTitle.lowercased()) yet."
+        case .all: return "No items yet."
+        }
+    }
+}
