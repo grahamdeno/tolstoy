@@ -172,10 +172,9 @@ struct LibraryView: View {
         .accessibilityLabel("\(title), \(count) \(count == 1 ? "item" : "items")")
     }
 
-    /// The item you listened to or read most recently, if you've started one.
+    /// The item you opened or listened to most recently.
     private var continueBook: Book? {
-        if let id = player.bookID, let book = library.book(id: id) { return book }
-        return library.books.first { $0.position != .start && $0.convertedCount > 0 }
+        library.mostRecentlyOpened
     }
 
     private func startNewShelf() {

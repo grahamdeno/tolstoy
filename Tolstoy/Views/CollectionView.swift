@@ -16,6 +16,7 @@ struct CollectionView: View {
     @State private var showImporter = false
     @State private var importNotice: ImportNotice?
     @State private var addingToShelf = false
+    @State private var openedBookID: UUID?
 
     private let columns = [GridItem(.adaptive(minimum: 104, maximum: 150), spacing: 14, alignment: .top)]
 
@@ -89,10 +90,14 @@ struct CollectionView: View {
                 case .all: break
                 }
             }
+            if outcome.added.count == 1, let only = outcome.added.first { openedBookID = only.id }
             importNotice = outcome.notice
         }
         .sheet(isPresented: $addingToShelf) {
             if let shelfID { AddToShelfSheet(shelfID: shelfID) }
+        }
+        .navigationDestination(item: $openedBookID) { id in
+            BookView(bookID: id)
         }
         .importNoticeAlert($importNotice)
         .libraryDialogs($dialogs, onShelfDeleted: { dismiss() })

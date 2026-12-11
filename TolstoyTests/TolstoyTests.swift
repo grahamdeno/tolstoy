@@ -628,3 +628,55 @@ final class ReviewFixTests: XCTestCase {
         XCTAssertTrue(BookStore(root: root).loadReconvert().isEmpty)
     }
 }
+
+@MainActor
+final class FollowUpTests: XCTestCase {
+    var root: URL!
+
+    override func setUp() async throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    func testMostRecentlyOpenedPersistsAndClearsOnDelete() throws {
+        let store = BookStore(root: root)
+        try store.save(Book(title: "A", pageCount: 1))
+        try store.save(Book(title: "B", pageCount: 1))
+        let library = Library(store: store)
+        let a = try XCTUnwrap(library.books.first { $0.title == "A" })
+        let b = try XCTUnwrap(library.books.first { $0.title == "B" })
+        XCTAssertNil(library.mostRecentlyOpened)
+        library.markOpened(a.id, at: Date(timeIntervalSince1970: 100))
+        library.markOpened(b.id, at: Date(timeIntervalSince1970: 200))
+        XCTAssertEqual(Library(store: BookStore(root: root)).mostRecentlyOpened?.id, b.id)
+        library.delete(bookID: b.id)
+        XCTAssertEqual(library.mostRecentlyOpened?.id, a.id)
+    }
+
+    func testPositionIsBatchedThenFlushed() throws {
+        let store = BookStore(root: root)
+        try store.save(Book(title: "A", pageCount: 3))
+        let library = Library(store: store)
+        let id = try XCTUnwrap(library.books.first?.id)
+        library.setPosition(bookID: id, position: ReadingPosition(page: 2, chunk: 1))
+        XCTAssertEqual(library.book(id: id)?.position, ReadingPosition(page: 2, chunk: 1), "updated in memory at once")
+        library.flushPositions()
+        XCTAssertEqual(BookStore(root: root).loadAll().first?.position, ReadingPosition(page: 2, chunk: 1))
+    }
+
+    func testTruncatedReplyKeepsTextWithNote() throws {
+        let json = #"{"content":[{"type":"text","text":"Dense page"}],"stop_reason":"max_tokens"}"#
+        XCTAssertEqual(try ClaudeTranscriber.parseText(from: Data(json.utf8)), "Dense page\n\n" + ClaudeTranscriber.truncatedNote)
+    }
+
+    func testLongCaptionStaysOneChunk() {
+        let caption = String(repeating: "A long caption. ", count: 120)
+        let token = "[[figure:X1|\(caption.trimmingCharacters(in: .whitespaces))]]"
+        let chunks = TextChunker.chunks(from: "Before.\n\n\(token)\n\nAfter.")
+        XCTAssertEqual(chunks.count, 3)
+        XCTAssertNotNil(FigureMarkup.token(in: chunks[1]))
+    }
+}

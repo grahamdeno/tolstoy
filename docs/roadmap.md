@@ -145,13 +145,14 @@ Steps: build (Opus), review (Fable), phone check (Graham).
 
 Approved by Graham 2026-12-11.
 
-## Review follow-ups (from Fable, 2026-12-11, not yet built)
+## v0.6.0 Review follow-ups (built 2026-12-11, at Graham's direction)
 
-- Continue shows the item last opened (needs a last-used time kept beside the books).
+- Continue shows the item opened or listened to most recently (`recents.json` beside the books).
 - One PDF added from inside Books, Documents or a shelf opens straight away.
-- Share text is built when the menu opens, not on every screen update; position saves are batched.
-- iCloud Backup includes Application Support, so "stays on your phone" needs a wording decision.
-- Picture captions over about 1,200 characters; `max_tokens` truncation check; rotated pages.
+- Share text is built only when the share sheet opens; reading positions are saved in batches (and on leaving the app).
+- Privacy wording now says books are also in the iPhone's own backup when iCloud Backup is on. No data change.
+- Picture captions are never split; dense pages get 8,192 output tokens and a note if still cut off; rotated pages render full size.
+- Listening skips pages that couldn't be converted; Next page while paused stays paused; a failed key save says so.
 
 ## Next version (not scoped)
 

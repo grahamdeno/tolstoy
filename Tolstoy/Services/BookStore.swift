@@ -131,6 +131,27 @@ struct BookStore {
         try? FileManager.default.removeItem(at: figureURL(bookID: bookID, figureID: figureID))
     }
 
+    // MARK: Last opened
+
+    var recentsURL: URL { root.appendingPathComponent("recents.json") }
+
+    func loadRecents() -> [UUID: Date] {
+        guard let data = try? Data(contentsOf: recentsURL) else { return [:] }
+        guard let raw = try? decoder.decode([String: Date].self, from: data) else {
+            setAside(recentsURL)
+            return [:]
+        }
+        var result: [UUID: Date] = [:]
+        for (key, date) in raw { if let id = UUID(uuidString: key) { result[id] = date } }
+        return result
+    }
+
+    func saveRecents(_ recents: [UUID: Date]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let raw = Dictionary(uniqueKeysWithValues: recents.map { ($0.key.uuidString, $0.value) })
+        try encoder.encode(raw).write(to: recentsURL, options: [.atomic])
+    }
+
     func saveShelves(_ shelves: [Shelf]) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try encoder.encode(shelves).write(to: shelvesURL, options: [.atomic])

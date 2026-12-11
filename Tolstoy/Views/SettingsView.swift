@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var previewSynth = AVSpeechSynthesizer()
     @State private var showReading = false
     @State private var keyCheck: KeyCheckState = .idle
+    @State private var keySaveFailed = false
 
     enum KeyCheckState: Equatable {
         case idle
@@ -57,9 +58,16 @@ struct SettingsView: View {
                         Button("Save key") {
                             if Keychain.saveAPIKey(keyInput) {
                                 keyInput = ""
+                                keySaveFailed = false
                                 settings.refreshKeyState()
                                 testKey()
+                            } else {
+                                keySaveFailed = true
                             }
+                        }
+                        if keySaveFailed {
+                            Label("The key couldn't be saved. Try again, or restart your iPhone if it keeps failing.", systemImage: "exclamationmark.triangle.fill")
+                                .foregroundStyle(Theme.warning)
                         }
                         .disabled(keyInput.trimmingCharacters(in: .whitespaces).isEmpty)
                         Link("Get a key from the Claude Console", destination: URL(string: "https://console.anthropic.com/settings/keys")!)
@@ -134,7 +142,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Page images go to Anthropic only to be turned into text. Your books, their text and your listening stay on this iPhone. Tolstoy has no account, no tracking and no analytics.")
+                    Text("Page images go to Anthropic only to be turned into text. Your books, their text and your listening stay on this iPhone, and in your iPhone's own backup if iCloud Backup is on. Tolstoy has no account, no tracking and no analytics.")
                         .font(.footnote)
                 } header: {
                     Text("Privacy")

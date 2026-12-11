@@ -24,6 +24,11 @@ final class Library {
     private(set) var kindOverrides: [UUID: LibraryKind] = [:]
     /// Books being converted again with pictures, and the next page to redo.
     private(set) var reconvertProgress: [UUID: Int] = [:]
+    /// When each item was last opened or listened to.
+    private(set) var lastOpened: [UUID: Date] = [:]
+    /// Books whose reading position changed but hasn't been written yet (saved in batches).
+    private var unsavedPositions: Set<UUID> = []
+    private var positionSaveTask: Task<Void, Never>?
 
     init(store: BookStore = BookStore(root: BookStore.defaultRoot())) {
         self.store = store
@@ -31,6 +36,22 @@ final class Library {
         shelves = store.loadShelves()
         kindOverrides = store.loadKinds()
         reconvertProgress = store.loadReconvert()
+        lastOpened = store.loadRecents()
+    }
+
+    // MARK: Last opened
+
+    func markOpened(_ bookID: UUID, at date: Date = Date()) {
+        guard book(id: bookID) != nil else { return }
+        lastOpened[bookID] = date
+        try? store.saveRecents(lastOpened)
+    }
+
+    /// The item opened or listened to most recently, if any.
+    var mostRecentlyOpened: Book? {
+        books
+            .compactMap { book in lastOpened[book.id].map { (book, $0) } }
+            .max { $0.1 < $1.1 }?.0
     }
 
     // MARK: Conversion work
@@ -198,8 +219,29 @@ final class Library {
         }
     }
 
+    /// Updates the position at once and writes it to disk within a couple of seconds, so listening doesn't
+    /// rewrite the whole book file after every paragraph. `flushPositions()` writes immediately.
     func setPosition(bookID: UUID, position: ReadingPosition) {
-        mutate(bookID) { $0.position = position }
+        guard let i = books.firstIndex(where: { $0.id == bookID }) else { return }
+        books[i].position = position
+        unsavedPositions.insert(bookID)
+        positionSaveTask?.cancel()
+        positionSaveTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.flushPositions()
+        }
+    }
+
+    /// Writes any positions not yet saved. Called when the app goes to the background.
+    func flushPositions() {
+        positionSaveTask?.cancel()
+        positionSaveTask = nil
+        let pending = unsavedPositions
+        unsavedPositions.removeAll()
+        for id in pending {
+            if let book = book(id: id) { try? store.save(book) }
+        }
     }
 
     func rename(bookID: UUID, to title: String) {
@@ -216,6 +258,10 @@ final class Library {
         }
         if reconvertProgress.removeValue(forKey: bookID) != nil {
             try? store.saveReconvert(reconvertProgress)
+        }
+        unsavedPositions.remove(bookID)
+        if lastOpened.removeValue(forKey: bookID) != nil {
+            try? store.saveRecents(lastOpened)
         }
         if shelves.contains(where: { $0.bookIDs.contains(bookID) }) {
             for i in shelves.indices { shelves[i].bookIDs.removeAll { $0 == bookID } }

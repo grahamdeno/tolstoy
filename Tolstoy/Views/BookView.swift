@@ -58,6 +58,7 @@ struct BookView: View {
             }
             .background(theme.paper.color.ignoresSafeArea())
             .onAppear {
+                library.markOpened(bookID)
                 proxy.scrollTo(scrollTarget(book.position, book: book), anchor: .top)
             }
             .onChange(of: player.position) { _, newValue in
@@ -85,8 +86,9 @@ struct BookView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    if !book.fullText.isEmpty {
-                        ShareLink(item: book.fullText, subject: Text(book.title)) {
+                    if book.convertedCount > 0 {
+                        ShareLink(item: BookTextExport(book: book), subject: Text(book.title),
+                                  preview: SharePreview(book.title)) {
                             Label("Share text", systemImage: "square.and.arrow.up")
                         }
                     }
@@ -494,5 +496,14 @@ struct FigureViewer: View {
     private func loadPage() {
         guard let document = PDFDocument(url: pdfURL), let page = document.page(at: pageIndex) else { return }
         pageImage = PDFPageRenderer.image(for: page, maxDimension: 2400)
+    }
+}
+
+/// The book's text for sharing, built only when the share sheet asks for it.
+struct BookTextExport: Transferable {
+    let book: Book
+
+    static var transferRepresentation: some TransferRepresentation {
+        ProxyRepresentation(exporting: { $0.book.fullText })
     }
 }
