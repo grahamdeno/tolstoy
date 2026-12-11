@@ -4,7 +4,7 @@ import XCTest
 final class ContrastTests: XCTestCase {
     func testBlackOnWhiteIsTwentyOne() {
         let ratio = Contrast.ratio(RGB(hex: 0x000000), RGB(hex: 0xFFFFFF))
-        XCTAssertEqual(ratio, 21, accuracy: 0.01)
+        XCTAssertEqual(ratio, 21.0, accuracy: 0.01)
     }
 
     func testReaderThemesMeetContrast() {
@@ -18,9 +18,9 @@ final class ContrastTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(Contrast.ratio(theme.warning, theme.paper), 4.5, theme.label)
             XCTAssertGreaterThanOrEqual(Contrast.ratio(theme.warning, theme.surface), 4.5, theme.label)
             XCTAssertGreaterThanOrEqual(Contrast.ratio(theme.paper, theme.accent), 4.5, "\(theme.label) play glyph")
-            XCTAssertGreaterThanOrEqual(Contrast.ratio(theme.accent, theme.track), 3, "\(theme.label) progress")
-            XCTAssertGreaterThanOrEqual(Contrast.ratio(theme.hairline, theme.paper), 3, theme.label)
-            XCTAssertGreaterThanOrEqual(Contrast.ratio(theme.hairline, theme.surface), 3, theme.label)
+            XCTAssertGreaterThanOrEqual(Contrast.ratio(theme.accent, theme.track), 3.0, "\(theme.label) progress")
+            XCTAssertGreaterThanOrEqual(Contrast.ratio(theme.hairline, theme.paper), 3.0, theme.label)
+            XCTAssertGreaterThanOrEqual(Contrast.ratio(theme.hairline, theme.surface), 3.0, theme.label)
         }
     }
 
@@ -35,7 +35,7 @@ final class ReadingChoiceTests: XCTestCase {
     func testTextSizesGrow() {
         let multipliers = ReaderTextSize.allCases.map(\.multiplier)
         XCTAssertEqual(multipliers, multipliers.sorted())
-        XCTAssertEqual(ReaderTextSize.standard.multiplier, 1)
+        XCTAssertEqual(ReaderTextSize.standard.multiplier, CGFloat(1))
     }
 
     func testLeadingGrows() {
@@ -67,7 +67,7 @@ final class ReadingChoiceTests: XCTestCase {
         }
         XCTAssertEqual(again.0, .larger)
         XCTAssertEqual(again.1, .open)
-        XCTAssertEqual(again.2, .sepia)
+        XCTAssertEqual(again.2, .some(.sepia))
     }
 }
 

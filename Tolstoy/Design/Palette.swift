@@ -13,7 +13,7 @@ struct RGB: Equatable {
     }
 
     var color: Color {
-        Color(.srgb, red: r, green: g, blue: b, opacity: 1)
+        Color(.sRGB, red: r, green: g, blue: b, opacity: 1)
     }
 
     var relativeLuminance: Double {

@@ -12,10 +12,10 @@ struct PlayerBar: View {
     private var shownPosition: ReadingPosition { isThisBook ? player.position : book.position }
     private var theme: ReaderTheme { settings.resolvedTheme(for: colorScheme) }
 
-    private var fraction: Double {
+    private var fraction: CGFloat {
         guard book.pageCount > 0 else { return 0 }
         let page = min(max(shownPosition.page, 0), book.pageCount - 1)
-        return Double(page + 1) / Double(book.pageCount)
+        return CGFloat(page + 1) / CGFloat(book.pageCount)
     }
 
     var body: some View {
