@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Observation
+import SwiftUI
 
 /// User choices kept in UserDefaults. The API key lives in the Keychain, never here.
 @MainActor
@@ -21,6 +22,25 @@ final class AppSettings {
         didSet { defaults.set(voiceIdentifier, forKey: Keys.voice) }
     }
 
+    var readerTextSize: ReaderTextSize {
+        didSet { defaults.set(readerTextSize.rawValue, forKey: Keys.textSize) }
+    }
+
+    var readerLeading: ReaderLeading {
+        didSet { defaults.set(readerLeading.rawValue, forKey: Keys.leading) }
+    }
+
+    /// Nil follows the system appearance: Paper in light, Ink in dark.
+    var readerTheme: ReaderTheme? {
+        didSet {
+            if let readerTheme {
+                defaults.set(readerTheme.rawValue, forKey: Keys.theme)
+            } else {
+                defaults.removeObject(forKey: Keys.theme)
+            }
+        }
+    }
+
     var hasAPIKey: Bool
 
     init(defaults: UserDefaults = .standard) {
@@ -29,7 +49,18 @@ final class AppSettings {
         let storedRate = defaults.object(forKey: Keys.rate) as? Float
         speechRate = storedRate ?? AVSpeechUtteranceDefaultSpeechRate
         voiceIdentifier = defaults.string(forKey: Keys.voice)
+        readerTextSize = ReaderTextSize(rawValue: defaults.string(forKey: Keys.textSize) ?? "") ?? .standard
+        readerLeading = ReaderLeading(rawValue: defaults.string(forKey: Keys.leading) ?? "") ?? .comfortable
+        if let storedTheme = defaults.string(forKey: Keys.theme) {
+            readerTheme = ReaderTheme(rawValue: storedTheme)
+        } else {
+            readerTheme = nil
+        }
         hasAPIKey = Keychain.readAPIKey() != nil
+    }
+
+    func resolvedTheme(for scheme: ColorScheme) -> ReaderTheme {
+        ReaderTheme.resolved(stored: readerTheme, dark: scheme == .dark)
     }
 
     func refreshKeyState() {
@@ -40,5 +71,8 @@ final class AppSettings {
         static let model = "transcriptionModel"
         static let rate = "speechRate"
         static let voice = "voiceIdentifier"
+        static let textSize = "readerTextSize"
+        static let leading = "readerLeading"
+        static let theme = "readerTheme"
     }
 }

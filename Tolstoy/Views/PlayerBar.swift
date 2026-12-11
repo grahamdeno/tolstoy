@@ -5,71 +5,143 @@ struct PlayerBar: View {
 
     @Environment(SpeechPlayer.self) private var player
     @Environment(AppSettings.self) private var settings
+    @Environment(\.colorScheme) private var colorScheme
 
     private var isThisBook: Bool { player.isActive(for: book.id) }
     private var playing: Bool { isThisBook && player.isPlaying }
     private var shownPosition: ReadingPosition { isThisBook ? player.position : book.position }
+    private var theme: ReaderTheme { settings.resolvedTheme(for: colorScheme) }
+
+    private var fraction: Double {
+        guard book.pageCount > 0 else { return 0 }
+        let page = min(max(shownPosition.page, 0), book.pageCount - 1)
+        return Double(page + 1) / Double(book.pageCount)
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if isThisBook, let notice = player.notice {
+                Text(notice)
+                    .font(.footnote)
+                    .foregroundStyle(theme.secondary.color)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            progressTrack
+
+            Text("Page \(shownPosition.page + 1) of \(book.pageCount)")
+                .font(.subheadline)
+                .foregroundStyle(theme.secondary.color)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 18) {
+                    previousButton
+                    playButton
+                    nextButton
+                    Spacer(minLength: 8)
+                    SpeedControl(ink: theme.ink.color)
+                }
+                VStack(spacing: 4) {
+                    HStack(spacing: 18) {
+                        previousButton
+                        playButton
+                        nextButton
+                    }
+                    SpeedControl(ink: theme.ink.color)
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity)
+        .background(theme.surface.color)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(theme.hairline.color)
+                .frame(height: 1)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var progressTrack: some View {
+        Capsule()
+            .fill(theme.track.color)
+            .frame(height: 6)
+            .overlay(alignment: .leading) {
+                GeometryReader { geo in
+                    Capsule()
+                        .fill(theme.accent.color)
+                        .frame(width: geo.size.width * fraction)
+                }
+            }
+            .accessibilityHidden(true)
+    }
+
+    private var previousButton: some View {
+        Button {
+            if isThisBook { player.previousPage() }
+        } label: {
+            Image(systemName: "backward.end.fill")
+                .font(.system(size: 18, weight: .semibold))
+                .frame(width: 44, height: 44)
+        }
+        .disabled(!isThisBook)
+        .foregroundStyle(isThisBook ? theme.ink.color : theme.secondary.color)
+        .accessibilityLabel("Previous page")
+    }
+
+    private var nextButton: some View {
+        Button {
+            if isThisBook { player.nextPage() }
+        } label: {
+            Image(systemName: "forward.end.fill")
+                .font(.system(size: 18, weight: .semibold))
+                .frame(width: 44, height: 44)
+        }
+        .disabled(!isThisBook)
+        .foregroundStyle(isThisBook ? theme.ink.color : theme.secondary.color)
+        .accessibilityLabel("Next page")
+    }
+
+    private var playButton: some View {
+        Button {
+            player.toggle(bookID: book.id)
+        } label: {
+            Image(systemName: playing ? "pause.fill" : "play.fill")
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(theme.paper.color)
+                .frame(width: 56, height: 56)
+                .background(theme.accent.color, in: Circle())
+        }
+        .disabled(book.convertedCount == 0)
+        .accessibilityLabel(playing ? "Pause" : "Listen")
+    }
+
+}
+
+private struct SpeedControl: View {
+    @Environment(AppSettings.self) private var settings
+    var ink: Color
 
     var body: some View {
         @Bindable var settings = settings
 
-        VStack(spacing: 8) {
-            if isThisBook, let notice = player.notice {
-                Text(notice)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+        Menu {
+            Picker("Speed", selection: $settings.speechRate) {
+                ForEach(SpeechSpeed.allCases) { speed in
+                    Text(speed.label).tag(speed.rate)
+                }
             }
-            HStack(spacing: 28) {
-                Button {
-                    if isThisBook { player.previousPage() }
-                } label: {
-                    Image(systemName: "backward.end.fill")
-                        .frame(width: 44, height: 44)
-                }
-                .disabled(!isThisBook)
-                .accessibilityLabel("Previous page")
-
-                Button {
-                    player.toggle(bookID: book.id)
-                } label: {
-                    Image(systemName: playing ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.system(size: 48))
-                        .frame(width: 56, height: 56)
-                }
-                .disabled(book.convertedCount == 0)
-                .accessibilityLabel(playing ? "Pause" : "Listen")
-
-                Button {
-                    if isThisBook { player.nextPage() }
-                } label: {
-                    Image(systemName: "forward.end.fill")
-                        .frame(width: 44, height: 44)
-                }
-                .disabled(!isThisBook)
-                .accessibilityLabel("Next page")
-
-                Menu {
-                    Picker("Speed", selection: $settings.speechRate) {
-                        ForEach(SpeechSpeed.allCases) { speed in
-                            Text(speed.label).tag(speed.rate)
-                        }
-                    }
-                } label: {
-                    Text(SpeechSpeed.label(for: settings.speechRate))
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
-                        .frame(minWidth: 44, minHeight: 44)
-                }
-                .accessibilityLabel("Speed, \(SpeechSpeed.label(for: settings.speechRate))")
-            }
-            Text("Page \(shownPosition.page + 1) of \(book.pageCount)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        } label: {
+            Text(SpeechSpeed.label(for: settings.speechRate))
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundStyle(ink)
+                .frame(minWidth: 44, minHeight: 44)
         }
-        .padding(.top, 10)
-        .padding(.bottom, 6)
-        .frame(maxWidth: .infinity)
-        .background(.bar)
+        .accessibilityLabel("Speed, \(SpeechSpeed.label(for: settings.speechRate))")
     }
 }
 

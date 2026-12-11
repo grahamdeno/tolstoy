@@ -27,8 +27,3 @@ struct TolstoyApp: App {
         }
     }
 }
-
-enum Theme {
-    /// Warm ink brown: reads as "book", passes AA on white and on the dark background.
-    static let accent = Color("AccentColor")
-}

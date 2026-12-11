@@ -37,6 +37,10 @@ or listen to them like an audiobook.
 4. iPad support.
 5. Export to an audio file (m4a) for other players.
 
+## v0.2
+
+A library icon (default, dark, and tinted) and a warmer set of screens: book covers on the library, a serif reader with text size, line spacing, and theme, and a clearer listening bar. Behavior from v0.1 stays. Stored data stays at schema version 1.
+
 ## Out of scope for v0.1
 
 Accounts, sync, EPUB, cloud voices, translation, summaries.
