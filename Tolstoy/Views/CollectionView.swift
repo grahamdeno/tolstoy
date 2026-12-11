@@ -34,16 +34,7 @@ struct CollectionView: View {
             } else {
                 LazyVGrid(columns: columns, spacing: 18) {
                     ForEach(items) { book in
-                        NavigationLink(value: LibraryRoute.book(book.id)) {
-                            CoverTile(
-                                book: book,
-                                pdfURL: library.pdfURL(for: book.id),
-                                converting: conversion.isConverting(book.id),
-                                waiting: conversion.isWaiting(book.id),
-                                playing: player.isActive(for: book.id) && player.isPlaying
-                            )
-                        }
-                        .buttonStyle(.plain)
+                        WantableCover(book: book)
                         .contextMenu { itemMenu(book) }
                         .accessibilityAction(named: "Move to shelf") { dialogs.movingBook = book }
                         .accessibilityAction(named: library.kind(of: book) == .book ? "Mark as document" : "Mark as book") {
@@ -53,12 +44,25 @@ struct CollectionView: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.top, 20)
+                .padding(.bottom, 12)
             }
         }
         .background(Theme.ground.ignoresSafeArea())
         .navigationTitle(library.title(for: filter))
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if filter != .mostWanted {
+                    Menu {
+                        Picker("Sort", selection: Binding(get: { library.sort }, set: { library.sort = $0 })) {
+                            ForEach(LibrarySort.allCases) { Text($0.label).tag($0) }
+                        }
+                    } label: {
+                        Label("Sort", systemImage: "arrow.up.arrow.down")
+                    }
+                    .accessibilityLabel("Sort, \(library.sort.label)")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Add PDFs or EPUBs", systemImage: "doc.badge.plus") { showImporter = true }
@@ -87,7 +91,7 @@ struct CollectionView: View {
                 switch filter {
                 case .shelf(let id): library.move(bookID: book.id, toShelf: id)
                 case .kind(let kind): library.setKind(kind, for: book.id)
-                case .all: break
+                case .all, .mostWanted: break
                 }
             }
             if outcome.added.count == 1, let only = outcome.added.first { openedBookID = only.id }
@@ -133,6 +137,7 @@ struct CollectionView: View {
     private var emptyMessage: String {
         switch filter {
         case .all: return "No items yet."
+        case .mostWanted: return "Nothing wanted yet. Tap + on any cover each time you want to read it more."
         case .kind(let kind): return "No \(kind.pluralTitle.lowercased()) yet. Anything you add here is filed as a \(kind.title.lowercased())."
         case .shelf: return "Nothing on this shelf yet."
         }
@@ -140,6 +145,7 @@ struct CollectionView: View {
 
     @ViewBuilder
     private func itemMenu(_ book: Book) -> some View {
+        WantMenu(bookID: book.id)
         ShelfMenu(book: book, dialogs: $dialogs)
         Button {
             toggleKind(book)
