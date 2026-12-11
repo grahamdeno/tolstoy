@@ -32,7 +32,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
 
 - **Privacy promise:** page images go to Anthropic only to be turned into text. When the reader talks with an author
   or Jung, or does a shadow study, book text and their messages go to Anthropic to answer them (prompt-cached).
-  Shelf suggestions use Apple Intelligence on the phone only. Books, text, conversations, reading position and
+  Shelf sorting sends book titles and short openings to Anthropic. Books, text, conversations, reading position and
   listening are stored only on the phone. No account, no analytics. Enforced by `scripts/privacy-guard.sh` (with `--self-test`)
   in CI. Only `ClaudeTranscriber.swift` may touch the network.
 - **API key:** the user's own key, in the Keychain (`ThisDeviceOnly`). Never in code, logs, UserDefaults or files.

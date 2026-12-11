@@ -15,7 +15,7 @@ struct TolstoyApp: App {
         _settings = State(initialValue: settings)
         _conversion = State(initialValue: ConversionQueue(library: library, settings: settings))
         _player = State(initialValue: SpeechPlayer(library: library, settings: settings))
-        _shelfSuggestions = State(initialValue: ShelfSuggestionQueue(library: library))
+        _shelfSuggestions = State(initialValue: ShelfSuggestionQueue(library: library, settings: settings))
     }
 
     @Environment(\.scenePhase) private var scenePhase

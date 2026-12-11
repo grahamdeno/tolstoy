@@ -12,3 +12,4 @@
 | 2026-12-11 | v0.9.0 talk with the author, Carl Jung, shadow study (items 20 to 22) | Opus | Pending | #6 | 10 new tests; CI pending | |
 | 2026-12-11 | v0.9.1 want-to-read counter (item 23) | Opus | Pending | #7 | 3 new tests; CI pending | |
 | 2026-12-11 | v0.9.2 shelf suggestions with Apple Intelligence (item 24) | Opus | Pending | #8 | 5 new tests (logic, persistence, accept); the on-device model itself needs a phone check; CI pending | |
+| 2026-12-11 | v0.9.4 shelf sorting with Claude (item 24 reworked) | Opus | Pending | #10 | 6 shelf tests rewritten; CI pending | |
