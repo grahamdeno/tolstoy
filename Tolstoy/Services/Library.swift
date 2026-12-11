@@ -20,9 +20,61 @@ final class Library {
     private(set) var books: [Book] = []
     let store: BookStore
 
+    private(set) var shelves: [Shelf] = []
+
     init(store: BookStore = BookStore(root: BookStore.defaultRoot())) {
         self.store = store
         books = store.loadAll()
+        shelves = store.loadShelves()
+    }
+
+    // MARK: Shelves
+
+    var sections: [ShelfSection] { ShelfSection.sections(books: books, shelves: shelves) }
+
+    func shelf(containing bookID: UUID) -> Shelf? {
+        shelves.first { $0.bookIDs.contains(bookID) }
+    }
+
+    @discardableResult
+    func addShelf(named name: String) -> UUID? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let shelf = Shelf(name: trimmed)
+        shelves.append(shelf)
+        saveShelves()
+        return shelf.id
+    }
+
+    func renameShelf(_ shelfID: UUID, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let i = shelves.firstIndex(where: { $0.id == shelfID }) else { return }
+        shelves[i].name = trimmed
+        saveShelves()
+    }
+
+    /// Removes the shelf only. Its books stay in the library, on no shelf.
+    func deleteShelf(_ shelfID: UUID) {
+        shelves.removeAll { $0.id == shelfID }
+        saveShelves()
+    }
+
+    /// Puts a book on a shelf (taking it off any other), or on no shelf when `shelfID` is nil.
+    func move(bookID: UUID, toShelf shelfID: UUID?) {
+        for i in shelves.indices { shelves[i].bookIDs.removeAll { $0 == bookID } }
+        if let shelfID, let i = shelves.firstIndex(where: { $0.id == shelfID }) {
+            shelves[i].bookIDs.append(bookID)
+        }
+        saveShelves()
+    }
+
+    func moveShelf(fromOffsets: IndexSet, toOffset: Int) {
+        shelves.move(fromOffsets: fromOffsets, toOffset: toOffset)
+        saveShelves()
+    }
+
+    private func saveShelves() {
+        try? store.saveShelves(shelves)
     }
 
     func book(id: UUID) -> Book? {
@@ -81,6 +133,10 @@ final class Library {
     func delete(bookID: UUID) {
         try? store.delete(id: bookID)
         books.removeAll { $0.id == bookID }
+        if shelves.contains(where: { $0.bookIDs.contains(bookID) }) {
+            for i in shelves.indices { shelves[i].bookIDs.removeAll { $0 == bookID } }
+            saveShelves()
+        }
     }
 
     func pdfURL(for bookID: UUID) -> URL {

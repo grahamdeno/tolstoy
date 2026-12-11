@@ -63,6 +63,25 @@ struct BookStore {
         try data.write(to: jsonURL(for: book.id), options: [.atomic])
     }
 
+    // MARK: Shelves
+
+    var shelvesURL: URL { root.appendingPathComponent("shelves.json") }
+
+    /// Loads shelves. A damaged file is set aside as shelves.damaged.json (never deleted) and shelves start empty.
+    func loadShelves() -> [Shelf] {
+        guard let data = try? Data(contentsOf: shelvesURL) else { return [] }
+        if let shelves = try? decoder.decode([Shelf].self, from: data) { return shelves }
+        let aside = root.appendingPathComponent("shelves.damaged.json")
+        try? FileManager.default.removeItem(at: aside)
+        try? FileManager.default.moveItem(at: shelvesURL, to: aside)
+        return []
+    }
+
+    func saveShelves(_ shelves: [Shelf]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(shelves).write(to: shelvesURL, options: [.atomic])
+    }
+
     /// Loads every readable book. A damaged book.json is skipped, never deleted.
     func loadAll() -> [Book] {
         guard let folders = try? FileManager.default.contentsOfDirectory(

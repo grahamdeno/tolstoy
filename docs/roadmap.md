@@ -35,7 +35,7 @@ The icon and the screens were redesigned around a library: wooden shelves, a rol
 | 9 | Library, reader, listening bar, and settings share the paper and ink design | Built |
 | 10 | Reading controls: text size, line spacing, and theme, on top of the system text size | Built |
 
-## v0.3.0 (approved 2026-12-11, built, waiting for review)
+## v0.4.0 (approved 2026-12-11, built, waiting for review)
 
 ### 11. Test the API key in Settings
 
@@ -102,6 +102,24 @@ Acceptance criteria:
 
 Out of scope: pictures spread across two pages, editing crops.
 Steps: build (Opus, at Graham's direction), review (Fable), phone check (Graham).
+
+Approved by Graham 2026-12-11.
+
+### 15. Shelves
+
+As a reader, I want to sort my books onto named shelves, so that a growing library stays easy to browse.
+
+Acceptance criteria:
+- Given I tap New shelf and enter a name, then the shelf appears as a section of the library.
+- Given a book, when I choose Move to shelf (menu, swipe, or VoiceOver action), then it moves to that shelf; a book
+  is on at most one shelf. New shelf… from that menu creates a shelf and puts the book on it.
+- Books on no shelf appear under "Not on a shelf". With no shelves, the library looks as before.
+- A shelf can be renamed or deleted; deleting a shelf keeps its books, on no shelf. Deleting a book takes it off its shelf.
+- Stored data: shelves live in `shelves.json` beside the book folders. Book files don't change. A damaged
+  shelves file is set aside as `shelves.damaged.json`, never deleted.
+
+Out of scope: a book on several shelves, dragging to reorder, choosing a shelf while importing.
+Steps: build (Opus), review (Fable), phone check (Graham).
 
 Approved by Graham 2026-12-11.
 

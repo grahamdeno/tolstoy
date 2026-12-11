@@ -380,3 +380,91 @@ final class FigureStoreTests: XCTestCase {
         XCTAssertEqual(books.first?.pages.first?.text, "Old text")
     }
 }
+
+final class ShelfSectionTests: XCTestCase {
+    func testNoShelvesGivesOneUntitledSection() {
+        let a = Book(title: "A", pageCount: 1), b = Book(title: "B", pageCount: 1)
+        let sections = ShelfSection.sections(books: [a, b], shelves: [])
+        XCTAssertEqual(sections.count, 1)
+        XCTAssertNil(sections[0].title)
+        XCTAssertEqual(sections[0].books.map(\.id), [a.id, b.id])
+    }
+
+    func testShelvesInOrderThenUnshelved() {
+        let a = Book(title: "A", pageCount: 1), b = Book(title: "B", pageCount: 1), c = Book(title: "C", pageCount: 1)
+        let novels = Shelf(name: "Novels", bookIDs: [c.id, a.id, UUID()])   // a missing book is dropped
+        let empty = Shelf(name: "Papers")
+        let sections = ShelfSection.sections(books: [a, b, c], shelves: [novels, empty])
+        XCTAssertEqual(sections.map(\.title), ["Novels", "Papers", "Not on a shelf"])
+        XCTAssertEqual(sections[0].books.map(\.id), [c.id, a.id])
+        XCTAssertTrue(sections[1].books.isEmpty)
+        XCTAssertEqual(sections[2].books.map(\.id), [b.id])
+    }
+
+    func testAllShelvedHasNoUnshelvedSection() {
+        let a = Book(title: "A", pageCount: 1)
+        let sections = ShelfSection.sections(books: [a], shelves: [Shelf(name: "S", bookIDs: [a.id])])
+        XCTAssertEqual(sections.map(\.title), ["S"])
+    }
+}
+
+@MainActor
+final class LibraryShelfTests: XCTestCase {
+    var root: URL!
+
+    override func setUp() async throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private func libraryWithBooks(_ titles: [String]) throws -> Library {
+        let store = BookStore(root: root)
+        for t in titles { try store.save(Book(title: t, pageCount: 1)) }
+        return Library(store: store)
+    }
+
+    func testMoveIsOneShelfPerBookAndPersists() throws {
+        let library = try libraryWithBooks(["A"])
+        let book = try XCTUnwrap(library.books.first)
+        let s1 = try XCTUnwrap(library.addShelf(named: "  Novels "))
+        let s2 = try XCTUnwrap(library.addShelf(named: "Papers"))
+        library.move(bookID: book.id, toShelf: s1)
+        library.move(bookID: book.id, toShelf: s2)
+        XCTAssertEqual(library.shelf(containing: book.id)?.id, s2)
+        XCTAssertEqual(library.shelves.first?.name, "Novels")
+        XCTAssertTrue(library.shelves[0].bookIDs.isEmpty)
+
+        let reloaded = Library(store: BookStore(root: root))
+        XCTAssertEqual(reloaded.shelf(containing: book.id)?.name, "Papers")
+    }
+
+    func testBlankShelfNameIsRejected() throws {
+        let library = try libraryWithBooks([])
+        XCTAssertNil(library.addShelf(named: "   "))
+        XCTAssertTrue(library.shelves.isEmpty)
+    }
+
+    func testDeleteShelfKeepsBooksAndDeleteBookLeavesShelf() throws {
+        let library = try libraryWithBooks(["A", "B"])
+        let a = library.books[0], b = library.books[1]
+        let shelf = try XCTUnwrap(library.addShelf(named: "S"))
+        library.move(bookID: a.id, toShelf: shelf)
+        library.move(bookID: b.id, toShelf: shelf)
+        library.delete(bookID: a.id)
+        XCTAssertEqual(library.shelves.first?.bookIDs, [b.id])
+        library.deleteShelf(shelf)
+        XCTAssertTrue(library.shelves.isEmpty)
+        XCTAssertEqual(library.books.map(\.id), [b.id])
+    }
+
+    func testDamagedShelvesFileIsSetAsideNotDeleted() throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let store = BookStore(root: root)
+        try Data("not json".utf8).write(to: store.shelvesURL)
+        XCTAssertTrue(store.loadShelves().isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("shelves.damaged.json").path))
+    }
+}

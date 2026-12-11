@@ -12,6 +12,13 @@ struct LibraryView: View {
     @State private var importError: String?
     @State private var importErrorTitle = "Couldn't add that file"
     @State private var pendingDelete: Book?
+    @State private var creatingShelf = false
+    @State private var newShelfName = ""
+    @State private var shelfForNewBook: Book?
+    @State private var renamingShelfID: UUID?
+    @State private var renameShelfName = ""
+    @State private var pendingShelfDelete: Shelf?
+    @State private var movingBook: Book?
     @State private var path: [UUID] = []
 
     var body: some View {
@@ -74,6 +81,66 @@ struct LibraryView: View {
             } message: { book in
                 Text("“\(book.title)” will be deleted from this iPhone, including its PDF and converted text.")
             }
+            .alert("New shelf", isPresented: $creatingShelf) {
+                TextField("Shelf name", text: $newShelfName)
+                Button("Create") {
+                    if let id = library.addShelf(named: newShelfName), let book = shelfForNewBook {
+                        library.move(bookID: book.id, toShelf: id)
+                    }
+                    shelfForNewBook = nil
+                }
+                Button("Cancel", role: .cancel) { shelfForNewBook = nil }
+            } message: {
+                Text(shelfForNewBook.map { "“\($0.title)” will go on the new shelf." } ?? "Name it after what it holds, like Russian novels or Family papers.")
+            }
+            .alert("Rename shelf", isPresented: Binding(
+                get: { renamingShelfID != nil },
+                set: { if !$0 { renamingShelfID = nil } }
+            )) {
+                TextField("Shelf name", text: $renameShelfName)
+                Button("Save") {
+                    if let id = renamingShelfID { library.renameShelf(id, to: renameShelfName) }
+                    renamingShelfID = nil
+                }
+                Button("Cancel", role: .cancel) { renamingShelfID = nil }
+            }
+            .alert(
+                "Delete this shelf?",
+                isPresented: Binding(
+                    get: { pendingShelfDelete != nil },
+                    set: { if !$0 { pendingShelfDelete = nil } }
+                ),
+                presenting: pendingShelfDelete
+            ) { shelf in
+                Button("Delete shelf", role: .destructive) { library.deleteShelf(shelf.id) }
+                Button("Cancel", role: .cancel) {}
+            } message: { shelf in
+                Text("The books on “\(shelf.name)” stay in your library, on no shelf.")
+            }
+            .confirmationDialog(
+                "Move to shelf",
+                isPresented: Binding(
+                    get: { movingBook != nil },
+                    set: { if !$0 { movingBook = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: movingBook
+            ) { book in
+                ForEach(library.shelves) { shelf in
+                    Button(shelf.name) { library.move(bookID: book.id, toShelf: shelf.id) }
+                }
+                if library.shelf(containing: book.id) != nil {
+                    Button("Take off shelf") { library.move(bookID: book.id, toShelf: nil) }
+                }
+                Button("New shelf…") {
+                    newShelfName = ""
+                    shelfForNewBook = book
+                    creatingShelf = true
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { book in
+                Text("“\(book.title)”")
+            }
         }
     }
 
@@ -132,31 +199,127 @@ struct LibraryView: View {
                     .listRowInsets(rowInsets)
                 }
             }
-            Section {
-                ForEach(library.books) { book in
-                    NavigationLink(value: book.id) {
-                        BookCard(
-                            book: book,
-                            pdfURL: library.pdfURL(for: book.id),
-                            converting: conversion.isConverting(book.id),
-                            playing: player.isActive(for: book.id) && player.isPlaying
-                        )
+            ForEach(library.sections) { section in
+                Section {
+                    if section.books.isEmpty {
+                        Text("No books on this shelf yet. Choose Move to shelf on any book to put it here.")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(rowInsets)
                     }
-                    .navigationLinkIndicatorVisibility(.hidden)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(rowInsets)
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button("Remove", role: .destructive) { pendingDelete = book }
+                    ForEach(section.books) { book in
+                        bookRow(book)
                     }
-                    .contextMenu {
-                        Button("Remove", role: .destructive) { pendingDelete = book }
+                } header: {
+                    if let title = section.title {
+                        shelfHeader(title: title, shelfID: section.shelfID)
                     }
                 }
+            }
+            Section {
+                Button {
+                    newShelfName = ""
+                    creatingShelf = true
+                } label: {
+                    Label("New shelf", systemImage: "books.vertical")
+                        .frame(minHeight: 44)
+                }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(rowInsets)
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+    }
+
+    private func bookRow(_ book: Book) -> some View {
+        NavigationLink(value: book.id) {
+            BookCard(
+                book: book,
+                pdfURL: library.pdfURL(for: book.id),
+                converting: conversion.isConverting(book.id),
+                playing: player.isActive(for: book.id) && player.isPlaying
+            )
+        }
+        .navigationLinkIndicatorVisibility(.hidden)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(rowInsets)
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button("Remove", role: .destructive) { pendingDelete = book }
+            Button("Shelf") { movingBook = book }
+                .tint(Theme.accent)
+        }
+        .contextMenu {
+            shelfMenu(for: book)
+            Button("Remove", role: .destructive) { pendingDelete = book }
+        }
+        .accessibilityAction(named: "Move to shelf") { movingBook = book }
+    }
+
+    @ViewBuilder
+    private func shelfMenu(for book: Book) -> some View {
+        let current = library.shelf(containing: book.id)?.id
+        Menu {
+            ForEach(library.shelves) { shelf in
+                Button {
+                    library.move(bookID: book.id, toShelf: shelf.id)
+                } label: {
+                    if shelf.id == current {
+                        Label(shelf.name, systemImage: "checkmark")
+                    } else {
+                        Text(shelf.name)
+                    }
+                }
+            }
+            if current != nil {
+                Button("Take off shelf") { library.move(bookID: book.id, toShelf: nil) }
+            }
+            Button {
+                newShelfName = ""
+                shelfForNewBook = book
+                creatingShelf = true
+            } label: {
+                Label("New shelf…", systemImage: "plus")
+            }
+        } label: {
+            Label("Move to shelf", systemImage: "books.vertical")
+        }
+    }
+
+    private func shelfHeader(title: String, shelfID: UUID?) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(.title3, design: .serif).weight(.semibold))
+                .foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            if let shelfID {
+                Menu {
+                    Button {
+                        renameShelfName = title
+                        renamingShelfID = shelfID
+                    } label: {
+                        Label("Rename shelf", systemImage: "pencil")
+                    }
+                    Button(role: .destructive) {
+                        pendingShelfDelete = library.shelves.first { $0.id == shelfID }
+                    } label: {
+                        Label("Delete shelf", systemImage: "trash")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Shelf options for \(title)")
+            }
+        }
+        .textCase(nil)
+        .padding(.top, 8)
     }
 
     private var rowInsets: EdgeInsets {
