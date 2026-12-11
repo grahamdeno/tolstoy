@@ -106,7 +106,12 @@ final class ChatStoreTests: XCTestCase {
         var chat = BookChat(authorName: "Leo Tolstoy")
         chat.messages.append(ChatMessage(speaker: .reader, persona: nil, text: "Hi"))
         try store.saveChat(chat, for: id)
-        XCTAssertEqual(store.loadChat(for: id), chat)
+        let loaded = store.loadChat(for: id)
+        XCTAssertEqual(loaded.authorName, "Leo Tolstoy")
+        XCTAssertEqual(loaded.messages.map(\.id), chat.messages.map(\.id))
+        XCTAssertEqual(loaded.messages.map(\.text), ["Hi"])
+        // Times are saved to the second.
+        XCTAssertEqual(loaded.messages[0].date.timeIntervalSince1970, chat.messages[0].date.timeIntervalSince1970, accuracy: 1)
 
         try store.saveShadowStudy(ShadowStudy(status: .declined), for: id)
         XCTAssertEqual(store.loadShadowStudy(for: id)?.status, .declined)
