@@ -468,3 +468,69 @@ final class LibraryShelfTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("shelves.damaged.json").path))
     }
 }
+
+final class LibraryKindTests: XCTestCase {
+    func testGuessByPageCount() {
+        XCTAssertEqual(LibraryKind.guess(pageCount: 12), .document)
+        XCTAssertEqual(LibraryKind.guess(pageCount: 49), .document)
+        XCTAssertEqual(LibraryKind.guess(pageCount: 50), .book)
+        XCTAssertEqual(LibraryKind.guess(pageCount: 400), .book)
+    }
+
+    func testFilterItems() {
+        let novel = Book(title: "Novel", pageCount: 300)
+        let letter = Book(title: "Letter", pageCount: 2)
+        let manual = Book(title: "Manual", pageCount: 80)
+        let shelf = Shelf(name: "Keep", bookIDs: [letter.id, novel.id])
+        let books = [novel, letter, manual]
+        let kindOf: (Book) -> LibraryKind = { $0.id == manual.id ? .document : LibraryKind.guess(pageCount: $0.pageCount) }
+
+        XCTAssertEqual(LibraryFilter.items(books, filter: .all, shelves: [shelf], kindOf: kindOf).map(\.title), ["Novel", "Letter", "Manual"])
+        XCTAssertEqual(LibraryFilter.items(books, filter: .kind(.book), shelves: [shelf], kindOf: kindOf).map(\.title), ["Novel"])
+        XCTAssertEqual(LibraryFilter.items(books, filter: .kind(.document), shelves: [shelf], kindOf: kindOf).map(\.title), ["Letter", "Manual"])
+        XCTAssertEqual(LibraryFilter.items(books, filter: .shelf(shelf.id), shelves: [shelf], kindOf: kindOf).map(\.title), ["Letter", "Novel"])
+        XCTAssertTrue(LibraryFilter.items(books, filter: .shelf(UUID()), shelves: [shelf], kindOf: kindOf).isEmpty)
+    }
+}
+
+@MainActor
+final class LibraryKindStoreTests: XCTestCase {
+    var root: URL!
+
+    override func setUp() async throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    func testOverridePersistsAndDeleteClearsIt() throws {
+        let store = BookStore(root: root)
+        let long = Book(title: "Long", pageCount: 200)
+        try store.save(long)
+        let library = Library(store: store)
+        let book = try XCTUnwrap(library.books.first)
+        XCTAssertEqual(library.kind(of: book), .book)
+        library.setKind(.document, for: book.id)
+        XCTAssertEqual(Library(store: BookStore(root: root)).kind(of: book), .document)
+        library.delete(bookID: book.id)
+        XCTAssertTrue(BookStore(root: root).loadKinds().isEmpty)
+    }
+
+    func testDamagedKindsFileIsSetAsideNotDeleted() throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let store = BookStore(root: root)
+        try Data("nope".utf8).write(to: store.kindsURL)
+        XCTAssertTrue(store.loadKinds().isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("kinds.damaged.json").path))
+    }
+
+    func testTitles() throws {
+        let library = Library(store: BookStore(root: root))
+        XCTAssertEqual(library.title(for: .all), "All")
+        XCTAssertEqual(library.title(for: .kind(.document)), "Documents")
+        let id = try XCTUnwrap(library.addShelf(named: "Family papers"))
+        XCTAssertEqual(library.title(for: .shelf(id)), "Family papers")
+    }
+}

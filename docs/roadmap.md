@@ -35,7 +35,7 @@ The icon and the screens were redesigned around a library: wooden shelves, a rol
 | 9 | Library, reader, listening bar, and settings share the paper and ink design | Built |
 | 10 | Reading controls: text size, line spacing, and theme, on top of the system text size | Built |
 
-## v0.4.0 (approved 2026-12-11, built, waiting for review)
+## v0.5.0 (approved 2026-12-11, built, waiting for review)
 
 ### 11. Test the API key in Settings
 
@@ -119,6 +119,28 @@ Acceptance criteria:
   shelves file is set aside as `shelves.damaged.json`, never deleted.
 
 Out of scope: a book on several shelves, dragging to reorder, choosing a shelf while importing.
+Steps: build (Opus), review (Fable), phone check (Graham).
+
+Approved by Graham 2026-12-11.
+
+### 16. Library like Hope: by type and by shelf
+
+As a reader, I want the library laid out like Hope's Studio, split into books and other material and by shelf,
+so that a growing collection is easy to browse.
+
+Acceptance criteria:
+- The library home is a short list: Continue (the item last read or listened to), then All, Books and Documents
+  with counts, then Shelves with counts and New shelf.
+- Each place opens a grid of covers (Hope's layout: tight adaptive grid, rounded tiles) with small badges for pages
+  converted, converting, waiting and playing.
+- Every item is a Book or a Document. Items of 50 pages or more start as Books, shorter ones as Documents; "Mark as
+  book / document" changes it. PDFs added from inside Books or Documents are filed there.
+- Inside a shelf: Add books to this shelf (checklist), Add PDFs (filed on the shelf), Rename shelf, Delete shelf.
+- Every long-press action is also a VoiceOver action.
+- Stored data: types the reader changed live in `kinds.json` beside the book folders; book files don't change. A
+  damaged file is set aside as `kinds.damaged.json`, never deleted.
+
+Out of scope: more types, tags, search, dragging to reorder.
 Steps: build (Opus), review (Fable), phone check (Graham).
 
 Approved by Graham 2026-12-11.

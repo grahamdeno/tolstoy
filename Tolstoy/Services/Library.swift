@@ -21,11 +21,36 @@ final class Library {
     let store: BookStore
 
     private(set) var shelves: [Shelf] = []
+    private(set) var kindOverrides: [UUID: LibraryKind] = [:]
 
     init(store: BookStore = BookStore(root: BookStore.defaultRoot())) {
         self.store = store
         books = store.loadAll()
         shelves = store.loadShelves()
+        kindOverrides = store.loadKinds()
+    }
+
+    // MARK: Kinds
+
+    func kind(of book: Book) -> LibraryKind {
+        kindOverrides[book.id] ?? LibraryKind.guess(pageCount: book.pageCount)
+    }
+
+    func setKind(_ kind: LibraryKind, for bookID: UUID) {
+        kindOverrides[bookID] = kind
+        try? store.saveKinds(kindOverrides)
+    }
+
+    func items(_ filter: LibraryFilter) -> [Book] {
+        LibraryFilter.items(books, filter: filter, shelves: shelves, kindOf: kind(of:))
+    }
+
+    func title(for filter: LibraryFilter) -> String {
+        switch filter {
+        case .all: return "All"
+        case .kind(let kind): return kind.pluralTitle
+        case .shelf(let id): return shelves.first { $0.id == id }?.name ?? "Shelf"
+        }
     }
 
     // MARK: Shelves
@@ -133,6 +158,9 @@ final class Library {
     func delete(bookID: UUID) {
         try? store.delete(id: bookID)
         books.removeAll { $0.id == bookID }
+        if kindOverrides.removeValue(forKey: bookID) != nil {
+            try? store.saveKinds(kindOverrides)
+        }
         if shelves.contains(where: { $0.bookIDs.contains(bookID) }) {
             for i in shelves.indices { shelves[i].bookIDs.removeAll { $0 == bookID } }
             saveShelves()

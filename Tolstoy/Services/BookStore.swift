@@ -77,6 +77,30 @@ struct BookStore {
         return []
     }
 
+    // MARK: Kinds (book or document)
+
+    var kindsURL: URL { root.appendingPathComponent("kinds.json") }
+
+    /// Loads kind overrides. A damaged file is set aside as kinds.damaged.json (never deleted).
+    func loadKinds() -> [UUID: LibraryKind] {
+        guard let data = try? Data(contentsOf: kindsURL) else { return [:] }
+        guard let raw = try? decoder.decode([String: LibraryKind].self, from: data) else {
+            let aside = root.appendingPathComponent("kinds.damaged.json")
+            try? FileManager.default.removeItem(at: aside)
+            try? FileManager.default.moveItem(at: kindsURL, to: aside)
+            return [:]
+        }
+        var result: [UUID: LibraryKind] = [:]
+        for (key, kind) in raw { if let id = UUID(uuidString: key) { result[id] = kind } }
+        return result
+    }
+
+    func saveKinds(_ kinds: [UUID: LibraryKind]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let raw = Dictionary(uniqueKeysWithValues: kinds.map { ($0.key.uuidString, $0.value) })
+        try encoder.encode(raw).write(to: kindsURL, options: [.atomic])
+    }
+
     func saveShelves(_ shelves: [Shelf]) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try encoder.encode(shelves).write(to: shelvesURL, options: [.atomic])
