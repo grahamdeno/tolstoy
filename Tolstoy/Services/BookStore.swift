@@ -24,6 +24,26 @@ struct BookStore {
         folder(for: id).appendingPathComponent("book.json")
     }
 
+    /// Pictures cropped from pages: <root>/<book id>/figures/<figure id>.jpg
+    func figuresFolder(for id: UUID) -> URL {
+        folder(for: id).appendingPathComponent("figures", isDirectory: true)
+    }
+
+    func figureURL(bookID: UUID, figureID: String) -> URL {
+        figuresFolder(for: bookID).appendingPathComponent("\(figureID).jpg")
+    }
+
+    func saveFigure(_ jpeg: Data, bookID: UUID) throws -> String {
+        try FileManager.default.createDirectory(at: figuresFolder(for: bookID), withIntermediateDirectories: true)
+        let id = UUID().uuidString
+        try jpeg.write(to: figureURL(bookID: bookID, figureID: id), options: [.atomic])
+        return id
+    }
+
+    func deleteFigures(bookID: UUID) {
+        try? FileManager.default.removeItem(at: figuresFolder(for: bookID))
+    }
+
     private var encoder: JSONEncoder {
         let e = JSONEncoder()
         e.dateEncodingStrategy = .iso8601

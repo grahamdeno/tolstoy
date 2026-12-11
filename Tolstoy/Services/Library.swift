@@ -87,6 +87,26 @@ final class Library {
         store.pdfURL(for: bookID)
     }
 
+    func figureURL(bookID: UUID, figureID: String) -> URL {
+        store.figureURL(bookID: bookID, figureID: figureID)
+    }
+
+    func saveFigure(_ jpeg: Data, bookID: UUID) -> String? {
+        try? store.saveFigure(jpeg, bookID: bookID)
+    }
+
+    /// Clears converted text and pictures so the book converts again from the start.
+    /// The PDF, title and listening position are kept.
+    func resetConversion(bookID: UUID) {
+        store.deleteFigures(bookID: bookID)
+        mutate(bookID) { book in
+            for i in book.pages.indices {
+                book.pages[i].text = nil
+                book.pages[i].failedAttempts = 0
+            }
+        }
+    }
+
     private func mutate(_ bookID: UUID, _ change: (inout Book) -> Void) {
         guard let i = books.firstIndex(where: { $0.id == bookID }) else { return }
         change(&books[i])

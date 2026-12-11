@@ -116,16 +116,27 @@ final class SpeechPlayer: NSObject {
                 return
             }
             let chunks = TextChunker.chunks(from: text)
-            if chunk < chunks.count {
+            while chunk < chunks.count {
+                guard let spoken = SpeechPlayer.spokenText(for: chunks[chunk], readsCaptions: settings.readsCaptions) else {
+                    chunk += 1   // a picture with nothing to say: skip it
+                    continue
+                }
                 position = ReadingPosition(page: page, chunk: chunk)
                 library.setPosition(bookID: bookID, position: position)
-                speak(chunks[chunk])
+                speak(spoken)
                 return
             }
             page += 1
             chunk = 0
         }
         finishListening(at: .start, message: "End of book.")
+    }
+
+    /// What to say for a reading chunk. Pictures say "Figure." plus the caption, or nothing.
+    nonisolated static func spokenText(for chunk: String, readsCaptions: Bool) -> String? {
+        guard let figure = FigureMarkup.token(in: chunk) else { return chunk }
+        guard readsCaptions, !figure.caption.isEmpty else { return nil }
+        return "Figure. \(figure.caption)"
     }
 
     private func speak(_ text: String) {

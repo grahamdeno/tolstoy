@@ -35,7 +35,7 @@ The icon and the screens were redesigned around a library: wooden shelves, a rol
 | 9 | Library, reader, listening bar, and settings share the paper and ink design | Built |
 | 10 | Reading controls: text size, line spacing, and theme, on top of the system text size | Built |
 
-## v0.2.1 (approved 2026-12-11, built, waiting for review)
+## v0.3.0 (approved 2026-12-11, built, waiting for review)
 
 ### 11. Test the API key in Settings
 
@@ -78,6 +78,29 @@ Acceptance criteria:
 - Removing a book takes it out of the line; Pause stops the line; converted pages are kept.
 
 Out of scope: folders, the share sheet, converting several books at the same time.
+Steps: build (Opus, at Graham's direction), review (Fable), phone check (Graham).
+
+Approved by Graham 2026-12-11.
+
+### 14. Pictures from the book, in place
+
+As a reader, I want the book's photos, maps and diagrams to appear where they belong in the text, so that I don't
+lose what the pictures show.
+
+Acceptance criteria:
+- Given a page with a picture, when it converts, then the picture is cropped from the page and shown at its place
+  in the text with its caption.
+- Given a picture, when I tap it, then it opens full size with pinch to zoom and a "Show the whole page" switch.
+- Given "Read picture captions aloud" is on (the default), when listening reaches a picture, then it says "Figure"
+  and the caption; when off, or with no caption, the picture is skipped.
+- Given a picture can't be cropped, then its caption stays in the text as "[Figure: caption]".
+- Shared text shows pictures as "[Figure: caption]".
+- Given a book converted before pictures existed, then it loads unchanged, and "Convert again with pictures" (with a
+  cost warning) converts it again.
+- Stored data: page text keeps a plain string with a picture token; pictures are JPEGs in the book's figures folder.
+  No change to `Book`, `PageText` or `ReadingPosition`; `schemaVersion` stays 1.
+
+Out of scope: pictures spread across two pages, editing crops.
 Steps: build (Opus, at Graham's direction), review (Fable), phone check (Graham).
 
 Approved by Graham 2026-12-11.

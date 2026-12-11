@@ -122,13 +122,21 @@ final class ConversionQueue {
             })?.index else { return true }
 
             guard let page = document.page(at: index),
-                  let jpeg = PDFPageRenderer.jpegData(for: page) else {
+                  let pageImage = PDFPageRenderer.image(for: page),
+                  let jpeg = pageImage.jpegData(compressionQuality: 0.8) else {
                 library.markPageFailed(bookID: bookID, index: index)
                 continue
             }
 
             do {
-                let text = try await transcriber.transcribe(imageJPEG: jpeg, pageNumber: index + 1)
+                let raw = try await transcriber.transcribe(imageJPEG: jpeg, pageNumber: index + 1)
+                let segments = FigureMarkup.parse(raw)
+                var ids: [String?] = []
+                for case .figure(let spec) in segments {
+                    let crop = PDFPageRenderer.cropFigure(from: pageImage, normalized: spec.rect)
+                    ids.append(crop.flatMap { library.saveFigure($0, bookID: bookID) })
+                }
+                let text = FigureMarkup.assemble(segments, ids: ids)
                 library.setPageText(bookID: bookID, index: index, text: text)
             } catch is CancellationError {
                 // Cancelled because this book was removed: carry on with the line.

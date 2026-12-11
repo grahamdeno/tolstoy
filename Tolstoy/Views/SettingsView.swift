@@ -90,6 +90,7 @@ struct SettingsView: View {
                         }
                     }
                     Button("Hear a sample") { previewVoice() }
+                    Toggle("Read picture captions aloud", isOn: $settings.readsCaptions)
 
                     if personalVoiceStatus == .notDetermined {
                         Button("Use my Personal Voice") {

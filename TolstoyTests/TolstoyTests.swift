@@ -265,3 +265,118 @@ final class ImportSummaryTests: XCTestCase {
         XCTAssertEqual(message, "2 of 5 files couldn't be added.\na.pdf: No pages.\nb.pdf: Unreadable.")
     }
 }
+
+final class FigureMarkupTests: XCTestCase {
+    let raw = """
+    Chapter One
+
+    It was a cold night.
+    [[FIGURE x=0.10 y=0.20 w=0.80 h=0.35 | Map of Moscow, 1812]]
+    The army moved on.
+    """
+
+    func testParseFindsMarkerInOrder() {
+        let segments = FigureMarkup.parse(raw)
+        XCTAssertEqual(segments.count, 3)
+        guard case .figure(let spec) = segments[1] else { return XCTFail("expected figure") }
+        XCTAssertEqual(spec.caption, "Map of Moscow, 1812")
+        XCTAssertEqual(spec.rect.origin.x, 0.10, accuracy: 0.0001)
+        XCTAssertEqual(spec.rect.size.height, 0.35, accuracy: 0.0001)
+    }
+
+    func testMarkerWithoutCaptionAndLowercase() {
+        let segments = FigureMarkup.parse("[[figure x=0.1 y=0.1 w=0.5 h=0.5]]")
+        guard case .figure(let spec) = segments.first else { return XCTFail("expected figure") }
+        XCTAssertEqual(spec.caption, "")
+    }
+
+    func testAssembleBecomesOwnChunkWithToken() {
+        let text = FigureMarkup.assemble(FigureMarkup.parse(raw), ids: ["ABC-123"])
+        let chunks = TextChunker.chunks(from: text)
+        XCTAssertEqual(chunks, ["Chapter One", "It was a cold night.", "[[figure:ABC-123|Map of Moscow, 1812]]", "The army moved on."])
+        let token = FigureMarkup.token(in: chunks[2])
+        XCTAssertEqual(token?.id, "ABC-123")
+        XCTAssertEqual(token?.caption, "Map of Moscow, 1812")
+    }
+
+    func testUnsavedFigureFallsBackToCaptionText() {
+        let text = FigureMarkup.assemble(FigureMarkup.parse(raw), ids: [nil])
+        XCTAssertTrue(text.contains("[Figure: Map of Moscow, 1812]"))
+        XCTAssertFalse(text.contains("[[figure:"))
+    }
+
+    func testPlainTextAndFullTextHideTokens() {
+        XCTAssertEqual(FigureMarkup.plainText("A\n\n[[figure:X1|A map]]\n\nB"), "A\n\n[Figure: A map]\n\nB")
+        var book = Book(title: "T", pageCount: 1)
+        book.pages[0].text = "Intro\n\n[[figure:X1|]]"
+        XCTAssertEqual(book.fullText, "Intro\n\n[Figure]")
+    }
+
+    func testOrdinaryTextIsNotAFigure() {
+        XCTAssertNil(FigureMarkup.token(in: "Just a paragraph."))
+        XCTAssertEqual(FigureMarkup.parse("No pictures here."), [.text("No pictures here.")])
+    }
+
+    func testCropRectPadsAndClamps() {
+        let rect = try? XCTUnwrap(FigureMarkup.cropRect(normalized: CGRect(x: 0.0, y: 0.5, width: 0.5, height: 0.6), imageSize: CGSize(width: 1000, height: 2000)))
+        XCTAssertEqual(rect?.minX ?? -1, 0, accuracy: 1)        // clamped at the left edge
+        XCTAssertEqual(rect?.minY ?? -1, 960, accuracy: 1)      // padded 2% above
+        XCTAssertEqual(rect?.width ?? -1, 520, accuracy: 1)     // padded 2% right
+        XCTAssertEqual(rect?.maxY ?? -1, 2000, accuracy: 1)     // clamped at the bottom
+    }
+
+    func testCropRectRejectsTinyOrOffPageBoxes() {
+        XCTAssertNil(FigureMarkup.cropRect(normalized: CGRect(x: 0.5, y: 0.5, width: 0.0, height: 0.0), imageSize: CGSize(width: 100, height: 100), padding: 0))
+        XCTAssertNil(FigureMarkup.cropRect(normalized: CGRect(x: 1.5, y: 1.5, width: 0.3, height: 0.3), imageSize: CGSize(width: 100, height: 100)))
+    }
+
+    func testCaptionCannotBreakToken() {
+        let segments = FigureMarkup.parse("[[FIGURE x=0.1 y=0.1 w=0.5 h=0.5 | a | b ]]")
+        let text = FigureMarkup.assemble(segments, ids: ["Z"])
+        XCTAssertEqual(FigureMarkup.token(in: text)?.caption, "a / b")
+    }
+
+    func testPromptAsksForMarkers() {
+        XCTAssertTrue(ClaudeTranscriber.systemPrompt.contains("[[FIGURE x="))
+    }
+}
+
+final class SpokenTextTests: XCTestCase {
+    func testParagraphSpokenAsIs() {
+        XCTAssertEqual(SpeechPlayer.spokenText(for: "Hello.", readsCaptions: true), "Hello.")
+    }
+
+    func testFigureCaptionReadWhenOn() {
+        XCTAssertEqual(SpeechPlayer.spokenText(for: "[[figure:A|A map]]", readsCaptions: true), "Figure. A map")
+    }
+
+    func testFigureSkippedWhenOffOrNoCaption() {
+        XCTAssertNil(SpeechPlayer.spokenText(for: "[[figure:A|A map]]", readsCaptions: false))
+        XCTAssertNil(SpeechPlayer.spokenText(for: "[[figure:A|]]", readsCaptions: true))
+    }
+}
+
+final class FigureStoreTests: XCTestCase {
+    func testSaveAndDeleteFigures() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BookStore(root: root)
+        let bookID = UUID()
+        let id = try store.saveFigure(Data([1, 2, 3]), bookID: bookID)
+        XCTAssertEqual(try Data(contentsOf: store.figureURL(bookID: bookID, figureID: id)), Data([1, 2, 3]))
+        store.deleteFigures(bookID: bookID)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.figuresFolder(for: bookID).path))
+    }
+
+    func testOldBookJSONStillLoads() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BookStore(root: root)
+        let id = UUID()
+        try FileManager.default.createDirectory(at: store.folder(for: id), withIntermediateDirectories: true)
+        let json = #"{"createdAt":"2026-12-10T12:00:00Z","id":"\#(id.uuidString)","pages":[{"failedAttempts":0,"index":0,"text":"Old text"}],"position":{"chunk":0,"page":0},"schemaVersion":1,"title":"Old"}"#
+        try Data(json.utf8).write(to: store.jsonURL(for: id))
+        let books = store.loadAll()
+        XCTAssertEqual(books.first?.pages.first?.text, "Old text")
+    }
+}
