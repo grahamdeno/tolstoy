@@ -124,7 +124,7 @@ struct ChatView: View {
                 }
             }
             .alert("Author's name", isPresented: $editingAuthor) {
-                TextField("For example, Leo Tolstoy", text: $authorDraft)
+                TextField("For example, Jane Austen", text: $authorDraft)
                 Button("Save") {
                     let name = authorDraft.trimmingCharacters(in: .whitespacesAndNewlines)
                     chat.authorName = name.isEmpty ? nil : name
