@@ -86,6 +86,9 @@ struct LibraryView: View {
                     NowReadingCarousel(books: nowReading)
                 }
 
+                if !library.items(.mostWanted).isEmpty {
+                    ShelfRow(title: "Most wanted", filter: .mostWanted, systemImage: "plus.circle")
+                }
                 ShelfRow(title: "Books", filter: .kind(.book), systemImage: LibraryKind.book.systemImage)
                 ShelfRow(title: "Documents", filter: .kind(.document), systemImage: LibraryKind.document.systemImage)
 
