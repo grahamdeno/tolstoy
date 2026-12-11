@@ -89,6 +89,15 @@ enum FigureMarkup {
         return (ns.substring(with: m.range(at: 1)), ns.substring(with: m.range(at: 2)))
     }
 
+    /// Ids of every picture token in a page's text.
+    static func figureIDs(in text: String) -> [String] {
+        let ns = text as NSString
+        return idTokenRegex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+            .map { ns.substring(with: $0.range(at: 1)) }
+    }
+
+    private static let idTokenRegex = try! NSRegularExpression(pattern: #"\[\[figure:([A-Za-z0-9-]+)\|"#)
+
     /// Text for sharing: pictures become "[Figure: caption]".
     static func plainText(_ text: String) -> String {
         let ns = text as NSString

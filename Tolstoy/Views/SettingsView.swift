@@ -42,7 +42,7 @@ struct SettingsView: View {
                         if case .done(let result) = keyCheck {
                             Label(result.message,
                                   systemImage: result == .works ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                                .foregroundStyle(result == .works ? Theme.ink : Color.red)
+                                .foregroundStyle(result == .works ? Theme.ink : Theme.warning)
                                 .accessibilityLabel(result == .works ? "Key works" : "Key test failed. \(result.message)")
                         }
                         Button("Remove key", role: .destructive) {

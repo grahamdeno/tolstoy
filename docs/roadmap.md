@@ -145,6 +145,14 @@ Steps: build (Opus), review (Fable), phone check (Graham).
 
 Approved by Graham 2026-12-11.
 
+## Review follow-ups (from Fable, 2026-12-11, not yet built)
+
+- Continue shows the item last opened (needs a last-used time kept beside the books).
+- One PDF added from inside Books, Documents or a shelf opens straight away.
+- Share text is built when the menu opens, not on every screen update; position saves are batched.
+- iCloud Backup includes Application Support, so "stays on your phone" needs a wording decision.
+- Picture captions over about 1,200 characters; `max_tokens` truncation check; rotated pages.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.

@@ -67,13 +67,19 @@ struct BookStore {
 
     var shelvesURL: URL { root.appendingPathComponent("shelves.json") }
 
-    /// Loads shelves. A damaged file is set aside as shelves.damaged.json (never deleted) and shelves start empty.
+    /// Moves a damaged file aside under a dated name, so nothing is ever deleted or overwritten.
+    func setAside(_ url: URL) {
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let base = url.deletingPathExtension().lastPathComponent
+        let aside = root.appendingPathComponent("\(base).damaged-\(stamp)-\(UUID().uuidString.prefix(6)).json")
+        try? FileManager.default.moveItem(at: url, to: aside)
+    }
+
+    /// Loads shelves. A damaged file is set aside under a dated name (never deleted) and shelves start empty.
     func loadShelves() -> [Shelf] {
         guard let data = try? Data(contentsOf: shelvesURL) else { return [] }
         if let shelves = try? decoder.decode([Shelf].self, from: data) { return shelves }
-        let aside = root.appendingPathComponent("shelves.damaged.json")
-        try? FileManager.default.removeItem(at: aside)
-        try? FileManager.default.moveItem(at: shelvesURL, to: aside)
+        setAside(shelvesURL)
         return []
     }
 
@@ -81,13 +87,11 @@ struct BookStore {
 
     var kindsURL: URL { root.appendingPathComponent("kinds.json") }
 
-    /// Loads kind overrides. A damaged file is set aside as kinds.damaged.json (never deleted).
+    /// Loads kind overrides. A damaged file is set aside under a dated name (never deleted).
     func loadKinds() -> [UUID: LibraryKind] {
         guard let data = try? Data(contentsOf: kindsURL) else { return [:] }
         guard let raw = try? decoder.decode([String: LibraryKind].self, from: data) else {
-            let aside = root.appendingPathComponent("kinds.damaged.json")
-            try? FileManager.default.removeItem(at: aside)
-            try? FileManager.default.moveItem(at: kindsURL, to: aside)
+            setAside(kindsURL)
             return [:]
         }
         var result: [UUID: LibraryKind] = [:]
@@ -99,6 +103,32 @@ struct BookStore {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let raw = Dictionary(uniqueKeysWithValues: kinds.map { ($0.key.uuidString, $0.value) })
         try encoder.encode(raw).write(to: kindsURL, options: [.atomic])
+    }
+
+    // MARK: Converting again (with pictures)
+
+    /// Books being converted again, and the next page to redo. Old text stays until each page's new text is saved.
+    var reconvertURL: URL { root.appendingPathComponent("reconvert.json") }
+
+    func loadReconvert() -> [UUID: Int] {
+        guard let data = try? Data(contentsOf: reconvertURL) else { return [:] }
+        guard let raw = try? decoder.decode([String: Int].self, from: data) else {
+            setAside(reconvertURL)
+            return [:]
+        }
+        var result: [UUID: Int] = [:]
+        for (key, page) in raw { if let id = UUID(uuidString: key) { result[id] = page } }
+        return result
+    }
+
+    func saveReconvert(_ progress: [UUID: Int]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let raw = Dictionary(uniqueKeysWithValues: progress.map { ($0.key.uuidString, $0.value) })
+        try encoder.encode(raw).write(to: reconvertURL, options: [.atomic])
+    }
+
+    func deleteFigure(bookID: UUID, figureID: String) {
+        try? FileManager.default.removeItem(at: figureURL(bookID: bookID, figureID: figureID))
     }
 
     func saveShelves(_ shelves: [Shelf]) throws {

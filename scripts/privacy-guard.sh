@@ -9,8 +9,10 @@
 #        scripts/privacy-guard.sh --self-test
 set -euo pipefail
 
-ALLOWED_HOSTS='^(api\.anthropic\.com|console\.anthropic\.com|www\.apple\.com)$'
+ALLOWED_HOSTS='^(api\.anthropic\.com|console\.anthropic\.com)$'
 NETWORK_FILE='ClaudeTranscriber.swift'
+# Other ways to reach the network. None may appear outside the transcriber.
+NETWORK_APIS='URLSession|NWConnection|CFNetwork|NSURLConnection|AsyncImage|WKWebView|SFSafariViewController|import Network|import WebKit|NSStream|CFStream'
 BANNED='Firebase|Amplitude|Mixpanel|Segment|Sentry|Crashlytics|AppsFlyer|Adjust|FacebookSDK|GoogleAnalytics|TelemetryDeck'
 
 check() {
@@ -19,22 +21,22 @@ check() {
   # 1. Hosts
   while IFS= read -r line; do
     file="${line%%:*}"
-    host=$(echo "$line" | grep -oE 'https?://[^/"[:space:])]+' | sed -E 's#https?://##')
+    host=$(echo "$line" | grep -oE '(https?|wss?)://[^/"[:space:])]+' | sed -E 's#(https?|wss?)://##')
     for h in $host; do
       if ! [[ "$h" =~ $ALLOWED_HOSTS ]]; then
         echo "FAIL: $file uses host $h (not on the allowed list)"
         fail=1
       fi
     done
-  done < <(grep -rnE 'https?://' "$dir" --include='*.swift' || true)
+  done < <(grep -rnE '(https?|wss?)://' "$dir" --include='*.swift' || true)
 
   # 2. URLSession only in the transcriber
   while IFS= read -r file; do
     if [[ "$(basename "$file")" != "$NETWORK_FILE" ]]; then
-      echo "FAIL: $file uses URLSession (only $NETWORK_FILE may)"
+      echo "FAIL: $file uses a network API (only $NETWORK_FILE may)"
       fail=1
     fi
-  done < <(grep -rlE 'URLSession|NWConnection|CFNetwork' "$dir" --include='*.swift' || true)
+  done < <(grep -rlE "$NETWORK_APIS" "$dir" --include='*.swift' || true)
 
   # 3. No tracking SDKs
   if grep -rnE "import ($BANNED)" "$dir" --include='*.swift'; then
@@ -73,7 +75,17 @@ EOF
   echo 'import Firebase' > "$tmp/sdk/App.swift"
   if check "$tmp/sdk" >/dev/null; then echo "SELF-TEST FAIL: tracking SDK not caught"; return 1; fi
 
-  echo "Privacy guard self-test passed (4 cases)."
+  # A web view import must fail.
+  mkdir -p "$tmp/web"
+  echo 'import WebKit' > "$tmp/web/Page.swift"
+  if check "$tmp/web" >/dev/null; then echo "SELF-TEST FAIL: WebKit not caught"; return 1; fi
+
+  # A websocket host must fail.
+  mkdir -p "$tmp/ws"
+  echo 'let u = URL(string: "wss://evil.example.com/socket")!' > "$tmp/ws/Socket.swift"
+  if check "$tmp/ws" >/dev/null; then echo "SELF-TEST FAIL: websocket host not caught"; return 1; fi
+
+  echo "Privacy guard self-test passed (6 cases)."
 }
 
 if [[ "${1:-}" == "--self-test" ]]; then

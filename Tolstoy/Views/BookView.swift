@@ -102,7 +102,7 @@ struct BookView: View {
                         } label: {
                             Label("Convert again with pictures", systemImage: "photo.on.rectangle")
                         }
-                        .disabled(conversion.isConverting(bookID) || conversion.isWaiting(bookID))
+                        .disabled(conversion.isConverting(bookID) || conversion.isWaiting(bookID) || library.isReconverting(bookID))
                     }
                 } label: {
                     Label("More", systemImage: "ellipsis.circle")
@@ -125,12 +125,12 @@ struct BookView: View {
         .alert("Convert again with pictures?", isPresented: $confirmReconvert) {
             Button("Convert again") {
                 if player.isActive(for: bookID) { player.stop() }
-                library.resetConversion(bookID: bookID)
-                conversion.enqueue([bookID])
+                library.startReconvert(bookID: bookID)
+                conversion.start(bookID: bookID)
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Every page is sent to Claude again, at about the same cost as the first time. The current text is replaced as each page finishes. Your place in the book is kept.")
+            Text("Every page is sent to Claude again, at about the same cost as the first time. Nothing is erased: each page keeps its current text until its new version is ready. Your place in the book is kept.")
         }
         .alert("Rename book", isPresented: $renaming) {
             TextField("Title", text: $newTitle)
@@ -141,17 +141,17 @@ struct BookView: View {
 
     @ViewBuilder
     private func conversionSection(_ book: Book) -> some View {
-        if !book.isFullyConverted || conversion.lastError != nil {
+        if !book.isFullyConverted || conversion.error(for: bookID) != nil || library.isReconverting(bookID) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(book.statusLine)
+                Text(statusLine(book))
                     .font(.system(.headline, design: .serif))
                     .foregroundStyle(theme.ink.color)
                     .fixedSize(horizontal: false, vertical: true)
-                ProgressView(value: Double(book.convertedCount), total: Double(max(book.pageCount, 1)))
+                ProgressView(value: Double(progressCount(book)), total: Double(max(book.pageCount, 1)))
                     .tint(theme.accent.color)
                     .accessibilityHidden(true)
 
-                if let error = conversion.lastError, !conversion.isRunning {
+                if let error = conversion.error(for: bookID), !conversion.isConverting(bookID) {
                     Label(error, systemImage: "exclamationmark.circle")
                         .font(.footnote)
                         .foregroundStyle(theme.warning.color)
@@ -176,7 +176,7 @@ struct BookView: View {
                         .font(.footnote)
                         .foregroundStyle(theme.secondary.color)
                         .fixedSize(horizontal: false, vertical: true)
-                } else if conversion.isRunning && !book.isFullyConverted {
+                } else if conversion.isRunning && (!book.isFullyConverted || library.isReconverting(bookID)) {
                     Button("Convert after the current book") {
                         conversion.enqueue([bookID])
                     }
@@ -184,7 +184,7 @@ struct BookView: View {
                     .controlSize(.large)
                     .tint(theme.accent.color)
                     .frame(minHeight: 44)
-                } else if !book.isFullyConverted {
+                } else if !book.isFullyConverted || library.isReconverting(bookID) {
                     Button(book.convertedCount == 0 ? "Convert pages" : "Continue converting") {
                         conversion.start(bookID: bookID)
                     }
@@ -261,6 +261,17 @@ struct BookView: View {
                 }
             }
         }
+    }
+
+    private func statusLine(_ book: Book) -> String {
+        if let next = library.reconvertProgress[bookID] {
+            return "Converting again with pictures: \(next) of \(book.pageCount) pages done"
+        }
+        return book.statusLine
+    }
+
+    private func progressCount(_ book: Book) -> Int {
+        library.reconvertProgress[bookID] ?? book.convertedCount
     }
 
     private func waitingLabel(_ range: ClosedRange<Int>) -> String {
@@ -407,6 +418,7 @@ struct FigureViewer: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showWholePage = false
     @State private var scale: CGFloat = 1
+    @State private var baseScale: CGFloat = 1
     @State private var pageImage: UIImage?
 
     var body: some View {
@@ -420,7 +432,8 @@ struct FigureViewer: View {
                             .frame(width: UIScreen.main.bounds.width * scale)
                             .gesture(
                                 MagnifyGesture()
-                                    .onChanged { value in scale = min(max(value.magnification, 1), 4) }
+                                    .onChanged { value in scale = min(max(baseScale * value.magnification, 1), 4) }
+                                    .onEnded { _ in baseScale = scale }
                             )
                             .accessibilityLabel(showWholePage ? "Page \(pageIndex + 1)" : (caption.isEmpty ? "Picture" : caption))
                     } else {
@@ -434,9 +447,21 @@ struct FigureViewer: View {
                         .multilineTextAlignment(.center)
                         .padding(.horizontal)
                 }
+                HStack(spacing: 24) {
+                    Button { setZoom(scale / 1.5) } label: {
+                        Image(systemName: "minus.magnifyingglass").frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Zoom out")
+                    .disabled(scale <= 1)
+                    Button { setZoom(scale * 1.5) } label: {
+                        Image(systemName: "plus.magnifyingglass").frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Zoom in")
+                    .disabled(scale >= 4)
+                }
                 Button(showWholePage ? "Show the picture" : "Show the whole page") {
                     showWholePage.toggle()
-                    scale = 1
+                    setZoom(1)
                     if showWholePage && pageImage == nil { loadPage() }
                 }
                 .buttonStyle(.bordered)
@@ -451,6 +476,11 @@ struct FigureViewer: View {
                 }
             }
         }
+    }
+
+    private func setZoom(_ value: CGFloat) {
+        scale = min(max(value, 1), 4)
+        baseScale = scale
     }
 
     private var shownImage: UIImage? {

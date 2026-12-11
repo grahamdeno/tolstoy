@@ -168,6 +168,8 @@ struct ClaudeTranscriber {
                 throw e
             } catch is CancellationError {
                 throw CancellationError()
+            } catch let urlError as URLError where urlError.code == .cancelled {
+                throw CancellationError()
             } catch {
                 lastError = .network(error.localizedDescription)
                 if attempt == Self.maxAttempts { break }

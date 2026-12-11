@@ -24,6 +24,15 @@ final class SpeechPlayer: NSObject {
         super.init()
         synthesizer.delegate = self
         configureRemoteCommands()
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            MainActor.assumeIsolated {
+                // A phone call or alarm stops speech; show it as paused so Play resumes from the same place.
+                if raw == AVAudioSession.InterruptionType.began.rawValue { self?.pause() }
+            }
+        }
     }
 
     // MARK: Controls
@@ -84,6 +93,7 @@ final class SpeechPlayer: NSObject {
         isPlaying = false
         bookID = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        releaseAudioSession()
     }
 
     private func jump(to target: ReadingPosition) {
@@ -160,6 +170,7 @@ final class SpeechPlayer: NSObject {
         notice = message
         if let bookID { library.setPosition(bookID: bookID, position: newPosition) }
         updateNowPlaying()
+        releaseAudioSession()
     }
 
     private func advance(after utterance: AVSpeechUtterance) {
@@ -169,6 +180,11 @@ final class SpeechPlayer: NSObject {
     }
 
     // MARK: Audio session and lock screen
+
+    /// Lets other audio (the reader's music or podcast) resume after listening stops.
+    private func releaseAudioSession() {
+        try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+    }
 
     private func activateAudioSession() {
         let session = AVAudioSession.sharedInstance()

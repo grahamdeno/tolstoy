@@ -176,7 +176,7 @@ struct CoverTile: View {
                     if playing || converting || waiting {
                         Image(systemName: playing ? "speaker.wave.2.fill" : (converting ? "arrow.triangle.2.circlepath" : "clock"))
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.onAccent)
                             .padding(6)
                             .background(Theme.accent, in: Circle())
                             .padding(5)

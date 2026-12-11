@@ -10,6 +10,10 @@ import UIKit
 final class ConversionQueue {
     private(set) var activeBookID: UUID?
     private(set) var lastError: String?
+    /// The book the last error belongs to, so it shows only there.
+    private(set) var errorBookID: UUID?
+    /// True when iOS ran out of background time mid-page; the line resumes when the app is opened again.
+    private var pausedByBackground = false
     private var task: Task<Void, Never>?
     private let library: Library
     private let settings: AppSettings
@@ -33,7 +37,20 @@ final class ConversionQueue {
 
     /// Converts this book now, or after the books already in line.
     func start(bookID: UUID) {
+        library.resetFailures(bookID: bookID)
+        if errorBookID == bookID { clearError() }
         enqueue([bookID])
+    }
+
+    func error(for bookID: UUID) -> String? {
+        errorBookID == bookID ? lastError : nil
+    }
+
+    /// Called when the app comes back to the front: carries on if iOS paused the line in the background.
+    func resumeIfPaused() {
+        guard pausedByBackground, task == nil else { return }
+        pausedByBackground = false
+        startNext()
     }
 
     /// Adds books to the line (skipping any already converting or waiting) and starts if idle.
@@ -54,7 +71,15 @@ final class ConversionQueue {
         if activeBookID == bookID { task?.cancel() }
     }
 
-    func clearError() { lastError = nil }
+    func clearError() {
+        lastError = nil
+        errorBookID = nil
+    }
+
+    private func fail(_ message: String?, bookID: UUID) {
+        lastError = message
+        errorBookID = bookID
+    }
 
     static func merged(waiting: [UUID], adding: [UUID], active: UUID?) -> [UUID] {
         var result = waiting
@@ -65,11 +90,12 @@ final class ConversionQueue {
     }
 
     /// The next book in line that still exists and still has pages to convert.
-    static func nextInLine(waiting: [UUID], books: [Book]) -> (next: UUID?, remaining: [UUID]) {
+    /// The next book in line that still exists and still has work (by `hasWork`).
+    static func nextInLine(waiting: [UUID], books: [Book], hasWork: (Book) -> Bool = { $0.nextPageToConvert != nil }) -> (next: UUID?, remaining: [UUID]) {
         var line = waiting
         while !line.isEmpty {
             let id = line.removeFirst()
-            if let book = books.first(where: { $0.id == id }), book.nextPageToConvert != nil {
+            if let book = books.first(where: { $0.id == id }), hasWork(book) {
                 return (id, line)
             }
         }
@@ -77,15 +103,15 @@ final class ConversionQueue {
     }
 
     private func startNext() {
-        let pick = Self.nextInLine(waiting: waiting, books: library.books)
+        let pick = Self.nextInLine(waiting: waiting, books: library.books) { [library] in library.nextPageToWork(on: $0) != nil }
         waiting = pick.remaining
         guard let bookID = pick.next else { return }
         guard let apiKey = Keychain.readAPIKey() else {
-            lastError = TranscribeError.missingKey.errorDescription
+            fail(TranscribeError.missingKey.errorDescription, bookID: bookID)
             waiting.removeAll()
             return
         }
-        lastError = nil
+        if errorBookID == bookID { clearError() }
         activeBookID = bookID
         let transcriber = ClaudeTranscriber(apiKey: apiKey, model: settings.model)
         task = Task { [weak self] in
@@ -95,8 +121,14 @@ final class ConversionQueue {
     }
 
     private func finish(keepGoing: Bool) {
+        let finished = activeBookID
         task = nil
         activeBookID = nil
+        if pausedByBackground {
+            // Put the interrupted book back at the front so it resumes first.
+            if let finished { waiting.insert(finished, at: 0) }
+            return
+        }
         if keepGoing {
             startNext()
         } else {
@@ -107,19 +139,15 @@ final class ConversionQueue {
     /// Returns true when the line should move on to the next book.
     private func run(bookID: UUID, transcriber: ClaudeTranscriber) async -> Bool {
         guard let document = PDFDocument(url: library.pdfURL(for: bookID)) else {
-            lastError = "The saved PDF for this book couldn't be opened."
+            fail("The saved PDF for this book couldn't be opened.", bookID: bookID)
             return true
         }
 
-        // Ask iOS for a little extra time if the app goes to the background mid-page.
-        let backgroundID = UIApplication.shared.beginBackgroundTask(withName: "Convert pages")
-        defer { UIApplication.shared.endBackgroundTask(backgroundID) }
+        var lastPageError: TranscribeError?
 
         while !Task.isCancelled {
             guard let book = library.book(id: bookID) else { return true }
-            guard let index = book.pages.first(where: {
-                $0.text == nil && $0.failedAttempts < Self.maxFailuresPerPage
-            })?.index else { return true }
+            guard let index = library.nextPageToWork(on: book) else { return true }
 
             guard let page = document.page(at: index),
                   let pageImage = PDFPageRenderer.image(for: page),
@@ -128,8 +156,22 @@ final class ConversionQueue {
                 continue
             }
 
+            // One background task per page. If iOS runs out of time, cancel the request, end the task,
+            // and resume the line when the app is opened again. Pages already saved are kept.
+            let background = BackgroundTime()
+            background.id = UIApplication.shared.beginBackgroundTask(withName: "Convert page") { [weak self, background] in
+                MainActor.assumeIsolated {
+                    self?.pausedByBackground = true
+                    self?.task?.cancel()
+                    background.end()
+                }
+            }
+            defer { background.end() }
+
             do {
                 let raw = try await transcriber.transcribe(imageJPEG: jpeg, pageNumber: index + 1)
+                // The book may have been removed, or the line paused, while the reply was on its way.
+                if Task.isCancelled || library.book(id: bookID) == nil { return true }
                 let segments = FigureMarkup.parse(raw)
                 var ids: [String?] = []
                 for case .figure(let spec) in segments {
@@ -137,29 +179,47 @@ final class ConversionQueue {
                     ids.append(crop.flatMap { library.saveFigure($0, bookID: bookID) })
                 }
                 let text = FigureMarkup.assemble(segments, ids: ids)
-                library.setPageText(bookID: bookID, index: index, text: text)
+                guard library.setPageText(bookID: bookID, index: index, text: text) else {
+                    fail("Couldn't save to your iPhone. Free up some space, then tap Continue converting.", bookID: bookID)
+                    return false
+                }
+                lastPageError = nil
             } catch is CancellationError {
-                // Cancelled because this book was removed: carry on with the line.
-                // Cancelled by Pause: stop() has already emptied the line, so nothing follows.
+                // Removed book: carry on with the line. Pause: stop() already emptied it. Background: finish() keeps it.
                 return true
             } catch let error as TranscribeError {
                 switch error {
-                case .badKey, .missingKey:
-                    lastError = error.errorDescription
-                    return false
-                case .rateLimited, .overloaded, .network:
-                    // Retries are already used up inside the transcriber. Stop and let the user resume.
-                    lastError = error.errorDescription
+                case .badKey, .missingKey, .rateLimited, .overloaded, .network:
+                    // Retries are already used up inside the transcriber. Stop and let the reader resume.
+                    fail(error.errorDescription, bookID: bookID)
                     return false
                 default:
+                    // The same error on two pages in a row is about the account or request, not the page:
+                    // stop instead of burning through every page.
+                    if lastPageError == error {
+                        fail(error.errorDescription, bookID: bookID)
+                        return false
+                    }
+                    lastPageError = error
                     library.markPageFailed(bookID: bookID, index: index)
-                    lastError = error.errorDescription
                 }
             } catch {
                 library.markPageFailed(bookID: bookID, index: index)
-                lastError = error.localizedDescription
+                fail(error.localizedDescription, bookID: bookID)
             }
         }
         return true
+    }
+}
+
+/// Holds one page's background-task id so both the expiry handler and the normal path can end it exactly once.
+@MainActor
+private final class BackgroundTime {
+    var id: UIBackgroundTaskIdentifier = .invalid
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }

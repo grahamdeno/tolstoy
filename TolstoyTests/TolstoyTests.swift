@@ -465,7 +465,13 @@ final class LibraryShelfTests: XCTestCase {
         let store = BookStore(root: root)
         try Data("not json".utf8).write(to: store.shelvesURL)
         XCTAssertTrue(store.loadShelves().isEmpty)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("shelves.damaged.json").path))
+        let names = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        XCTAssertEqual(names.filter { $0.hasPrefix("shelves.damaged-") }.count, 1)
+        // A second damaged file is set aside too, without replacing the first.
+        try Data("still not json".utf8).write(to: store.shelvesURL)
+        _ = store.loadShelves()
+        let after = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        XCTAssertEqual(after.filter { $0.hasPrefix("shelves.damaged-") }.count, 2)
     }
 }
 
@@ -523,7 +529,8 @@ final class LibraryKindStoreTests: XCTestCase {
         let store = BookStore(root: root)
         try Data("nope".utf8).write(to: store.kindsURL)
         XCTAssertTrue(store.loadKinds().isEmpty)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("kinds.damaged.json").path))
+        let names = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        XCTAssertEqual(names.filter { $0.hasPrefix("kinds.damaged-") }.count, 1)
     }
 
     func testTitles() throws {
@@ -532,5 +539,92 @@ final class LibraryKindStoreTests: XCTestCase {
         XCTAssertEqual(library.title(for: .kind(.document)), "Documents")
         let id = try XCTUnwrap(library.addShelf(named: "Family papers"))
         XCTAssertEqual(library.title(for: .shelf(id)), "Family papers")
+    }
+}
+
+
+@MainActor
+final class ReviewFixTests: XCTestCase {
+    var root: URL!
+
+    override func setUp() async throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private func library(pages: Int, converted: Bool) throws -> (Library, UUID) {
+        let store = BookStore(root: root)
+        var book = Book(title: "B", pageCount: pages)
+        if converted { for i in book.pages.indices { book.pages[i].text = "Old \(i)" } }
+        try store.save(book)
+        return (Library(store: store), book.id)
+    }
+
+    func testConvertAgainKeepsOldTextUntilEachPageIsReplaced() throws {
+        let (library, id) = try library(pages: 3, converted: true)
+        library.startReconvert(bookID: id)
+        var book = try XCTUnwrap(library.book(id: id))
+        XCTAssertEqual(book.pages.map(\.text), ["Old 0", "Old 1", "Old 2"], "nothing is erased up front")
+        XCTAssertEqual(library.nextPageToWork(on: book), 0)
+
+        library.setPageText(bookID: id, index: 0, text: "New 0")
+        book = try XCTUnwrap(library.book(id: id))
+        XCTAssertEqual(book.pages.map(\.text), ["New 0", "Old 1", "Old 2"])
+        XCTAssertEqual(library.nextPageToWork(on: book), 1)
+
+        // Progress survives a relaunch.
+        let reopened = Library(store: BookStore(root: root))
+        XCTAssertEqual(reopened.reconvertProgress[id], 1)
+
+        library.markPageFailed(bookID: id, index: 1)   // a failed page keeps its old text and is skipped
+        book = try XCTUnwrap(library.book(id: id))
+        XCTAssertEqual(book.pages[1].text, "Old 1")
+        library.setPageText(bookID: id, index: 2, text: "New 2")
+        XCTAssertFalse(library.isReconverting(id))
+        XCTAssertNil(library.nextPageToWork(on: try XCTUnwrap(library.book(id: id))))
+    }
+
+    func testReplacingPageTextRemovesOnlyItsOldPictures() throws {
+        let (library, id) = try library(pages: 1, converted: false)
+        let keep = try XCTUnwrap(library.saveFigure(Data([1]), bookID: id))
+        let drop = try XCTUnwrap(library.saveFigure(Data([2]), bookID: id))
+        library.setPageText(bookID: id, index: 0, text: "[[figure:\(keep)|a]]\n\n[[figure:\(drop)|b]]")
+        library.startReconvert(bookID: id)
+        library.setPageText(bookID: id, index: 0, text: "[[figure:\(keep)|a]]")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: library.figureURL(bookID: id, figureID: keep).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: library.figureURL(bookID: id, figureID: drop).path))
+    }
+
+    func testFailedPagesGetFreshTriesOnContinue() throws {
+        let (library, id) = try library(pages: 2, converted: false)
+        for _ in 0..<ConversionQueue.maxFailuresPerPage {
+            library.markPageFailed(bookID: id, index: 0)
+            library.markPageFailed(bookID: id, index: 1)
+        }
+        XCTAssertNil(library.nextPageToWork(on: try XCTUnwrap(library.book(id: id))), "all pages gave up")
+        library.resetFailures(bookID: id)
+        XCTAssertEqual(library.nextPageToWork(on: try XCTUnwrap(library.book(id: id))), 0)
+    }
+
+    func testNextInLineUsesWorkCheck() {
+        let a = Book(title: "A", pageCount: 1), b = Book(title: "B", pageCount: 1)
+        let pick = ConversionQueue.nextInLine(waiting: [a.id, b.id], books: [a, b]) { $0.id == b.id }
+        XCTAssertEqual(pick.next, b.id)
+        XCTAssertEqual(pick.remaining, [])
+    }
+
+    func testFigureIDs() {
+        XCTAssertEqual(FigureMarkup.figureIDs(in: "x [[figure:A-1|cap]] y [[figure:B2|]]"), ["A-1", "B2"])
+        XCTAssertEqual(FigureMarkup.figureIDs(in: "no pictures"), [])
+    }
+
+    func testDeletingBookClearsConvertAgain() throws {
+        let (library, id) = try library(pages: 2, converted: true)
+        library.startReconvert(bookID: id)
+        library.delete(bookID: id)
+        XCTAssertTrue(BookStore(root: root).loadReconvert().isEmpty)
     }
 }
