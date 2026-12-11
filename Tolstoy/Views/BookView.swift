@@ -152,6 +152,10 @@ struct BookView: View {
                     .accessibilityHidden(true)
 
                 if let error = conversion.error(for: bookID), !conversion.isConverting(bookID) {
+                    if book.isFullyConverted && !library.isReconverting(bookID) {
+                        Button("Dismiss") { conversion.clearError() }
+                            .frame(minHeight: 44)
+                    }
                     Label(error, systemImage: "exclamationmark.circle")
                         .font(.footnote)
                         .foregroundStyle(theme.warning.color)

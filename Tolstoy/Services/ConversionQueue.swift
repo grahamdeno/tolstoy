@@ -37,6 +37,7 @@ final class ConversionQueue {
 
     /// Converts this book now, or after the books already in line.
     func start(bookID: UUID) {
+        pausedByBackground = false
         library.resetFailures(bookID: bookID)
         if errorBookID == bookID { clearError() }
         enqueue([bookID])
@@ -61,6 +62,7 @@ final class ConversionQueue {
 
     /// Pauses converting and clears the line. Converted pages are kept.
     func stop() {
+        pausedByBackground = false
         waiting.removeAll()
         task?.cancel()
     }
@@ -127,6 +129,10 @@ final class ConversionQueue {
         if pausedByBackground {
             // Put the interrupted book back at the front so it resumes first.
             if let finished { waiting.insert(finished, at: 0) }
+            // If the app is already back in front, carry on now instead of waiting for the next open.
+            guard UIApplication.shared.applicationState == .active else { return }
+            pausedByBackground = false
+            startNext()
             return
         }
         if keepGoing {
@@ -143,7 +149,8 @@ final class ConversionQueue {
             return true
         }
 
-        var lastPageError: TranscribeError?
+        // The last non-transient error and the page it happened on.
+        var lastPageError: (error: TranscribeError, page: Int)?
 
         while !Task.isCancelled {
             guard let book = library.book(id: bookID) else { return true }
@@ -194,13 +201,14 @@ final class ConversionQueue {
                     fail(error.errorDescription, bookID: bookID)
                     return false
                 default:
-                    // The same error on two pages in a row is about the account or request, not the page:
-                    // stop instead of burning through every page.
-                    if lastPageError == error {
+                    // The same error on two different pages in a row is about the account or request, not the page:
+                    // stop instead of burning through every page. One bad page just fails and, after 3 tries, is skipped.
+                    if let last = lastPageError, last.error == error, last.page != index {
+                        library.markPageFailed(bookID: bookID, index: index)
                         fail(error.errorDescription, bookID: bookID)
                         return false
                     }
-                    lastPageError = error
+                    lastPageError = (error, index)
                     library.markPageFailed(bookID: bookID, index: index)
                 }
             } catch {

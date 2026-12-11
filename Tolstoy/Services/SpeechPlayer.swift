@@ -183,7 +183,12 @@ final class SpeechPlayer: NSObject {
 
     /// Lets other audio (the reader's music or podcast) resume after listening stops.
     private func releaseAudioSession() {
-        try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+        // Give the synthesizer a moment to wind down; iOS refuses to deactivate while audio is still playing.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard let self, !self.isPlaying else { return }
+            try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+        }
     }
 
     private func activateAudioSession() {

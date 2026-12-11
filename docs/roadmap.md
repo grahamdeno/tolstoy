@@ -116,7 +116,7 @@ Acceptance criteria:
 - Books on no shelf appear under "Not on a shelf". With no shelves, the library looks as before.
 - A shelf can be renamed or deleted; deleting a shelf keeps its books, on no shelf. Deleting a book takes it off its shelf.
 - Stored data: shelves live in `shelves.json` beside the book folders. Book files don't change. A damaged
-  shelves file is set aside as `shelves.damaged.json`, never deleted.
+  shelves file is set aside under a dated name, never deleted.
 
 Out of scope: a book on several shelves, dragging to reorder, choosing a shelf while importing.
 Steps: build (Opus), review (Fable), phone check (Graham).
@@ -138,7 +138,7 @@ Acceptance criteria:
 - Inside a shelf: Add books to this shelf (checklist), Add PDFs (filed on the shelf), Rename shelf, Delete shelf.
 - Every long-press action is also a VoiceOver action.
 - Stored data: types the reader changed live in `kinds.json` beside the book folders; book files don't change. A
-  damaged file is set aside as `kinds.damaged.json`, never deleted.
+  damaged file is set aside under a dated name, never deleted.
 
 Out of scope: more types, tags, search, dragging to reorder.
 Steps: build (Opus), review (Fable), phone check (Graham).

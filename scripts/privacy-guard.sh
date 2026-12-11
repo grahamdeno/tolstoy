@@ -3,7 +3,7 @@
 # Promise: page images go only to Anthropic; books, text and listening stay on the phone.
 # Enforced here:
 #   1. The only network host in app code is api.anthropic.com (console.anthropic.com is allowed as a plain link).
-#   2. Only ClaudeTranscriber.swift may use URLSession.
+#   2. Only ClaudeTranscriber.swift may use a network API (URLSession, web views, sockets and so on).
 #   3. No analytics or tracking SDK names appear anywhere in app code.
 # Usage: scripts/privacy-guard.sh [source-dir]   (default: Tolstoy)
 #        scripts/privacy-guard.sh --self-test

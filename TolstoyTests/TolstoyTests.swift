@@ -555,7 +555,7 @@ final class ReviewFixTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
-    private func library(pages: Int, converted: Bool) throws -> (Library, UUID) {
+    private func makeLibrary(pages: Int, converted: Bool) throws -> (Library, UUID) {
         let store = BookStore(root: root)
         var book = Book(title: "B", pageCount: pages)
         if converted { for i in book.pages.indices { book.pages[i].text = "Old \(i)" } }
@@ -564,7 +564,7 @@ final class ReviewFixTests: XCTestCase {
     }
 
     func testConvertAgainKeepsOldTextUntilEachPageIsReplaced() throws {
-        let (library, id) = try library(pages: 3, converted: true)
+        let (library, id) = try makeLibrary(pages: 3, converted: true)
         library.startReconvert(bookID: id)
         var book = try XCTUnwrap(library.book(id: id))
         XCTAssertEqual(book.pages.map(\.text), ["Old 0", "Old 1", "Old 2"], "nothing is erased up front")
@@ -588,7 +588,7 @@ final class ReviewFixTests: XCTestCase {
     }
 
     func testReplacingPageTextRemovesOnlyItsOldPictures() throws {
-        let (library, id) = try library(pages: 1, converted: false)
+        let (library, id) = try makeLibrary(pages: 1, converted: false)
         let keep = try XCTUnwrap(library.saveFigure(Data([1]), bookID: id))
         let drop = try XCTUnwrap(library.saveFigure(Data([2]), bookID: id))
         library.setPageText(bookID: id, index: 0, text: "[[figure:\(keep)|a]]\n\n[[figure:\(drop)|b]]")
@@ -599,7 +599,7 @@ final class ReviewFixTests: XCTestCase {
     }
 
     func testFailedPagesGetFreshTriesOnContinue() throws {
-        let (library, id) = try library(pages: 2, converted: false)
+        let (library, id) = try makeLibrary(pages: 2, converted: false)
         for _ in 0..<ConversionQueue.maxFailuresPerPage {
             library.markPageFailed(bookID: id, index: 0)
             library.markPageFailed(bookID: id, index: 1)
@@ -622,7 +622,7 @@ final class ReviewFixTests: XCTestCase {
     }
 
     func testDeletingBookClearsConvertAgain() throws {
-        let (library, id) = try library(pages: 2, converted: true)
+        let (library, id) = try makeLibrary(pages: 2, converted: true)
         library.startReconvert(bookID: id)
         library.delete(bookID: id)
         XCTAssertTrue(BookStore(root: root).loadReconvert().isEmpty)
