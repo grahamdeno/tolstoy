@@ -36,10 +36,13 @@ struct LibraryView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showImporter = true
-                    } label: {
-                        Label("Add PDF", systemImage: "plus")
+                    // On an empty library the center "Add a PDF" button is the only way in.
+                    if Self.showsToolbarAdd(bookCount: library.books.count) {
+                        Button {
+                            showImporter = true
+                        } label: {
+                            Label("Add PDF", systemImage: "plus")
+                        }
                     }
                 }
             }
@@ -72,6 +75,8 @@ struct LibraryView: View {
             }
         }
     }
+
+    static func showsToolbarAdd(bookCount: Int) -> Bool { bookCount > 0 }
 
     private var emptyState: some View {
         VStack(spacing: 20) {

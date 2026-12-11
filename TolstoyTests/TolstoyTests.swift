@@ -173,3 +173,51 @@ final class SpeechSpeedTests: XCTestCase {
         XCTAssertEqual(SpeechSpeed.label(for: 0.1), "0.8×")
     }
 }
+
+final class KeyCheckTests: XCTestCase {
+    func testKeyCheckRequestIsTinyAndTextOnly() throws {
+        let request = try ClaudeTranscriber.makeKeyCheckRequest(apiKey: "test-key")
+        XCTAssertEqual(request.url?.host, "api.anthropic.com")
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.timeoutInterval, 10)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "x-api-key"), "test-key")
+
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
+        XCTAssertEqual(body["model"] as? String, "claude-haiku-5-5")
+        XCTAssertEqual(body["max_tokens"] as? Int, 1)
+        let messages = try XCTUnwrap(body["messages"] as? [[String: Any]])
+        XCTAssertEqual(messages.count, 1)
+        XCTAssertTrue(messages[0]["content"] is String, "Key check must send text only, no image blocks")
+        let raw = String(data: try XCTUnwrap(request.httpBody), encoding: .utf8) ?? ""
+        XCTAssertFalse(raw.contains("image"))
+    }
+
+    func testFailureReasonsArePlain() {
+        XCTAssertTrue(ClaudeTranscriber.keyCheckReason(for: .badKey).contains("rejected"))
+        XCTAssertTrue(ClaudeTranscriber.keyCheckReason(for: .network("offline")).contains("No internet"))
+        XCTAssertTrue(ClaudeTranscriber.keyCheckReason(for: .rateLimited).contains("busy"))
+        XCTAssertTrue(ClaudeTranscriber.keyCheckReason(for: .overloaded).contains("busy"))
+        XCTAssertTrue(ClaudeTranscriber.keyCheckReason(for: .server(503, "x")).contains("busy"))
+        XCTAssertTrue(ClaudeTranscriber.keyCheckReason(for: .server(400, "bad request")).contains("400"))
+    }
+
+    func testStatusMapsToReason() {
+        XCTAssertTrue(ClaudeTranscriber.keyCheckReason(for: ClaudeTranscriber.error(status: 401, body: Data())).contains("rejected"))
+        XCTAssertTrue(ClaudeTranscriber.keyCheckReason(for: ClaudeTranscriber.error(status: 529, body: Data())).contains("busy"))
+    }
+
+    func testWorksMessage() {
+        XCTAssertEqual(ClaudeTranscriber.KeyCheckResult.works.message, "Key works.")
+    }
+}
+
+final class LibraryAddButtonTests: XCTestCase {
+    func testToolbarAddHiddenWhenEmpty() {
+        XCTAssertFalse(LibraryView.showsToolbarAdd(bookCount: 0))
+    }
+
+    func testToolbarAddShownWithBooks() {
+        XCTAssertTrue(LibraryView.showsToolbarAdd(bookCount: 1))
+        XCTAssertTrue(LibraryView.showsToolbarAdd(bookCount: 40))
+    }
+}

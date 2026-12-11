@@ -4,3 +4,4 @@
 |---|---|---|---|---|---|---|
 | 2026-12-10 | v0.1 foundation (items 1 to 6) | Opus | Pending (Tolstoy Review) | #1 | First CI run: compiled, 14 of 16 passed; long-paragraph splitting fixed, 2 tests added; second run 18 of 18 passed (check step fixed after). Test build 0.1.0 from 57c95fe on Graham's go 2026-12-10 | |
 | 2026-12-11 | v0.2 icon and reading design (items 8 to 10) | Grok | Pending | #2 | Not run on this machine (no Xcode). CI on #2 is the check. | |
+| 2026-12-11 | Items 11 (test API key) and 12 (one add button when empty), v0.2.1 | Opus (Graham: build here) | Pending (Tolstoy Review) | #3 | 6 new tests; CI pending | |

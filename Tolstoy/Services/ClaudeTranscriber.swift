@@ -173,6 +173,65 @@ struct ClaudeTranscriber {
         throw lastError
     }
 
+    // MARK: Key check
+
+    static let keyCheckModel = TranscriptionModel.economical
+    static let keyCheckTimeout: TimeInterval = 10
+
+    /// One tiny text-only request: no image, one output token. Costs a fraction of a cent.
+    static func makeKeyCheckRequest(apiKey: String) throws -> URLRequest {
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.timeoutInterval = keyCheckTimeout
+        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+        request.setValue(apiVersion, forHTTPHeaderField: "anthropic-version")
+        request.setValue("application/json", forHTTPHeaderField: "content-type")
+        let body: [String: Any] = [
+            "model": keyCheckModel.rawValue,
+            "max_tokens": 1,
+            "messages": [["role": "user", "content": "Hi"]],
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        return request
+    }
+
+    enum KeyCheckResult: Equatable {
+        case works
+        case failed(String)
+
+        var message: String {
+            switch self {
+            case .works: return "Key works."
+            case .failed(let reason): return reason
+            }
+        }
+    }
+
+    /// Plain reason for a failed key check.
+    static func keyCheckReason(for error: TranscribeError) -> String {
+        switch error {
+        case .missingKey: return "No key saved."
+        case .badKey: return "Claude rejected this key. Check it was copied in full."
+        case .network: return "No internet connection. Try again when you're online."
+        case .rateLimited, .overloaded: return "Claude is busy right now. Try again in a minute."
+        case .server(let code, _) where code >= 500: return "Claude is busy right now. Try again in a minute."
+        case .server(let code, let message): return "Claude returned an error (\(code)): \(message)"
+        case .emptyResponse: return "Claude sent an unexpected reply. Try again."
+        }
+    }
+
+    static func checkKey(_ apiKey: String, session: URLSession = .shared) async -> KeyCheckResult {
+        do {
+            let request = try makeKeyCheckRequest(apiKey: apiKey)
+            let (data, response) = try await session.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 200 { return .works }
+            return .failed(keyCheckReason(for: error(status: status, body: data)))
+        } catch {
+            return .failed(keyCheckReason(for: .network(error.localizedDescription)))
+        }
+    }
+
     private func backoff(attempt: Int, retryAfter: Double?) async throws {
         guard attempt < Self.maxAttempts else { return }
         let seconds = min(retryAfter ?? pow(2, Double(attempt)), 60)

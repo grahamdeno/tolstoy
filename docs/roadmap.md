@@ -35,7 +35,7 @@ The icon and the screens were redesigned around a library: wooden shelves, a rol
 | 9 | Library, reader, listening bar, and settings share the paper and ink design | Built |
 | 10 | Reading controls: text size, line spacing, and theme, on top of the system text size | Built |
 
-## Approved, not built (2026-12-11)
+## v0.2.1 (approved 2026-12-11, built, waiting for review)
 
 ### 11. Test the API key in Settings
 
