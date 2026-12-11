@@ -65,11 +65,11 @@ struct SettingsView: View {
                                 keySaveFailed = true
                             }
                         }
+                        .disabled(keyInput.trimmingCharacters(in: .whitespaces).isEmpty)
                         if keySaveFailed {
                             Label("The key couldn't be saved. Try again, or restart your iPhone if it keeps failing.", systemImage: "exclamationmark.triangle.fill")
                                 .foregroundStyle(Theme.warning)
                         }
-                        .disabled(keyInput.trimmingCharacters(in: .whitespaces).isEmpty)
                         Link("Get a key from the Claude Console", destination: URL(string: "https://console.anthropic.com/settings/keys")!)
                     }
                 } header: {
