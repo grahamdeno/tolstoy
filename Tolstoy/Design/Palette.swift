@@ -190,7 +190,7 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
 
     private var trackHex: UInt32 {
         switch self {
-        case .paper, .sepia: return 0xB7A48A
+        case .paper, .sepia: return 0xDDD5C6
         case .ink: return 0x2E3D68
         }
     }
