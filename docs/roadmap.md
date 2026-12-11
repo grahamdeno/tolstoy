@@ -35,6 +35,36 @@ The icon and the screens were redesigned around a library: wooden shelves, a rol
 | 9 | Library, reader, listening bar, and settings share the paper and ink design | Built |
 | 10 | Reading controls: text size, line spacing, and theme, on top of the system text size | Built |
 
+## Approved, not built (2026-12-11)
+
+### 11. Test the API key in Settings
+
+As a reader, I want to check my Claude API key right after I enter it, so that I know conversion will work before
+I add a book.
+
+Acceptance criteria:
+- Given a key is saved, when I tap Test key, then within 10 seconds I see "Key works" or a plain reason it failed:
+  key rejected, no internet, or Claude busy.
+- Saving a key runs the test automatically.
+- The test sends one small text-only request and no page images.
+- VoiceOver reads the result.
+
+Out of scope: usage or remaining credit.
+Steps: build (Sonnet), review (Opus), phone check (Graham).
+
+### 12. One way to add a book on an empty library
+
+As a new reader, I want a single obvious way to add my first book, so that the first screen asks one thing of me.
+
+Acceptance criteria:
+- Given the library is empty, then only the center "Add a PDF" button shows and the toolbar + is hidden.
+- Given the library has at least one book, then the toolbar + shows.
+
+Out of scope: drag and drop, share sheet import.
+Steps: build (Sonnet), review (Opus), phone check (Graham).
+
+Approved by Graham 2026-12-11.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.
