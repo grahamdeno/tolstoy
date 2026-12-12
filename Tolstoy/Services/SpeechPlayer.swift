@@ -287,6 +287,7 @@ final class SpeechPlayer: NSObject {
     }
 
     func stop() {
+        if let bookID { WidgetBridge.update(library: library, bookID: bookID, position: position, isPlaying: false) }
         setSleepTimer(.off)
         stopSpeaking()
         isPlaying = false
@@ -486,6 +487,7 @@ final class SpeechPlayer: NSObject {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             return
         }
+        WidgetBridge.update(library: library, bookID: bookID, position: position, isPlaying: isPlaying)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: book.title,
             MPMediaItemPropertyArtist: "\(library.unitName(for: bookID)) \(position.page + 1) of \(book.pageCount)",

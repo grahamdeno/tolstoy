@@ -5,6 +5,12 @@ it or listen to it with Apple's on-device voices.
 
 Follows Graham's product playbook, version 1.5.0 (grahamdeno/playbook). Read `rules.md` there before any work.
 
+## Targets
+
+- **Tolstoy** (`com.grahamdeno.tolstoy`) and **TolstoyWidgets** (`com.grahamdeno.tolstoy.widgets`: Now reading widget
+  for the Lock Screen and Home Screen, and a Keep listening control), sharing `Shared/` and the App Group
+  `group.com.grahamdeno.tolstoy`. Widget links use `tolstoy://book/<id>`.
+
 ## Uploads and deploys (check before every merge, push or workflow run)
 
 | Branch, workflow or path | Effect |
@@ -41,7 +47,9 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   `figures/<figure id>.jpg`, `chat.json` (conversation)
   `preview.json` (shadow study), `notes.json` (highlights and saved moments), `recap.json` (story so far), `log.json` (listen log, last 300 events) and `chapters.json`
   (where a scanned book's chapters start: found on the phone from headings, or by Claude when asked).
-  Listening and reading time and finished books are in `Books/activity.json` (no streaks). Shelves are
+  Listening and reading time and finished books are in `Books/activity.json` (no streaks). The widgets read
+  `widget.json` (title, place, progress, playing) and `widget-cover.jpg` from the App Group
+  `group.com.grahamdeno.tolstoy`, written by the app; deleted with the book they show. Shelves are
   in `Books/shelves.json` and reader-set types (book or document) in `Books/kinds.json`, last-opened times in `Books/recents.json`, want-to-read counts in `Books/wants.json`, declined shelf suggestions in
   `Books/shelf-suggestions-declined.json`, and convert-again
   progress in `Books/reconvert.json` (damaged files set aside,

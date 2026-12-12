@@ -613,6 +613,7 @@ final class Library {
             try? store.saveRecents(lastOpened)
         }
         notesByBook.removeValue(forKey: bookID)
+        WidgetBridge.forget(bookID)
         chapterMaps.removeValue(forKey: bookID)
         logs.removeValue(forKey: bookID)
         headingCache.removeValue(forKey: bookID)

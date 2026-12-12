@@ -17,3 +17,4 @@
 | 2026-12-11 | v0.10.0 book page and player | Opus | Pending | #12 | 13 new tests; CI pending | |
 | 2026-12-11 | v0.11.0 review fixes and real chapters | Opus | Fable (review of 0.6 to 0.10) | #13 | 11 new tests; CI pending | |
 | 2026-12-11 | v0.12.0 details, listen log, more menu | Opus | Pending | #14 | 4 new tests; CI pending | |
+| 2026-12-11 | v0.13.0 Lock Screen widget and Keep listening control | Opus | Pending | #15 | 2 new tests; CI pending | |

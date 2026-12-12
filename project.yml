@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.12.0"
+    MARKETING_VERSION: "0.13.0"
     CURRENT_PROJECT_VERSION: "8"
 targets:
   Tolstoy:
@@ -14,6 +14,14 @@ targets:
     platform: iOS
     sources:
       - Tolstoy
+      - Shared
+    dependencies:
+      - target: TolstoyWidgets
+    entitlements:
+      path: Tolstoy/Tolstoy.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.grahamdeno.tolstoy
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.grahamdeno.tolstoy
@@ -33,8 +41,38 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         UIBackgroundModes:
           - audio
+        CFBundleURLTypes:
+          - CFBundleURLName: com.grahamdeno.tolstoy
+            CFBundleURLSchemes:
+              - tolstoy
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+  TolstoyWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - TolstoyWidgets
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.grahamdeno.tolstoy.widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WIDGET_EXTENSION
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: WidgetAccent
+        ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME: WidgetGround
+    info:
+      path: TolstoyWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Tolstoy
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: TolstoyWidgets/TolstoyWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.grahamdeno.tolstoy
   TolstoyTests:
     type: bundle.unit-test
     platform: iOS

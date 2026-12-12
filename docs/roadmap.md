@@ -358,6 +358,18 @@ As a reader, I want the details, listen log and full menu from the mockups (scre
 - The player's buttons under the cover are now Contents, Notes, Details and Listen log (story so far is in Details and
   on the book page).
 
+## v0.13.0 Lock Screen widget and Keep listening control (approved 2026-12-11, item 4)
+
+As a listener, I want my book on the Lock Screen and a button to keep listening without opening the app.
+- **Now reading widget:** Lock Screen (line, ring with percent, or title, chapter and progress) and Home Screen small
+  (cover, title, chapter, progress, play or pause button). Tapping it opens the book's page.
+- **Keep listening control:** for Control Center and the Lock Screen's control buttons; plays or pauses the book you
+  were listening to, without opening the app.
+- Graham approved the new IDs `com.grahamdeno.tolstoy.widgets` and `group.com.grahamdeno.tolstoy` (registered by Grok).
+- Data: the app writes the widget's title, place, progress and cover to the App Group, only on the phone; a deleted
+  book is removed from it. New Info.plist key: the `tolstoy://` link. TestFlight workflow signs the archive's
+  contents ad hoc with their entitlements so the App Group survives export.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.
