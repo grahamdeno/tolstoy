@@ -150,6 +150,7 @@ final class SpeechPlayer: NSObject {
     }
 
     func resume() {
+        narratorLoadToken = nil
         guard let bookID else { return }
         let longPause = pausedAt.map { Date().timeIntervalSince($0) >= Self.smartRewindAfter } ?? false
         pausedAt = nil
@@ -651,6 +652,8 @@ extension SpeechPlayer {
                 narrator.pause()
                 saveNarratorPlace(force: true)
                 isPlaying = false
+                accountListening()
+                updateNowPlaying()
             }
             let token = UUID()
             narratorLoadToken = token

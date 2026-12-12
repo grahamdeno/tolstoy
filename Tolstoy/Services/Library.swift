@@ -286,18 +286,25 @@ final class Library {
     func importFolder(from url: URL) async throws -> Book {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let base = url.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-        var files: [(url: URL, path: String)] = []
-        if let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
-            for case let file as URL in walker where AudiobookReader.isAudio(file) {
-                let parts = file.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-                let relative = parts.count > base.count ? parts.dropFirst(base.count).joined(separator: "/") : file.lastPathComponent
-                files.append((file, relative))
-            }
-        }
+        let files = Self.audioFiles(under: url)
         guard !files.isEmpty else { throw MultiPartError.noAudio }
         if files.count == 1 { return try await importAudiobook(from: files[0].url) }
         return try await importAudiobookParts(files, fallbackTitle: url.lastPathComponent, fingerprint: nil, known: [:])
+    }
+
+    /// Every audio file under a folder, with its path inside it. Not async, so the directory walk is allowed.
+    nonisolated static func audioFiles(under url: URL) -> [(url: URL, path: String)] {
+        let base = url.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        var files: [(url: URL, path: String)] = []
+        guard let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else {
+            return files
+        }
+        for case let file as URL in walker where AudiobookReader.isAudio(file) {
+            let parts = file.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+            let relative = parts.count > base.count ? parts.dropFirst(base.count).joined(separator: "/") : file.lastPathComponent
+            files.append((file, relative))
+        }
+        return files
     }
 
     /// A zip of audio files: unzipped on the phone, a piece at a time, into one book. The zip's fingerprint is kept,
