@@ -32,6 +32,12 @@ final class Library {
     var sort: LibrarySort = .mostWanted
     /// When each item was last opened or listened to.
     private(set) var lastOpened: [UUID: Date] = [:]
+    /// Listening and reading time per day, and finished books. Only on the phone; no streaks.
+    private(set) var activity = ReadingActivity()
+    /// Highlights and saved moments, loaded per book when first asked for. Loading doesn't count as a change;
+    /// `notesVersion` changes when a note is added or removed, so views redraw then.
+    @ObservationIgnored private var notesByBook: [UUID: [ReadingNote]] = [:]
+    private(set) var notesVersion = 0
     /// Books whose reading position changed but hasn't been written yet (saved in batches).
     private var unsavedPositions: Set<UUID> = []
     private var positionSaveTask: Task<Void, Never>?
@@ -45,6 +51,89 @@ final class Library {
         lastOpened = store.loadRecents()
         wants = store.loadWants()
         declinedShelfSuggestions = store.loadDeclinedSuggestions()
+        activity = store.loadActivity()
+    }
+
+    // MARK: Notes (highlights and saved moments)
+
+    func notes(for bookID: UUID) -> [ReadingNote] {
+        _ = notesVersion
+        if let cached = notesByBook[bookID] { return cached }
+        let loaded = store.loadNotes(for: bookID)
+        notesByBook[bookID] = loaded
+        return loaded
+    }
+
+    @discardableResult
+    func addNote(_ note: ReadingNote, to bookID: UUID) -> Bool {
+        var list = notes(for: bookID)
+        list.append(note)
+        notesByBook[bookID] = list
+        notesVersion += 1
+        return (try? store.saveNotes(list, for: bookID)) != nil
+    }
+
+    func removeNote(_ noteID: UUID, from bookID: UUID) {
+        var list = notes(for: bookID)
+        list.removeAll { $0.id == noteID }
+        notesByBook[bookID] = list
+        notesVersion += 1
+        try? store.saveNotes(list, for: bookID)
+    }
+
+    /// The highlight covering this paragraph, if any.
+    func highlight(bookID: UUID, at position: ReadingPosition) -> ReadingNote? {
+        notes(for: bookID).first { $0.kind == .highlight && $0.position == position }
+    }
+
+    /// Highlights or un-highlights a paragraph.
+    func toggleHighlight(bookID: UUID, at position: ReadingPosition, text: String) {
+        if let existing = highlight(bookID: bookID, at: position) {
+            removeNote(existing.id, from: bookID)
+        } else {
+            addNote(ReadingNote(kind: .highlight, position: position, text: text), to: bookID)
+        }
+    }
+
+    /// Up to `count` highlights from finished books (or any book, if none are finished), picked at random.
+    struct RevisitPick: Identifiable, Hashable {
+        var bookID: UUID
+        var note: ReadingNote
+        var id: UUID { note.id }
+    }
+
+    func revisitPicks(count: Int = 3) -> [RevisitPick] {
+        let finishedIDs = Set(books.map(\.id).filter { isFinished($0) })
+        let pool = books.filter { finishedIDs.isEmpty || finishedIDs.contains($0.id) }
+            .flatMap { book in notes(for: book.id).filter { $0.kind == .highlight }.map { (book.id, $0) } }
+        return Array(pool.shuffled().prefix(count)).map { RevisitPick(bookID: $0.0, note: $0.1) }
+    }
+
+    // MARK: Story so far
+
+    func storySoFar(for bookID: UUID) -> StorySoFar? { store.loadStorySoFar(for: bookID) }
+
+    func saveStorySoFar(_ recap: StorySoFar, for bookID: UUID) {
+        try? store.saveStorySoFar(recap, for: bookID)
+    }
+
+    // MARK: Reading activity
+
+    func logListening(seconds: Double, at date: Date = Date()) {
+        activity.add(listened: seconds, on: date)
+        try? store.saveActivity(activity)
+    }
+
+    func logReading(seconds: Double, at date: Date = Date()) {
+        activity.add(read: seconds, on: date)
+        try? store.saveActivity(activity)
+    }
+
+    func isFinished(_ bookID: UUID) -> Bool { activity.finished[bookID.uuidString] != nil }
+
+    func setFinished(_ bookID: UUID, _ finished: Bool, at date: Date = Date()) {
+        activity.finished[bookID.uuidString] = finished ? date : nil
+        try? store.saveActivity(activity)
     }
 
     func declineShelfSuggestion(for bookID: UUID) {
@@ -362,6 +451,10 @@ final class Library {
         }
         if lastOpened.removeValue(forKey: bookID) != nil {
             try? store.saveRecents(lastOpened)
+        }
+        notesByBook.removeValue(forKey: bookID)
+        if activity.finished.removeValue(forKey: bookID.uuidString) != nil {
+            try? store.saveActivity(activity)
         }
         if shelves.contains(where: { $0.bookIDs.contains(bookID) }) {
             for i in shelves.indices { shelves[i].bookIDs.removeAll { $0 == bookID } }

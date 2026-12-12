@@ -12,6 +12,19 @@ final class SpeechPlayer: NSObject {
     private(set) var isPlaying = false
     private(set) var position: ReadingPosition = .start
     private(set) var notice: String?
+    /// The words being spoken right now, and the range of the current word within them (for read-along).
+    private(set) var spokenText: String?
+    private(set) var spokenRange: NSRange?
+    /// The sleep timer, and seconds until it stops listening (updated each second while set).
+    private(set) var sleepTimer: SleepTimerChoice = .off
+    private(set) var sleepRemaining: TimeInterval?
+
+    @ObservationIgnored private var sleepDeadline: Date?
+    @ObservationIgnored private var timerTask: Task<Void, Never>?
+    @ObservationIgnored private var pausedAt: Date?
+    @ObservationIgnored private var speakingSince: Date?
+    @ObservationIgnored private var stoppedByTimerAt: Date?
+    @ObservationIgnored private let shakes = ShakeWatcher()
 
     private let synthesizer = AVSpeechSynthesizer()
     @ObservationIgnored private var currentUtterance: AVSpeechUtterance?
@@ -32,6 +45,9 @@ final class SpeechPlayer: NSObject {
                 // A phone call or alarm stops speech; show it as paused so Play resumes from the same place.
                 if raw == AVAudioSession.InterruptionType.began.rawValue { self?.pause() }
             }
+        }
+        NotificationCenter.default.addObserver(forName: .deviceDidShake, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.extendSleepTimer() }
         }
     }
 
@@ -54,19 +70,141 @@ final class SpeechPlayer: NSObject {
         guard isPlaying else { return }
         synthesizer.pauseSpeaking(at: .word)
         isPlaying = false
+        pausedAt = Date()
+        accountListening()
         updateNowPlaying()
     }
 
     func resume() {
         guard let bookID else { return }
-        if synthesizer.isPaused {
+        let longPause = pausedAt.map { Date().timeIntervalSince($0) >= Self.smartRewindAfter } ?? false
+        pausedAt = nil
+        if synthesizer.isPaused && !(longPause && settings.smartRewind) {
             activateAudioSession()
             synthesizer.continueSpeaking()
             isPlaying = true
+            speakingSince = Date()
             updateNowPlaying()
         } else {
+            // After a long pause, start the paragraph again so the thread isn't lost mid-sentence.
             play(bookID: bookID, from: position)
         }
+    }
+
+    /// Pauses of this many seconds or more start the paragraph again on resume (when smart rewind is on).
+    static let smartRewindAfter: TimeInterval = 120
+
+    /// Moves back or forward by paragraphs, crossing into the previous or next page or chapter.
+    func skipParagraphs(_ delta: Int) {
+        guard let bookID, let book = library.book(id: bookID) else { return }
+        jump(to: Self.position(book: book, from: position, movingParagraphs: delta))
+    }
+
+    nonisolated static func position(book: Book, from start: ReadingPosition, movingParagraphs delta: Int) -> ReadingPosition {
+        func count(_ page: Int) -> Int { book.pages[safe: page]?.text.map { TextChunker.chunks(from: $0).count } ?? 0 }
+        var page = start.page
+        var chunk = start.chunk + delta
+        while chunk < 0 {
+            guard page > 0 else { return ReadingPosition(page: 0, chunk: 0) }
+            page -= 1
+            chunk += max(count(page), 1)
+        }
+        while chunk >= max(count(page), 1) {
+            guard page + 1 < book.pageCount else { return ReadingPosition(page: page, chunk: max(count(page) - 1, 0)) }
+            chunk -= max(count(page), 1)
+            page += 1
+        }
+        return ReadingPosition(page: page, chunk: chunk)
+    }
+
+    /// Goes to a spot in the book, playing from there if this book is already playing.
+    func go(to target: ReadingPosition, in bookID: UUID) {
+        if self.bookID == bookID {
+            jump(to: target)
+        } else {
+            library.setPosition(bookID: bookID, position: target)
+        }
+    }
+
+    // MARK: Sleep timer
+
+    func setSleepTimer(_ choice: SleepTimerChoice) {
+        sleepTimer = choice
+        stoppedByTimerAt = nil
+        if case .minutes(let m) = choice { sleepDeadline = Date().addingTimeInterval(TimeInterval(m * 60)) } else { sleepDeadline = nil }
+        timerTask?.cancel()
+        guard choice != .off else { sleepRemaining = nil; shakes.stop(); return }
+        if settings.shakeToExtend { shakes.start() }
+        tick()
+        timerTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                self?.tick()
+            }
+        }
+    }
+
+    /// A shake adds ten minutes to a running timer, or starts listening again for ten minutes just after it stopped.
+    func extendSleepTimer() {
+        guard settings.shakeToExtend else { return }
+        if case .minutes = sleepTimer, let deadline = sleepDeadline {
+            sleepDeadline = deadline.addingTimeInterval(600)
+            tick()
+        } else if let stopped = stoppedByTimerAt, Date().timeIntervalSince(stopped) < 300 {
+            setSleepTimer(.minutes(10))
+            resume()
+        }
+    }
+
+    private func tick() {
+        switch sleepTimer {
+        case .off:
+            sleepRemaining = nil
+        case .minutes:
+            guard var deadline = sleepDeadline else { return }
+            if !isPlaying {
+                deadline = deadline.addingTimeInterval(1)   // the timer only runs while listening
+                sleepDeadline = deadline
+            }
+            let left = deadline.timeIntervalSinceNow
+            sleepRemaining = max(0, left)
+            if left <= 0 { sleepTimerFired() }
+        case .endOfUnit:
+            if let bookID, let book = library.book(id: bookID) {
+                sleepRemaining = ListeningTime.estimate(book: book, at: position, speed: settings.speedMultiplier).unitLeft
+            }
+        }
+    }
+
+    private func sleepTimerFired() {
+        sleepTimer = .off
+        sleepDeadline = nil
+        sleepRemaining = nil
+        timerTask?.cancel()
+        stoppedByTimerAt = Date()
+        pause()
+        notice = "The sleep timer stopped listening. Shake to keep going for ten minutes."
+        // Keep listening for a shake for five minutes, then rest the sensor.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 300_000_000_000)
+            guard let self, self.sleepTimer == .off else { return }
+            self.shakes.stop()
+        }
+    }
+
+    /// Volume for the next paragraph: quieter in the sleep timer's last minute when fading is on.
+    private var fadeVolume: Float {
+        guard settings.fadeOut, let left = sleepRemaining, sleepTimer != .off else { return 1 }
+        if left <= 30 { return 0.45 }
+        if left <= 60 { return 0.7 }
+        return 1
+    }
+
+    // MARK: Time spent listening
+
+    private func accountListening() {
+        if let since = speakingSince { library.logListening(seconds: Date().timeIntervalSince(since)) }
+        speakingSince = isPlaying ? Date() : nil
     }
 
     func toggle(bookID: UUID) {
@@ -92,6 +230,9 @@ final class SpeechPlayer: NSObject {
     func stop() {
         stopSpeaking()
         isPlaying = false
+        accountListening()
+        spokenText = nil
+        spokenRange = nil
         bookID = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         releaseAudioSession()
@@ -110,6 +251,7 @@ final class SpeechPlayer: NSObject {
 
     private func stopSpeaking() {
         currentUtterance = nil
+        spokenRange = nil
         synthesizer.stopSpeaking(at: .immediate)
     }
 
@@ -146,7 +288,7 @@ final class SpeechPlayer: NSObject {
             page += 1
             chunk = 0
         }
-        finishListening(at: .start, message: "End of book.")
+        finishListening(at: .start, message: Self.endOfBook)
     }
 
     /// What to say for a reading chunk. Pictures say "Figure." plus the caption, or nothing.
@@ -160,19 +302,25 @@ final class SpeechPlayer: NSObject {
         let utterance = AVSpeechUtterance(string: text)
         utterance.rate = settings.speechRate
         utterance.postUtteranceDelay = 0.25
+        utterance.volume = fadeVolume
         if let id = settings.voiceIdentifier, let voice = AVSpeechSynthesisVoice(identifier: id) {
             utterance.voice = voice
         } else {
             utterance.voice = AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
         }
         currentUtterance = utterance
+        spokenText = text
+        spokenRange = nil
         isPlaying = true
+        if speakingSince == nil { speakingSince = Date() }
         synthesizer.speak(utterance)
         updateNowPlaying()
     }
 
     private func finishListening(at newPosition: ReadingPosition, message: String) {
         isPlaying = false
+        accountListening()
+        if message == Self.endOfBook, let bookID, !library.isFinished(bookID) { library.setFinished(bookID, true) }
         position = newPosition
         notice = message
         if let bookID { library.setPosition(bookID: bookID, position: newPosition) }
@@ -180,10 +328,33 @@ final class SpeechPlayer: NSObject {
         releaseAudioSession()
     }
 
+    static let endOfBook = "End of book."
+
     private func advance(after utterance: AVSpeechUtterance) {
         guard utterance === currentUtterance else { return }
+        accountListening()
+        if case .endOfUnit = sleepTimer, let bookID, let book = library.book(id: bookID) {
+            let count = book.pages[safe: position.page]?.text.map { TextChunker.chunks(from: $0).count } ?? 0
+            if position.chunk + 1 >= count {
+                // End of this page or chapter: stop here, ready to start the next one.
+                let next = ReadingPosition(page: min(position.page + 1, max(book.pageCount - 1, 0)), chunk: 0)
+                currentUtterance = nil
+                position = next
+                library.setPosition(bookID: bookID, position: next)
+                sleepTimerFired()
+                isPlaying = false
+                updateNowPlaying()
+                releaseAudioSession()
+                return
+            }
+        }
         position = ReadingPosition(page: position.page, chunk: position.chunk + 1)
         speakCurrent()
+    }
+
+    fileprivate func willSpeak(_ range: NSRange, of utterance: AVSpeechUtterance) {
+        guard utterance === currentUtterance else { return }
+        spokenRange = range
     }
 
     // MARK: Audio session and lock screen
@@ -248,4 +419,15 @@ extension SpeechPlayer: AVSpeechSynthesizerDelegate {
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         Task { @MainActor in self.advance(after: utterance) }
     }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
+                                       willSpeakRangeOfSpeechString characterRange: NSRange,
+                                       utterance: AVSpeechUtterance) {
+        Task { @MainActor in self.willSpeak(characterRange, of: utterance) }
+    }
+}
+
+extension Notification.Name {
+    /// Posted when the phone is shaken (see ShakeDetector).
+    static let deviceDidShake = Notification.Name("TolstoyDeviceDidShake")
 }

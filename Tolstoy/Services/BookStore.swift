@@ -186,6 +186,55 @@ struct BookStore {
         try encoder.encode(study).write(to: previewURL(for: id), options: [.atomic])
     }
 
+    // MARK: Notes, recap and reading activity
+
+    func notesURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("notes.json") }
+    func recapURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("recap.json") }
+    var activityURL: URL { root.appendingPathComponent("activity.json") }
+
+    /// A book's highlights and saved moments. A damaged file is set aside (never deleted) and the list starts empty.
+    func loadNotes(for id: UUID) -> [ReadingNote] {
+        let url = notesURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        if let notes = try? decoder.decode([ReadingNote].self, from: data) { return notes }
+        let aside = folder(for: id).appendingPathComponent("notes.damaged-\(UUID().uuidString.prefix(8)).json")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        return []
+    }
+
+    func saveNotes(_ notes: [ReadingNote], for id: UUID) throws {
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        try encoder.encode(notes).write(to: notesURL(for: id), options: [.atomic])
+    }
+
+    /// The saved "story so far", or nil. A damaged file is set aside (never deleted).
+    func loadStorySoFar(for id: UUID) -> StorySoFar? {
+        let url = recapURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        if let recap = try? decoder.decode(StorySoFar.self, from: data) { return recap }
+        let aside = folder(for: id).appendingPathComponent("recap.damaged-\(UUID().uuidString.prefix(8)).json")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        return nil
+    }
+
+    func saveStorySoFar(_ recap: StorySoFar, for id: UUID) throws {
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        try encoder.encode(recap).write(to: recapURL(for: id), options: [.atomic])
+    }
+
+    /// Listening and reading time. A damaged file is set aside under a dated name (never deleted).
+    func loadActivity() -> ReadingActivity {
+        guard let data = try? Data(contentsOf: activityURL) else { return ReadingActivity() }
+        if let activity = try? decoder.decode(ReadingActivity.self, from: data) { return activity }
+        setAside(activityURL)
+        return ReadingActivity()
+    }
+
+    func saveActivity(_ activity: ReadingActivity) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(activity).write(to: activityURL, options: [.atomic])
+    }
+
     // MARK: Want-to-read counts
 
     var wantsURL: URL { root.appendingPathComponent("wants.json") }

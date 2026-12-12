@@ -1,0 +1,460 @@
+import AVKit
+import SwiftUI
+
+/// The book's own cover, blurred and darkened to fill the screen behind the book page and the player.
+struct CoverBackdrop: View {
+    let bookID: UUID
+    let title: String
+
+    @Environment(Library.self) private var library
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .blur(radius: 60, opaque: true)
+                    .scaleEffect(1.4)
+            } else {
+                CoverCloth.cloth(for: title).cloth.color
+            }
+            // Dark enough at the top that light text stays readable even over a white scanned page.
+            LinearGradient(
+                stops: [
+                    .init(color: Theme.ground.opacity(0.7), location: 0),
+                    .init(color: Theme.ground.opacity(0.85), location: 0.4),
+                    .init(color: Theme.ground, location: 0.68),
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+        .task(id: bookID) { image = ThumbnailCache.image(for: library.pdfURL(for: bookID)) }
+    }
+}
+
+/// A small bar with the book, its progress, back a paragraph, play or pause, and Talk. Tapping it opens the player.
+struct MiniPlayer: View {
+    let book: Book
+    var openPlayer: () -> Void
+    var talk: () -> Void
+
+    @Environment(SpeechPlayer.self) private var player
+    @Environment(Library.self) private var library
+
+    private var active: Bool { player.isActive(for: book.id) }
+    private var playing: Bool { active && player.isPlaying }
+    private var position: ReadingPosition { active ? player.position : book.position }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: openPlayer) {
+                HStack(spacing: 12) {
+                    BookCover(title: book.title, pdfURL: library.pdfURL(for: book.id), width: 36)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("\(book.title) · \(library.unitName(for: book.id)) \(position.page + 1)")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(1)
+                        ProgressView(value: Double(position.page + 1), total: Double(max(book.pageCount, 1)))
+                            .tint(Theme.accent)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open the player. \(book.title), \(library.unitName(for: book.id)) \(position.page + 1)")
+
+            Button {
+                if active { player.skipParagraphs(-1) }
+            } label: {
+                Image(systemName: "gobackward")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 44, height: 44)
+            }
+            .foregroundStyle(Theme.ink)
+            .disabled(!active)
+            .accessibilityLabel("Back one paragraph")
+
+            Button { player.toggle(bookID: book.id) } label: {
+                Image(systemName: playing ? "pause.fill" : "play.fill")
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(Theme.ground)
+                    .frame(width: 44, height: 44)
+                    .background(Theme.ink, in: Circle())
+            }
+            .disabled(book.convertedCount == 0)
+            .accessibilityLabel(playing ? "Pause" : "Listen")
+
+            Button(action: talk) {
+                Text("Talk")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.onAccent)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(Theme.accent, in: Capsule())
+            }
+            .accessibilityLabel("Talk about this part")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.hairline.opacity(0.4), lineWidth: 1))
+        .padding(.horizontal, 12)
+        .padding(.bottom, 6)
+    }
+}
+
+/// Which sheet the player has open.
+enum PlayerSheet: String, Identifiable {
+    case contents, notes, story, timer, voice, shadow, reading
+    var id: String { rawValue }
+}
+
+/// The full player, laid out like the best audiobook apps: the cover over its own blurred colors, the sentence
+/// being read, quick sheets, a scrubber for the page or chapter, and the controls people reach for most.
+struct PlayerView: View {
+    let bookID: UUID
+    /// Set when there is a reader to open behind the player.
+    var onReadAlong: (() -> Void)?
+
+    @Environment(Library.self) private var library
+    @Environment(AppSettings.self) private var settings
+    @Environment(SpeechPlayer.self) private var player
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var sheet: PlayerSheet?
+    @State private var chatOpen: ChatOpening?
+    @State private var saved = false
+    @State private var scrub: Double?
+
+    var body: some View {
+        if let book = library.book(id: bookID) {
+            content(book)
+                .environment(\.colorScheme, .dark)
+        }
+    }
+
+    private var active: Bool { player.isActive(for: bookID) }
+    private func position(_ book: Book) -> ReadingPosition { active ? player.position : book.position }
+    private func unit(_ book: Book) -> String { library.unitName(for: bookID) }
+
+    private func content(_ book: Book) -> some View {
+        let here = position(book)
+        let times = ListeningTime.estimate(book: book, at: here, speed: settings.speedMultiplier)
+        let chunkCount = book.pages[safe: here.page]?.text.map { TextChunker.chunks(from: $0).count } ?? 0
+
+        return ZStack {
+            CoverBackdrop(bookID: bookID, title: book.title)
+            ScrollView {
+                VStack(spacing: 18) {
+                    topBar(book)
+                    BookCover(title: book.title, pdfURL: library.pdfURL(for: bookID), width: 190)
+                        .shadow(color: .black.opacity(0.45), radius: 24, y: 14)
+                        .padding(.top, 4)
+
+                    VStack(spacing: 8) {
+                        Text("\(unit(book)) \(here.page + 1) of \(book.pageCount)")
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(Theme.ink)
+                            .accessibilityAddTraits(.isHeader)
+                        liveText(book, at: here)
+                        if active, let notice = player.notice {
+                            Text(notice)
+                                .font(.footnote)
+                                .foregroundStyle(Theme.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                    }
+
+                    pills
+                    scrubber(book, here: here, count: chunkCount, times: times)
+                    controls(book)
+                    bottomRow(book)
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 24)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+
+            if saved {
+                Text("Saved to notes")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.onAccent)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(Theme.accent, in: Capsule())
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 8)
+                    .transition(.opacity)
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
+        }
+        .sheet(item: $sheet) { which in
+            switch which {
+            case .contents: ContentsSheet(bookID: bookID)
+            case .notes: NotesView(bookID: bookID)
+            case .story: StorySoFarSheet(bookID: bookID)
+            case .timer: ListeningSheet()
+            case .voice: VoiceSheet()
+            case .shadow: ShadowStudyView(bookID: bookID)
+            case .reading: ReadingControls()
+            }
+        }
+        .sheet(item: $chatOpen) { opening in
+            ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote,
+                     initialPersona: opening.persona)
+        }
+    }
+
+    // MARK: Pieces
+
+    private func topBar(_ book: Book) -> some View {
+        HStack {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.down")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .background(Theme.surface.opacity(0.7), in: Circle())
+            }
+            .foregroundStyle(Theme.ink)
+            .accessibilityLabel("Close player")
+            Spacer()
+            AirPlayButton()
+                .frame(width: 44, height: 44)
+                .background(Theme.surface.opacity(0.7), in: Circle())
+                .accessibilityLabel("Play on another speaker")
+            Menu {
+                Button(library.isFinished(bookID) ? "Mark as not finished" : "Mark as finished",
+                       systemImage: "checkmark.circle") {
+                    library.setFinished(bookID, !library.isFinished(bookID))
+                }
+                Button("Shadow study", systemImage: "list.number") { sheet = .shadow }
+                Button("Text size and theme", systemImage: "textformat.size") { sheet = .reading }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .background(Theme.surface.opacity(0.7), in: Circle())
+            }
+            .foregroundStyle(Theme.ink)
+            .accessibilityLabel("More")
+        }
+        .padding(.top, 8)
+    }
+
+    @ViewBuilder
+    private func liveText(_ book: Book, at here: ReadingPosition) -> some View {
+        let text: AttributedString? = {
+            if active, let spoken = player.spokenText {
+                return ReadAlong.attributed(spoken, current: player.spokenRange, mark: Theme.accent, ink: Theme.ground)
+            }
+            return library.passage(bookID: bookID, at: here).map { AttributedString($0) }
+        }()
+        if let text {
+            Button {
+                if let onReadAlong { dismiss(); onReadAlong() } else { dismiss() }
+            } label: {
+                VStack(spacing: 6) {
+                    Text(text)
+                        .font(.system(.callout, design: .serif))
+                        .foregroundStyle(Theme.ink.opacity(0.9))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(4)
+                    Text("Read along")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Read along")
+            .accessibilityHint("Opens the text, following the voice")
+        }
+    }
+
+    private var pills: some View {
+        HStack(spacing: 8) {
+            pill(systemImage: "list.bullet", label: "Contents") { sheet = .contents }
+            pill(text: "Notes") { sheet = .notes }
+            pill(text: "Story so far") { sheet = .story }
+        }
+    }
+
+    private func pill(systemImage: String? = nil, text: String? = nil, label: String? = nil,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Group {
+                if let systemImage { Image(systemName: systemImage) } else { Text(text ?? "") }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 14)
+            .frame(minWidth: 48, minHeight: 44)
+            .overlay(Capsule().stroke(Theme.secondary.opacity(0.6), lineWidth: 1.5))
+        }
+        .accessibilityLabel(label ?? text ?? "")
+    }
+
+    private func scrubber(_ book: Book, here: ReadingPosition, count: Int,
+                          times: (unitDone: Double, unitLeft: Double, bookLeft: Double)) -> some View {
+        VStack(spacing: 6) {
+            if count > 1 {
+                Slider(
+                    value: Binding(get: { scrub ?? Double(min(here.chunk, count - 1)) }, set: { scrub = $0 }),
+                    in: 0...Double(count - 1), step: 1,
+                    onEditingChanged: { editing in
+                        if !editing, let value = scrub {
+                            player.go(to: ReadingPosition(page: here.page, chunk: Int(value)), in: bookID)
+                            scrub = nil
+                        }
+                    }
+                )
+                .tint(Theme.accent)
+                .accessibilityLabel("Place in this \(unit(book).lowercased())")
+                .accessibilityValue("Paragraph \(Int(scrub ?? Double(here.chunk)) + 1) of \(count)")
+            } else {
+                ProgressView(value: 0).tint(Theme.accent).accessibilityHidden(true)
+            }
+            HStack {
+                Text(ListeningTime.label(times.unitDone))
+                Spacer()
+                Text("\(ListeningTime.label(times.bookLeft)) left in book")
+                Spacer()
+                Text("-" + ListeningTime.label(times.unitLeft))
+            }
+            .font(.footnote.monospacedDigit())
+            .foregroundStyle(Theme.secondary)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func controls(_ book: Book) -> some View {
+        HStack {
+            iconButton("backward.end.fill", size: 22, label: "Previous \(unit(book).lowercased())") {
+                if active { player.previousPage() } else { move(book, pages: -1) }
+            }
+            Spacer()
+            iconButton("gobackward", size: 30, label: "Back one paragraph") {
+                if active { player.skipParagraphs(-1) } else { move(book, paragraphs: -1) }
+            }
+            Spacer()
+            Button { player.toggle(bookID: bookID) } label: {
+                Image(systemName: active && player.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 32, weight: .bold))
+                    .foregroundStyle(Theme.ground)
+                    .frame(width: 84, height: 84)
+                    .background(Theme.ink, in: Circle())
+            }
+            .disabled(book.convertedCount == 0)
+            .accessibilityLabel(active && player.isPlaying ? "Pause" : "Listen")
+            Spacer()
+            iconButton("goforward", size: 30, label: "Forward one paragraph") {
+                if active { player.skipParagraphs(1) } else { move(book, paragraphs: 1) }
+            }
+            Spacer()
+            iconButton("forward.end.fill", size: 22, label: "Next \(unit(book).lowercased())") {
+                if active { player.nextPage() } else { move(book, pages: 1) }
+            }
+        }
+    }
+
+    private func iconButton(_ name: String, size: CGFloat, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: name)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 52, height: 52)
+        }
+        .accessibilityLabel(label)
+    }
+
+    private func bottomRow(_ book: Book) -> some View {
+        HStack(alignment: .top, spacing: 4) {
+            bottomButton(title: "Speed", value: AppSettings.speedLabel(settings.speedMultiplier)) { sheet = .timer }
+            bottomButton(title: "Voice", systemImage: "waveform") { sheet = .voice }
+            bottomButton(title: "Talk", systemImage: "bubble.left.and.bubble.right", highlighted: true) {
+                chatOpen = ChatOpening(position: position(book), quote: nil)
+            }
+            bottomButton(title: timerTitle, systemImage: "timer", highlighted: player.sleepTimer != .off) { sheet = .timer }
+            bottomButton(title: "Save", systemImage: "bookmark") { saveMoment(book) }
+        }
+        .padding(.top, 4)
+    }
+
+    private var timerTitle: String {
+        guard player.sleepTimer != .off, let left = player.sleepRemaining else { return "Timer" }
+        return ListeningTime.label(left)
+    }
+
+    private func bottomButton(title: String, systemImage: String? = nil, value: String? = nil,
+                              highlighted: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                if let value {
+                    Text(value).font(.headline.monospacedDigit())
+                } else if let systemImage {
+                    Image(systemName: systemImage).font(.title3)
+                }
+                Text(title).font(.caption.monospacedDigit())
+            }
+            .foregroundStyle(highlighted ? Theme.accent : Theme.ink)
+            .frame(maxWidth: .infinity, minHeight: 56)
+        }
+        .accessibilityLabel(value.map { "\(title), \($0)" } ?? title)
+    }
+
+    // MARK: Actions
+
+    private func move(_ book: Book, pages: Int = 0, paragraphs: Int = 0) {
+        let here = book.position
+        let target: ReadingPosition
+        if paragraphs != 0 {
+            target = SpeechPlayer.position(book: book, from: here, movingParagraphs: paragraphs)
+        } else {
+            target = ReadingPosition(page: min(max(here.page + pages, 0), max(book.pageCount - 1, 0)), chunk: 0)
+        }
+        library.setPosition(bookID: bookID, position: target)
+    }
+
+    private func saveMoment(_ book: Book) {
+        let here = position(book)
+        let text = library.passage(bookID: bookID, at: here) ?? ""
+        library.addNote(ReadingNote(kind: .moment, position: here, text: text), to: bookID)
+        withAnimation { saved = true }
+        UIAccessibility.post(notification: .announcement, argument: "Saved to notes")
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            withAnimation { saved = false }
+        }
+    }
+}
+
+/// The current word, lit inside the words being spoken.
+enum ReadAlong {
+    static func attributed(_ text: String, current: NSRange?, mark: Color, ink: Color) -> AttributedString {
+        var result = AttributedString(text)
+        guard let current, let range = Range(current, in: text),
+              let lower = AttributedString.Index(range.lowerBound, within: result),
+              let upper = AttributedString.Index(range.upperBound, within: result) else { return result }
+        result[lower..<upper].backgroundColor = mark
+        result[lower..<upper].foregroundColor = ink
+        return result
+    }
+}
+
+/// Apple's speaker and AirPlay picker.
+struct AirPlayButton: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView()
+        view.prioritizesVideoDevices = false
+        view.tintColor = .white
+        view.activeTintColor = UIColor(Theme.accent)
+        return view
+    }
+
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+}

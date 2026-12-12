@@ -1,0 +1,161 @@
+import Foundation
+
+/// A passage the reader highlighted, or a moment they saved while listening. Kept in the book's notes.json.
+struct ReadingNote: Codable, Identifiable, Hashable {
+    enum Kind: String, Codable { case highlight, moment }
+
+    var id: UUID = UUID()
+    var kind: Kind
+    var position: ReadingPosition
+    var text: String
+    var note: String?
+    var createdAt: Date = Date()
+}
+
+/// A spoiler-free recap and the people met so far, written by Claude from the pages up to `throughPage`.
+/// Kept in the book's recap.json so reopening the book costs nothing.
+struct StorySoFar: Codable, Hashable {
+    struct Person: Codable, Hashable, Identifiable {
+        var name: String
+        var note: String
+        var id: String { name }
+    }
+
+    var throughPage: Int
+    var recap: String
+    var people: [Person]
+    var createdAt: Date = Date()
+
+    /// Reads Claude's JSON reply: {"recap": "...", "people": [{"name": "...", "note": "..."}]}.
+    /// Text around the JSON is ignored. Returns nil if there is no usable recap.
+    static func parse(_ reply: String, throughPage: Int) -> StorySoFar? {
+        guard let start = reply.firstIndex(of: "{"), let end = reply.lastIndex(of: "}"), start < end,
+              let data = String(reply[start...end]).data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let recap = (object["recap"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !recap.isEmpty
+        else { return nil }
+        var seen = Set<String>()
+        let people: [Person] = ((object["people"] as? [[String: Any]]) ?? []).compactMap { entry in
+            guard let name = (entry["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty, seen.insert(name.lowercased()).inserted else { return nil }
+            let note = (entry["note"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return Person(name: name, note: note)
+        }
+        return StorySoFar(throughPage: throughPage, recap: recap, people: Array(people.prefix(24)))
+    }
+}
+
+/// Time spent listening and reading per day, and when books were finished. Kept in Books/activity.json.
+/// Only on the phone. There are no streaks: nothing here is ever counted against the reader.
+struct ReadingActivity: Codable, Hashable {
+    struct Day: Codable, Hashable {
+        var listened: Double = 0
+        var read: Double = 0
+        var total: Double { listened + read }
+    }
+
+    /// Keyed "yyyy-MM-dd" in the phone's calendar.
+    var days: [String: Day] = [:]
+    /// Book ID (uuidString) to the date it was finished.
+    var finished: [String: Date] = [:]
+
+    static func key(for date: Date, calendar: Calendar = .current) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    /// Adds time to a day. Negative or absurd amounts (over four hours in one go) are ignored.
+    mutating func add(listened: Double = 0, read: Double = 0, on date: Date = Date(), calendar: Calendar = .current) {
+        let l = (0...14_400).contains(listened) ? listened : 0
+        let r = (0...14_400).contains(read) ? read : 0
+        guard l > 0 || r > 0 else { return }
+        let k = Self.key(for: date, calendar: calendar)
+        var day = days[k] ?? Day()
+        day.listened += l
+        day.read += r
+        days[k] = day
+    }
+
+    struct DayEntry: Identifiable, Hashable {
+        var date: Date
+        var day: Day
+        var id: Date { date }
+    }
+
+    /// The seven days ending on `date`, oldest first.
+    func week(endingOn date: Date = Date(), calendar: Calendar = .current) -> [DayEntry] {
+        (0..<7).reversed().compactMap { back in
+            guard let d = calendar.date(byAdding: .day, value: -back, to: date) else { return nil }
+            return DayEntry(date: d, day: days[Self.key(for: d, calendar: calendar)] ?? Day())
+        }
+    }
+
+    func today(_ date: Date = Date(), calendar: Calendar = .current) -> Day {
+        days[Self.key(for: date, calendar: calendar)] ?? Day()
+    }
+
+    func finishedCount(inYearOf date: Date = Date(), calendar: Calendar = .current) -> Int {
+        let year = calendar.component(.year, from: date)
+        return finished.values.filter { calendar.component(.year, from: $0) == year }.count
+    }
+
+    /// Total listening and reading seconds in the year of `date`.
+    func yearTotals(of date: Date = Date(), calendar: Calendar = .current) -> Day {
+        let prefix = String(format: "%04d-", calendar.component(.year, from: date))
+        return days.filter { $0.key.hasPrefix(prefix) }.values.reduce(into: Day()) {
+            $0.listened += $1.listened
+            $0.read += $1.read
+        }
+    }
+}
+
+/// Rough listening times from word counts. Apple's voices speak about 165 words a minute at 1×.
+enum ListeningTime {
+    static let wordsPerMinute: Double = 165
+
+    static func words(in text: String) -> Int {
+        FigureMarkup.plainText(text).split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
+    }
+
+    static func seconds(words: Int, speed: Double) -> Double {
+        Double(words) / (wordsPerMinute * max(speed, 0.1)) * 60
+    }
+
+    /// Seconds already heard and still to come on the current page or chapter, and left in the whole book.
+    /// Pages not converted yet are counted at the average length of the converted ones.
+    static func estimate(book: Book, at position: ReadingPosition, speed: Double)
+        -> (unitDone: Double, unitLeft: Double, bookLeft: Double) {
+        var converted = 0, convertedWords = 0
+        for page in book.pages { if let t = page.text { converted += 1; convertedWords += words(in: t) } }
+        let average = converted > 0 ? Double(convertedWords) / Double(converted) : 0
+
+        var unitDone = 0, unitLeft = 0
+        if let text = book.pages[safe: position.page]?.text {
+            for (i, chunk) in TextChunker.chunks(from: text).enumerated() {
+                if i < position.chunk { unitDone += words(in: chunk) } else { unitLeft += words(in: chunk) }
+            }
+        }
+        var laterWords = 0.0
+        for page in book.pages where page.index > position.page {
+            laterWords += page.text.map { Double(words(in: $0)) } ?? average
+        }
+        let rate = wordsPerMinute * max(speed, 0.1) / 60
+        return (Double(unitDone) / rate, Double(unitLeft) / rate, (Double(unitLeft) + laterWords) / rate)
+    }
+
+    /// "8:40" under an hour, "1 h 5 m" or "38 h" over it.
+    static func label(_ seconds: Double) -> String {
+        let s = max(0, Int(seconds.rounded()))
+        if s < 3600 { return String(format: "%d:%02d", s / 60, s % 60) }
+        let h = s / 3600, m = (s % 3600) / 60
+        return h >= 10 || m == 0 ? "\(h) h" : "\(h) h \(m) m"
+    }
+}
+
+/// The sleep timer's choices.
+enum SleepTimerChoice: Hashable {
+    case off
+    case minutes(Int)
+    case endOfUnit
+}

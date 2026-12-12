@@ -167,10 +167,14 @@ final class ClaudeTranscriberTests: XCTestCase {
 }
 
 final class SpeechSpeedTests: XCTestCase {
-    func testNearestLabel() {
-        XCTAssertEqual(SpeechSpeed.label(for: 0.5), "1×")
-        XCTAssertEqual(SpeechSpeed.label(for: 0.61), "1.6×")
-        XCTAssertEqual(SpeechSpeed.label(for: 0.1), "0.8×")
+    func testSpeedStepsMapToRatesAndBack() {
+        XCTAssertEqual(AppSettings.rate(forMultiplier: 1), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(AppSettings.multiplier(forRate: 0.5), 1, accuracy: 0.0001)
+        for m in stride(from: 0.5, through: 2.5, by: 0.05) {
+            XCTAssertEqual(AppSettings.multiplier(forRate: AppSettings.rate(forMultiplier: m)), m, accuracy: 0.001)
+        }
+        XCTAssertEqual(AppSettings.multiplier(forRate: AppSettings.rate(forMultiplier: 9)), 2.5, accuracy: 0.001)
+        XCTAssertEqual(AppSettings.speedLabel(1.2), "1.20×")
     }
 }
 

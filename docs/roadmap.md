@@ -287,6 +287,35 @@ shelf, so I can tidy the library without opening a grid first.
 - VoiceOver: Move to shelf, Move to a new shelf, Mark as…, and Delete on every cover; Rename and Delete shelf on the heading.
 - "Remove" is now "Delete" in the menu and its confirmation.
 
+## v0.10.0 Book page and player (approved 2026-12-11)
+
+**Epic:** as a reader, I want each book to open on a page and player modeled on the best audiobook apps, so listening
+and reading feel as good as Audible, Apple Books and Kindle, built around my own scanned books. Graham picked mockup
+screens 1 to 4 and every finding from the review of book and audiobook apps.
+
+1. **Book page:** opens from any cover. The book's own cover, blurred, fills the background. Title, author when known,
+   type, length, shelf; conversion status; progress with time left; Resume listening; Read from the current page or
+   chapter; tiles for Talk with the author, Talk with Jung and Shadow study; Story so far; contents near you; mini player.
+2. **Player:** full screen over the blurred cover. The sentence being spoken, with the current word lit and a Read along
+   link; Contents, Notes and Story so far; a scrubber across the page or chapter with time heard and left, and time left
+   in the book; previous and next page or chapter, back and forward one paragraph (spoken text has no seconds to skip);
+   Speed, Voice, Talk, Timer and Save; AirPlay; Mark as finished.
+3. **Read along:** the reader lights the word being spoken. Each paragraph's menu adds Highlight and Share as a quote card.
+   Time on the page counts as reading.
+4. **Sleep timer and speed:** off, 15 to 60 minutes, or the end of this page or chapter; counts only while playing;
+   shake to add 10 minutes (works with the screen locked while listening); fade the voice out. Speed in 0.05 steps from
+   0.50× to 2.50×. Smart rewind: after a pause of two minutes or more, the paragraph starts again.
+5. **Story so far and people so far:** a spoiler-free recap and the people met, from Claude. Only pages up to the
+   reader's place are sent. Saved with the book; refreshed when asked.
+6. **Highlights and saved moments:** a Notes sheet with Play, Ask about it and Quote card; "Revisit three passages" from
+   finished books, whenever the reader likes.
+7. **Your reading:** this week's listening and reading, books finished and time this year, an optional daily goal (off by
+   default, no streaks), and a shareable "year in books" card.
+
+Not in this version: the Details, Listen log and More screens as their own sheets; the Lock Screen widget (it needs a
+new bundle ID registered for a widget extension, a permanent step for Graham's go and Grok).
+Data: new sidecar files only (`notes.json`, `recap.json`, `Books/activity.json`); `Book` is unchanged, so no migration.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.
