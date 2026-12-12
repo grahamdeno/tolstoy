@@ -6,6 +6,15 @@ import UniformTypeIdentifiers
 struct LibraryView: View {
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
+    @Environment(\.claudeAccess) private var claudeAccess
+
+    /// One question for the new scanned items, with pages and price. Asked only when a key is already saved;
+    /// otherwise each item's page offers to set one up. Skipped when there's an import problem to read first.
+    private func askToConvert(_ outcome: ImportRunner.Outcome) {
+        let ids = ImportRunner.needsConverting(outcome, library: library)
+        guard !ids.isEmpty, settings.hasAPIKey, outcome.notice == nil else { return }
+        claudeAccess(.convert(ids, now: false))
+    }
     @Environment(ConversionQueue.self) private var conversion
     @Environment(SpeechPlayer.self) private var player
     @Environment(ShelfSuggestionQueue.self) private var shelfSuggestions
@@ -76,6 +85,7 @@ struct LibraryView: View {
                     // One item opens straight away; several stay on the library so you can see them all.
                     if outcome.added.count == 1, let only = outcome.added.first { path.append(.book(only.id)) }
                     importNotice = outcome.notice
+                    askToConvert(outcome)
                 }
             }
             .sheet(isPresented: $showSettings) {
@@ -98,7 +108,7 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 26) {
                 if !settings.hasAPIKey {
                     Button {
-                        showSettings = true
+                        claudeAccess(.use(.setup) {})
                     } label: {
                         keyBanner
                     }
@@ -136,7 +146,7 @@ struct LibraryView: View {
                 }
 
                 if !library.items(.mostWanted).isEmpty {
-                    ShelfRow(title: "Most wanted", filter: .mostWanted, systemImage: "plus.circle", dialogs: $dialogs)
+                    ShelfRow(title: "Want to read", filter: .mostWanted, systemImage: "bookmark", dialogs: $dialogs)
                 }
                 ShelfRow(title: "Books", filter: .kind(.book), systemImage: LibraryKind.book.systemImage, dialogs: $dialogs)
                 ShelfRow(title: "Documents", filter: .kind(.document), systemImage: LibraryKind.document.systemImage, dialogs: $dialogs)
@@ -145,35 +155,14 @@ struct LibraryView: View {
                     ShelfRow(title: shelf.name, filter: .shelf(shelf.id), systemImage: "books.vertical", dialogs: $dialogs, shelf: shelf)
                 }
 
-                HStack(spacing: 12) {
-                    Button {
-                        startNewShelf()
-                    } label: {
-                        Label("New shelf", systemImage: "plus")
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(Theme.accent)
-                    if settings.hasAPIKey {
-                        Button {
-                            shelfSuggestions.suggest(includeDeclined: true)
-                        } label: {
-                            Label(shelfSuggestions.isWorking ? "Sorting…" : "Sort", systemImage: "sparkles")
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(Theme.accent)
-                        .disabled(shelfSuggestions.isWorking)
-                        .accessibilityLabel("Sort my library onto shelves with Claude")
-                    }
-                    NavigationLink(value: LibraryRoute.collection(.all)) {
-                        Label("All \(library.books.count)", systemImage: "square.grid.2x2")
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(Theme.accent)
-                    .accessibilityLabel("All items, \(library.books.count)")
-                }
+                LibraryToolList(
+                    count: library.books.count,
+                    sorting: shelfSuggestions.isWorking,
+                    canReorder: library.shelves.count > 1,
+                    sort: { claudeAccess(.use(.sortShelves) { shelfSuggestions.suggest(includeDeclined: true) }) },
+                    newShelf: startNewShelf,
+                    reorder: { dialogs.reorderingShelves = true }
+                )
                 .padding(.horizontal, 16)
             }
             .padding(.vertical, 12)
@@ -243,7 +232,7 @@ struct LibraryView: View {
                 .foregroundStyle(Theme.accent)
                 .frame(width: 44, height: 44)
                 .accessibilityHidden(true)
-            Text("Add your Claude API key to convert pages")
+            Text("Add your Claude key to convert scanned pages")
                 .font(.body)
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.leading)
@@ -290,5 +279,73 @@ private struct LibraryMark: View {
                 }
             }
         }
+    }
+}
+
+/// The library's own actions, as rows that read well at any text size: see everything, sort onto shelves
+/// with Claude, start a shelf, and put shelves in order.
+struct LibraryToolList: View {
+    let count: Int
+    let sorting: Bool
+    let canReorder: Bool
+    let sort: () -> Void
+    let newShelf: () -> Void
+    let reorder: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NavigationLink(value: LibraryRoute.collection(.all)) {
+                row("Everything", detail: "\(count)", systemImage: "square.grid.2x2", chevron: true)
+            }
+            .accessibilityLabel("Everything, \(count) items")
+            divider
+            Button(action: sort) {
+                row(sorting ? "Sorting onto shelves…" : "Sort onto shelves", detail: nil, systemImage: "sparkles", chevron: false)
+            }
+            .disabled(sorting)
+            .accessibilityHint("Claude suggests a shelf for each book that isn't on one. You accept or decline each shelf.")
+            divider
+            Button(action: newShelf) {
+                row("New shelf", detail: nil, systemImage: "plus", chevron: false)
+            }
+            if canReorder {
+                divider
+                Button(action: reorder) {
+                    row("Reorder shelves", detail: nil, systemImage: "arrow.up.arrow.down", chevron: false)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var divider: some View {
+        Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 52)
+    }
+
+    private func row(_ title: String, detail: String?, systemImage: String, chevron: Bool) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: systemImage)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            Text(title)
+                .foregroundStyle(Theme.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            if let detail {
+                Text(detail).foregroundStyle(Theme.secondary).monospacedDigit()
+            }
+            if chevron {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.secondary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 52)
+        .contentShape(Rectangle())
     }
 }

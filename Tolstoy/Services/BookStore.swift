@@ -294,6 +294,28 @@ struct BookStore {
         try encoder.encode(raw).write(to: wantsURL, options: [.atomic])
     }
 
+    // MARK: Want-to-read order
+
+    /// The want-to-read list in the reader's order, first is wanted most. Replaces the old counts in wants.json,
+    /// which is read once to seed the order and then left as it is.
+    var wantOrderURL: URL { root.appendingPathComponent("want-order.json") }
+
+    /// Nil when there's no order file yet (seed it from the old counts). A damaged file is set aside, never deleted.
+    func loadWantOrder() -> [UUID]? {
+        guard let data = try? Data(contentsOf: wantOrderURL) else { return nil }
+        guard let raw = try? decoder.decode([String].self, from: data) else {
+            setAside(wantOrderURL)
+            return nil
+        }
+        var seen = Set<UUID>()
+        return raw.compactMap(UUID.init(uuidString:)).filter { seen.insert($0).inserted }
+    }
+
+    func saveWantOrder(_ order: [UUID]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(order.map(\.uuidString)).write(to: wantOrderURL, options: [.atomic])
+    }
+
     var declinedSuggestionsURL: URL { root.appendingPathComponent("shelf-suggestions-declined.json") }
 
     func loadDeclinedSuggestions() -> Set<UUID> {

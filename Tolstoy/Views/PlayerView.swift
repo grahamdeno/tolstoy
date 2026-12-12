@@ -10,7 +10,9 @@ struct CoverBackdrop: View {
     @State private var image: UIImage?
 
     var body: some View {
-        ZStack {
+        // Color.clear takes the screen's size; the image is drawn on top of it and clipped, so a wide or tall
+        // cover can never make the page wider than the screen.
+        Color.clear.ignoresSafeArea().overlay {
             if let image {
                 Image(uiImage: image)
                     .resizable()
@@ -20,6 +22,9 @@ struct CoverBackdrop: View {
             } else {
                 CoverCloth.cloth(for: title).cloth.color
             }
+        }
+        .clipped()
+        .overlay {
             // Dark enough at the top that light text stays readable even over a white scanned page.
             LinearGradient(
                 stops: [
@@ -118,7 +123,7 @@ struct MiniPlayer: View {
 
 /// Which sheet the player has open.
 enum PlayerSheet: String, Identifiable {
-    case contents, notes, story, timer, voice, shadow, reading, details, log, find
+    case contents, notes, story, timer, voice, shadow, reading, details, log, find, rank
     var id: String { rawValue }
 }
 
@@ -172,7 +177,6 @@ struct PlayerView: View {
         let chaptered = library.hasChapters(bookID)
 
         return ZStack {
-            CoverBackdrop(bookID: bookID, title: book.title)
             ScrollView {
                 VStack(spacing: 18) {
                     topBar(book)
@@ -195,6 +199,7 @@ struct PlayerView: View {
                             dismiss()
                             onReadAlong?()
                         }
+                        OneTimeTip(tip: .playerVoice)
                         if active, let notice = player.notice {
                             Text(notice)
                                 .font(.footnote)
@@ -226,6 +231,7 @@ struct PlayerView: View {
                     .accessibilityAddTraits(.updatesFrequently)
             }
         }
+        .background { CoverBackdrop(bookID: bookID, title: book.title) }
         .sheet(item: $sheet) { which in which.view(bookID: bookID) }
         .bookActionAlerts(bookID: bookID, confirmReconvert: $confirmReconvert, confirmDelete: $confirmDelete) {
             // Close the screen behind first; the player goes with it. With nothing behind, just close the player.
@@ -233,7 +239,7 @@ struct PlayerView: View {
         }
         .sheet(item: $chatOpen) { opening in
             ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote,
-                     initialPersona: opening.persona)
+                     initialPersona: opening.persona).claudeAccessGate()
         }
     }
 

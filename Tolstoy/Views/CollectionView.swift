@@ -8,6 +8,15 @@ struct CollectionView: View {
 
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
+    @Environment(\.claudeAccess) private var claudeAccess
+
+    /// One question for the new scanned items, with pages and price. Asked only when a key is already saved;
+    /// otherwise each item's page offers to set one up. Skipped when there's an import problem to read first.
+    private func askToConvert(_ outcome: ImportRunner.Outcome) {
+        let ids = ImportRunner.needsConverting(outcome, library: library)
+        guard !ids.isEmpty, settings.hasAPIKey, outcome.notice == nil else { return }
+        claudeAccess(.convert(ids, now: false))
+    }
     @Environment(ConversionQueue.self) private var conversion
     @Environment(SpeechPlayer.self) private var player
     @Environment(ShelfSuggestionQueue.self) private var shelfSuggestions
@@ -35,7 +44,7 @@ struct CollectionView: View {
             } else {
                 LazyVGrid(columns: columns, spacing: 18) {
                     ForEach(items) { book in
-                        WantableCover(book: book)
+                        WantableCover(book: book) { dialogs.rankingBook = $0 }
                             .coverActions(book, dialogs: $dialogs)
                     }
                 }
@@ -94,6 +103,7 @@ struct CollectionView: View {
                 if outcome.added.count == 1, let only = outcome.added.first { openedBookID = only.id }
                 shelfSuggestions.suggest(for: outcome.added.map(\.id))
                 importNotice = outcome.notice
+                askToConvert(outcome)
             }
         }
         .sheet(isPresented: $addingToShelf) {
@@ -136,7 +146,7 @@ struct CollectionView: View {
     private var emptyMessage: String {
         switch filter {
         case .all: return "No items yet."
-        case .mostWanted: return "Nothing wanted yet. Tap + on any cover each time you want to read it more."
+        case .mostWanted: return "Nothing here yet. Tap the bookmark on any cover to add it, then rank it against the book above."
         case .kind(let kind): return "No \(kind.pluralTitle.lowercased()) yet. Anything you add here is filed as a \(kind.title.lowercased())."
         case .shelf: return "Nothing on this shelf yet."
         }
@@ -284,7 +294,7 @@ struct ShelfMenu: View {
 
 // MARK: Long press on any cover
 
-/// The same long-press menu wherever a cover appears: want less, move to a shelf (or a new one),
+/// The same long-press menu wherever a cover appears: want to read, move to a shelf (or a new one),
 /// mark as book or document, and delete. Each is also a VoiceOver action.
 private struct CoverActions: ViewModifier {
     let book: Book
@@ -296,7 +306,7 @@ private struct CoverActions: ViewModifier {
     func body(content: Content) -> some View {
         content
             .contextMenu {
-                WantMenu(bookID: book.id)
+                WantMenu(bookID: book.id) { dialogs.rankingBook = book }
                 ShelfMenu(book: book, dialogs: $dialogs)
                 Button("Mark as \(otherKind.title.lowercased())", systemImage: otherKind.systemImage) {
                     library.setKind(otherKind, for: book.id)
@@ -334,6 +344,8 @@ struct LibraryDialogState {
     var renamingShelfID: UUID?
     var renameShelfName = ""
     var pendingShelfDelete: Shelf?
+    var rankingBook: Book?
+    var reorderingShelves = false
 }
 
 private struct LibraryDialogs: ViewModifier {
@@ -346,6 +358,8 @@ private struct LibraryDialogs: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .sheet(item: $state.rankingBook) { WantRankView(bookID: $0.id) }
+            .sheet(isPresented: $state.reorderingShelves) { ShelfOrderView() }
             .alert(
                 "Delete this item?",
                 isPresented: Binding(get: { state.pendingDelete != nil }, set: { if !$0 { state.pendingDelete = nil } }),
@@ -453,7 +467,7 @@ enum ImportRunner {
         var notice: ImportNotice?
     }
 
-    /// Imports the picked PDFs, queues them for conversion in the order picked, and reports any failures.
+    /// Imports the picked files and reports any failures. Nothing converts until the reader agrees to the price.
     @MainActor
     static func run(_ result: Result<[URL], Error>, library: Library, conversion: ConversionQueue, settings: AppSettings) async -> Outcome {
         switch result {
@@ -467,7 +481,6 @@ enum ImportRunner {
                     failures.append(.init(fileName: url.lastPathComponent, reason: error.localizedDescription))
                 }
             }
-            if settings.hasAPIKey { conversion.enqueue(added.map(\.id)) }
             let notice = LibraryView.ImportSummary.message(failures: failures, total: urls.count).map {
                 ImportNotice(title: urls.count > 1 ? "Some files weren't added" : "Couldn't add that file", message: $0)
             }
@@ -475,5 +488,12 @@ enum ImportRunner {
         case .failure(let error):
             return Outcome(added: [], notice: ImportNotice(title: "Couldn't add that file", message: error.localizedDescription))
         }
+    }
+}
+
+extension ImportRunner {
+    /// Scanned items that still need converting, in the order picked.
+    static func needsConverting(_ outcome: Outcome, library: Library) -> [UUID] {
+        outcome.added.filter { !library.isEPUB($0.id) && !$0.isFullyConverted }.map(\.id)
     }
 }
