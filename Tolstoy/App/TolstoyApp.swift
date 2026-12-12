@@ -14,7 +14,10 @@ struct TolstoyApp: App {
         _library = State(initialValue: library)
         _settings = State(initialValue: settings)
         _conversion = State(initialValue: ConversionQueue(library: library, settings: settings))
-        _player = State(initialValue: SpeechPlayer(library: library, settings: settings))
+        let player = SpeechPlayer(library: library, settings: settings)
+        _player = State(initialValue: player)
+        PlayerHub.player = player
+        PlayerHub.library = library
         _shelfSuggestions = State(initialValue: ShelfSuggestionQueue(library: library, settings: settings))
     }
 

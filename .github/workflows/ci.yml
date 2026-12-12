@@ -22,7 +22,7 @@ jobs:
       - name: Guard self-test
         run: bash scripts/privacy-guard.sh --self-test
       - name: Guard
-        run: bash scripts/privacy-guard.sh Tolstoy
+        run: bash scripts/privacy-guard.sh Tolstoy && bash scripts/privacy-guard.sh TolstoyWidgets && bash scripts/privacy-guard.sh Shared
 
   test:
     runs-on: macos-15-intel
