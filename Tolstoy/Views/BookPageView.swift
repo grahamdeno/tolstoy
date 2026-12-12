@@ -17,6 +17,10 @@ struct BookPageView: View {
     @State private var offerShadowStudy = false
     @State private var showContents = false
     @State private var showSettings = false
+    @State private var moreSheet: PlayerSheet?
+    @State private var confirmReconvert = false
+    @State private var confirmDelete = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         if let book = library.book(id: bookID) {
@@ -89,11 +93,9 @@ struct BookPageView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button(library.isFinished(bookID) ? "Mark as not finished" : "Mark as finished",
-                           systemImage: "checkmark.circle") {
-                        library.setFinished(bookID, !library.isFinished(bookID))
-                    }
                     Button("Notes", systemImage: "bookmark") { notesOpen = true }
+                    BookMoreItems(bookID: bookID, open: { moreSheet = $0 },
+                                  askReconvert: { confirmReconvert = true }, askDelete: { confirmDelete = true })
                 } label: {
                     Label("More", systemImage: "ellipsis.circle")
                 }
@@ -106,9 +108,12 @@ struct BookPageView: View {
                 })
             }
         }
-        .navigationDestination(isPresented: $readAlong) { BookView(bookID: bookID) }
+        .navigationDestination(isPresented: $readAlong) {
+            // Closing the book page also closes the reader above it.
+            BookView(bookID: bookID, onDeleted: { dismiss() })
+        }
         .fullScreenCover(isPresented: $showPlayer) {
-            PlayerView(bookID: bookID, onReadAlong: { readAlong = true })
+            PlayerView(bookID: bookID, onReadAlong: { readAlong = true }, onDeleted: { dismiss() })
         }
         .sheet(item: $chatOpen) { opening in
             ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote,
@@ -118,6 +123,10 @@ struct BookPageView: View {
         .sheet(isPresented: $showContents) { ContentsSheet(bookID: bookID) }
         .sheet(isPresented: $notesOpen) { NotesView(bookID: bookID) }
         .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(item: $moreSheet) { which in which.view(bookID: bookID) }
+        .bookActionAlerts(bookID: bookID, confirmReconvert: $confirmReconvert, confirmDelete: $confirmDelete) {
+            dismiss()
+        }
         .alert("Start with a shadow study?", isPresented: $offerShadowStudy) {
             Button("Start") { showShadowStudy = true }
             Button("Not now", role: .cancel) {

@@ -3,6 +3,8 @@ import SwiftUI
 
 struct BookView: View {
     let bookID: UUID
+    /// Closes the screens behind the reader after the book is deleted from the player.
+    var onDeleted: (() -> Void)?
 
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
@@ -138,7 +140,7 @@ struct BookView: View {
                 .environment(\.colorScheme, .dark)
             }
         }
-        .fullScreenCover(isPresented: $showPlayer) { PlayerView(bookID: bookID) }
+        .fullScreenCover(isPresented: $showPlayer) { PlayerView(bookID: bookID, onDeleted: onDeleted) }
         .onAppear { startReadingClock() }
         .onDisappear { logReading() }
         .onChange(of: scenePhase) { _, phase in

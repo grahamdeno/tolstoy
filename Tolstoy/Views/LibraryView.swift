@@ -82,6 +82,10 @@ struct LibraryView: View {
                 SettingsView()
             }
             .sheet(isPresented: $showInsights) { ReadingInsightsView() }
+            .onOpenURL { url in
+                // A widget opens its book's page.
+                if let id = WidgetSnapshot.bookID(from: url), library.book(id: id) != nil { path = [.book(id)] }
+            }
             .importNoticeAlert($importNotice)
             .libraryDialogs($dialogs)
         }
