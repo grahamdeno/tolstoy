@@ -412,7 +412,7 @@ From Fable's first-use audit (all four decisions approved 2026-12-12) and Graham
 Not in this version: privacy policy and contact links (they need a published page; Stage 6), audiobook files read by
 their own narrator, sheet redesign, more home screen changes (proposed to Graham, not approved).
 
-## v0.15.0 Audiobooks, pairing, duplicates (approved by Graham 2026-12-12; scope not yet frozen)
+## v0.15.0 Audiobooks, pairing, duplicates, backup, home screen, glass sheets (approved by Graham 2026-12-12; scope frozen)
 
 - **Audiobook import (story).** As a reader, I want to add DRM-free audiobooks (.m4b, .mp3) from Files and hear
   them in their narrator's voice, with the same player (chapters, speed, sleep timer, widget, Lock Screen).
@@ -435,6 +435,19 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
     with it) / Keep both (only when the files differ). Several files: non-duplicates are added, then one comparison
     per duplicate, with Skip the rest.
   - Checked on the phone only; fingerprints in their own file. Approved 2026-12-12.
+- **Backup and restore (story).** As a reader, I want to back up my whole library to a place I choose and restore it
+  after a reinstall or on a new phone, so I never lose books, notes or conversations. A copy of `Books/` in a
+  "Tolstoy Backup" folder (such as iCloud Drive), by hand or weekly when Tolstoy opens; only changed files copied.
+  Restore sets the current library aside, never deleted. The Claude key is never included. Approved 2026-12-12
+  ("do all your best suggestions").
+- **Home screen (stories).** A large Continue card for the book opened last, with Resume; "Up next" (the Want to read
+  row) right below it; a converting line while a book converts; search across titles and chapter titles; a Finished
+  row at the bottom, finished books out of Now reading, and empty rows hidden. Approved 2026-12-12.
+- **Book sheets on frosted glass (story).** Every sheet a book opens sits on frosted glass over that book's blurred
+  cover; short sheets open at half height. Approved 2026-12-12.
+- **Not in this version: Claude's reading marks.** On review, marks would either change how page text is stored or
+  add a second request per page, Apple's voices follow emphasis marks only partly, and they can break the word
+  highlighting while listening. Proposed instead: a small test on one chapter before deciding (0.16.0).
 
 ## Next version (not scoped)
 

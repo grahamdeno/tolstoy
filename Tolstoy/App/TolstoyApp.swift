@@ -7,6 +7,7 @@ struct TolstoyApp: App {
     @State private var conversion: ConversionQueue
     @State private var player: SpeechPlayer
     @State private var shelfSuggestions: ShelfSuggestionQueue
+    @State private var backup = BackupRunner()
 
     init() {
         let library = Library()
@@ -36,6 +37,7 @@ struct TolstoyApp: App {
                     if phase == .active {
                         conversion.resumeIfPaused()
                         player.resumeIfWaiting()
+                        backup.backUpIfDue(library: library)
                     }
                     if phase != .active { library.flushPositions() }
                 }
@@ -44,6 +46,8 @@ struct TolstoyApp: App {
                 .environment(conversion)
                 .environment(player)
                 .environment(shelfSuggestions)
+                .environment(backup)
+                .task { await library.fingerprintMissingBooks() }
                 .tint(Theme.accent)
         }
     }

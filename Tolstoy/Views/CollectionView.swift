@@ -14,6 +14,10 @@ struct CollectionView: View {
     /// otherwise each item's page offers to set one up. Skipped when there's an import problem to read first.
     private func askToConvert(_ outcome: ImportRunner.Outcome) {
         let ids = ImportRunner.needsConverting(outcome, library: library)
+        if !outcome.decisions.isEmpty {
+            dialogs.importDecisions = ImportDecisionList(items: outcome.decisions)
+            return
+        }
         guard !ids.isEmpty, settings.hasAPIKey, outcome.notice == nil else { return }
         claudeAccess(.convert(ids, now: false))
     }
@@ -90,17 +94,17 @@ struct CollectionView: View {
                 .accessibilityLabel("Add")
             }
         }
-        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf, .epub], allowsMultipleSelection: true) { result in
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: ImportRunner.contentTypes, allowsMultipleSelection: true) { result in
             Task { @MainActor in
                 let outcome = await ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
                 for book in outcome.added {
                     switch filter {
                     case .shelf(let id): library.move(bookID: book.id, toShelf: id)
                     case .kind(let kind): library.setKind(kind, for: book.id)
-                    case .all, .mostWanted: break
+                    case .all, .mostWanted, .finished: break
                     }
                 }
-                if outcome.added.count == 1, let only = outcome.added.first { openedBookID = only.id }
+                if outcome.added.count == 1, outcome.decisions.isEmpty, let only = outcome.added.first { openedBookID = only.id }
                 shelfSuggestions.suggest(for: outcome.added.map(\.id))
                 importNotice = outcome.notice
                 askToConvert(outcome)
@@ -149,6 +153,7 @@ struct CollectionView: View {
         case .mostWanted: return "Nothing here yet. Tap the bookmark on any cover to add it, then rank it against the book above."
         case .kind(let kind): return "No \(kind.pluralTitle.lowercased()) yet. Anything you add here is filed as a \(kind.title.lowercased())."
         case .shelf: return "Nothing on this shelf yet."
+        case .finished: return "Nothing finished yet. Books you finish, or mark finished from their menu, show here."
         }
     }
 }
@@ -218,7 +223,7 @@ struct AddToShelfSheet: View {
 
     var body: some View {
         NavigationStack {
-            List(library.books.filter { library.shelf(containing: $0.id)?.id != shelfID }) { book in
+            List(library.shelfBooks.filter { library.shelf(containing: $0.id)?.id != shelfID }) { book in
                 Button {
                     if chosen.contains(book.id) { chosen.remove(book.id) } else { chosen.insert(book.id) }
                 } label: {
@@ -346,6 +351,7 @@ struct LibraryDialogState {
     var pendingShelfDelete: Shelf?
     var rankingBook: Book?
     var reorderingShelves = false
+    var importDecisions: ImportDecisionList?
 }
 
 private struct LibraryDialogs: ViewModifier {
@@ -360,6 +366,7 @@ private struct LibraryDialogs: ViewModifier {
         content
             .sheet(item: $state.rankingBook) { WantRankView(bookID: $0.id) }
             .sheet(isPresented: $state.reorderingShelves) { ShelfOrderView() }
+            .sheet(item: $state.importDecisions) { ImportDecisionsView(list: $0) }
             .alert(
                 "Delete this item?",
                 isPresented: Binding(get: { state.pendingDelete != nil }, set: { if !$0 { state.pendingDelete = nil } }),
@@ -465,6 +472,14 @@ enum ImportRunner {
     struct Outcome {
         var added: [Book]
         var notice: ImportNotice?
+        /// New books that match one already in the library: a duplicate to compare, or an audiobook and ebook to pair.
+        var decisions: [ImportDecision] = []
+    }
+
+    /// PDFs, EPUBs and DRM-free audiobooks.
+    static var contentTypes: [UTType] {
+        [.pdf, .epub, .mpeg4Audio, .mp3, UTType("com.apple.m4a-audio"), UTType("com.apple.protected-mpeg-4-audio"),
+         UTType(filenameExtension: "m4b")].compactMap { $0 }
     }
 
     /// Imports the picked files and reports any failures. Nothing converts until the reader agrees to the price.
@@ -484,7 +499,16 @@ enum ImportRunner {
             let notice = LibraryView.ImportSummary.message(failures: failures, total: urls.count).map {
                 ImportNotice(title: urls.count > 1 ? "Some files weren't added" : "Couldn't add that file", message: $0)
             }
-            return Outcome(added: added, notice: notice)
+            var decisions: [ImportDecision] = []
+            for book in added {
+                if let other = library.pairCandidate(for: book.id) {
+                    let audio = library.isAudio(book.id) ? book.id : other
+                    decisions.append(.pair(audio: audio, text: audio == book.id ? other : book.id))
+                } else if let match = library.duplicate(of: book.id) {
+                    decisions.append(.duplicate(new: book.id, existing: match.existing, identical: match.identical))
+                }
+            }
+            return Outcome(added: added, notice: notice, decisions: decisions)
         case .failure(let error):
             return Outcome(added: [], notice: ImportNotice(title: "Couldn't add that file", message: error.localizedDescription))
         }

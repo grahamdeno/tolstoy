@@ -26,12 +26,16 @@ enum LibraryFilter: Hashable {
     case shelf(UUID)
     /// The want-to-read list, in the reader's order.
     case mostWanted
+    /// Books marked finished.
+    case finished
 
     static func items(_ books: [Book], filter: LibraryFilter, shelves: [Shelf], kindOf: (Book) -> LibraryKind,
-                      wants: [UUID: Int] = [:]) -> [Book] {
+                      wants: [UUID: Int] = [:], finished: Set<UUID> = []) -> [Book] {
         switch filter {
         case .all:
             return books
+        case .finished:
+            return books.filter { finished.contains($0.id) }
         case .mostWanted:
             return LibrarySort.sorted(books.filter { (wants[$0.id] ?? 0) > 0 }, by: .mostWanted, wants: wants)
         case .kind(let kind):

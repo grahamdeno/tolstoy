@@ -48,7 +48,7 @@ struct ShadowStudyView: View {
                 }
                 .padding(20)
             }
-            .background(Theme.ground.ignoresSafeArea())
+            .background(SheetGround())
             .navigationTitle("Shadow study")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

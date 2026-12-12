@@ -53,6 +53,26 @@ final class Library {
 
     init(store: BookStore = BookStore(root: BookStore.defaultRoot())) {
         self.store = store
+        loadEverything()
+    }
+
+    /// Reads the whole library from disk again, as after restoring a backup. Every cache is dropped.
+    func reloadFromDisk() {
+        notesByBook = [:]
+        logs = [:]
+        chapterMaps = [:]
+        headingCache = [:]
+        sectionCache = [:]
+        epubCache = [:]
+        audioCache = [:]
+        unsavedPositions = []
+        loadEverything()
+        notesVersion += 1
+        logVersion += 1
+        chaptersVersion += 1
+    }
+
+    private func loadEverything() {
         books = store.loadAll()
         shelves = store.loadShelves()
         kindOverrides = store.loadKinds()
@@ -61,6 +81,190 @@ final class Library {
         wantOrder = store.loadWantOrder() ?? WantList.seed(fromCounts: store.loadWants(), books: books)
         declinedShelfSuggestions = store.loadDeclinedSuggestions()
         activity = store.loadActivity()
+        pairs = store.loadPairs()
+        fingerprints = store.loadFingerprints()
+    }
+
+    // MARK: Audiobooks, pairs and fingerprints
+
+    /// Audiobook id to the ebook or PDF it's paired with. A paired audiobook is shown through its text book.
+    private(set) var pairs: [UUID: UUID] = [:]
+    /// Each book's source file fingerprint, for spotting duplicates.
+    @ObservationIgnored private(set) var fingerprints: [UUID: String] = [:]
+    @ObservationIgnored private var audioCache: [UUID: AudioInfo?] = [:]
+
+    /// Books as they appear on shelves and rows: a paired audiobook is reached through its ebook or PDF.
+    var shelfBooks: [Book] {
+        let hidden = Set(pairs.keys.filter { audio in pairs[audio].map { book(id: $0) != nil } ?? false })
+        return hidden.isEmpty ? books : books.filter { !hidden.contains($0.id) }
+    }
+
+    func isAudio(_ bookID: UUID) -> Bool { audioInfo(for: bookID) != nil }
+
+    func audioInfo(for bookID: UUID) -> AudioInfo? {
+        if let cached = audioCache[bookID] { return cached }
+        let loaded = store.loadAudioInfo(for: bookID)
+        audioCache[bookID] = .some(loaded)
+        return loaded
+    }
+
+    func audioFileURL(for bookID: UUID) -> URL? {
+        audioInfo(for: bookID).map { store.audioFileURL(for: bookID, info: $0) }
+    }
+
+    /// Saves where the listener is in an audiobook. Called often while playing, so the caller throttles it.
+    func setAudioSeconds(_ seconds: Double, for bookID: UUID) {
+        guard var info = audioInfo(for: bookID) else { return }
+        info.seconds = max(0, min(seconds, info.duration))
+        audioCache[bookID] = .some(info)
+        try? store.saveAudioInfo(info, for: bookID)
+        let chapter = info.chapter(at: info.seconds)
+        if book(id: bookID)?.position.page != chapter {
+            setPosition(bookID: bookID, position: ReadingPosition(page: chapter, chunk: 0))
+        }
+    }
+
+    /// The ebook or PDF this audiobook is paired with.
+    func pairedText(forAudio audioID: UUID) -> UUID? {
+        guard let text = pairs[audioID], book(id: text) != nil else { return nil }
+        return text
+    }
+
+    /// The audiobook paired with this ebook or PDF.
+    func pairedAudio(forText textID: UUID) -> UUID? {
+        pairs.first { $0.value == textID && book(id: $0.key) != nil }?.key
+    }
+
+    /// The other half of a pair, either way round.
+    func partner(of bookID: UUID) -> UUID? { pairedText(forAudio: bookID) ?? pairedAudio(forText: bookID) }
+
+    /// Pairs an audiobook with an ebook or PDF. Each can be in one pair only.
+    @discardableResult
+    func pair(audio audioID: UUID, text textID: UUID) -> Bool {
+        guard isAudio(audioID), !isAudio(textID), book(id: audioID) != nil, book(id: textID) != nil else { return false }
+        pairs = pairs.filter { $0.key != audioID && $0.value != textID }
+        pairs[audioID] = textID
+        try? store.savePairs(pairs)
+        return true
+    }
+
+    /// Paragraph counts for a page, for estimating places within a chapter.
+    private func chunkCount(_ book: Book, page: Int) -> Int {
+        book.pages[safe: page]?.text.map { TextChunker.chunks(from: $0).count } ?? 1
+    }
+
+    /// Moves the paired ebook's place to match the narrator: same chapter, about the same point in it.
+    func syncPairedText(fromAudio audioID: UUID) {
+        guard let textID = pairedText(forAudio: audioID), let text = book(id: textID),
+              var audio = audioInfo(for: audioID) else { return }
+        let sections = sections(for: textID)
+        guard !sections.isEmpty else { return }
+        let (chapter, fraction) = PairedPlace.chapterAndFraction(at: audio.seconds, in: audio)
+        let section = sections[min(chapter, sections.count - 1)]
+        let target = PairedPlace.position(at: fraction, in: section.pages) { chunkCount(text, page: $0) }
+        guard target != text.position else { return }
+        setPosition(bookID: textID, position: target)
+        audio.syncedTextPosition = target
+        audioCache[audioID] = .some(audio)
+        try? store.saveAudioInfo(audio, for: audioID)
+    }
+
+    /// Where the narrator should start for a paired ebook: the exact saved place if nobody has read on since the
+    /// narrator last played, otherwise the same chapter at about the same point as the ebook's place.
+    func narratorStart(forText textID: UUID) -> (audioID: UUID, seconds: Double)? {
+        guard let audioID = pairedAudio(forText: textID), let audio = audioInfo(for: audioID),
+              let text = book(id: textID) else { return nil }
+        if audio.syncedTextPosition == text.position { return (audioID, audio.seconds) }
+        let sections = sections(for: textID)
+        guard let index = BookSections.index(of: text.position.page, in: sections) else { return (audioID, audio.seconds) }
+        let fraction = PairedPlace.fraction(of: text.position, in: sections[index].pages) { chunkCount(text, page: $0) }
+        return (audioID, PairedPlace.seconds(chapter: index, fraction: fraction, in: audio))
+    }
+
+    /// Unpairs: both books are shown on their own again, with nothing deleted.
+    func unpair(_ bookID: UUID) {
+        let before = pairs.count
+        pairs = pairs.filter { $0.key != bookID && $0.value != bookID }
+        if pairs.count != before { try? store.savePairs(pairs) }
+    }
+
+    /// A book already in the library that this one could pair with: same title, one audio and one text.
+    func pairCandidate(for bookID: UUID) -> UUID? {
+        guard let new = book(id: bookID), partner(of: bookID) == nil else { return nil }
+        let newIsAudio = isAudio(bookID)
+        return books.first { other in
+            other.id != bookID && TitleMatch.same(other.title, new.title)
+                && isAudio(other.id) != newIsAudio && partner(of: other.id) == nil
+        }?.id
+    }
+
+    /// A book already in the library that this one duplicates: the identical file, or the same title in the same
+    /// form (both audio, or both text). Identical wins.
+    func duplicate(of bookID: UUID) -> (existing: UUID, identical: Bool)? {
+        guard let new = book(id: bookID) else { return nil }
+        if let print = fingerprints[bookID],
+           let match = fingerprints.first(where: { $0.key != bookID && $0.value == print && book(id: $0.key) != nil }) {
+            return (match.key, true)
+        }
+        let newIsAudio = isAudio(bookID)
+        if let match = books.first(where: { other in
+            other.id != bookID && TitleMatch.same(other.title, new.title) && isAudio(other.id) == newIsAudio
+        }) {
+            return (match.id, false)
+        }
+        return nil
+    }
+
+    func setFingerprint(_ print: String, for bookID: UUID) {
+        fingerprints[bookID] = print
+        try? store.saveFingerprints(fingerprints)
+    }
+
+    /// Fingerprints books added before 0.15.0, off the main thread, once.
+    func fingerprintMissingBooks() async {
+        let store = self.store
+        let missing = books.map(\.id).filter { fingerprints[$0] == nil }
+        guard !missing.isEmpty else { return }
+        let found = await Task.detached(priority: .background) { () -> [UUID: String] in
+            var result: [UUID: String] = [:]
+            for id in missing {
+                if let url = store.sourceURL(for: id), let print = FileFingerprint.of(url) { result[id] = print }
+            }
+            return result
+        }.value
+        for (id, print) in found where book(id: id) != nil { fingerprints[id] = print }
+        try? store.saveFingerprints(fingerprints)
+    }
+
+    /// Imports an audiobook: copies the file, reads its chapters and cover, and makes a book with one page per
+    /// chapter (each page holds the chapter's title). Nothing leaves the phone.
+    @discardableResult
+    func importAudiobook(from url: URL) async throws -> Book {
+        let id = UUID()
+        let store = self.store
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let content = try await AudiobookReader.read(url)
+            let (fileName, print) = try await Task.detached(priority: .userInitiated) { () throws -> (String, String?) in
+                let name = try store.storeAudio(from: url, for: id)
+                return (name, FileFingerprint.of(store.folder(for: id).appendingPathComponent(name)))
+            }.value
+            let info = AudioInfo(fileName: fileName, duration: content.duration, chapters: content.chapters)
+            try store.saveAudioInfo(info, for: id)
+            if let cover = content.cover { try? cover.write(to: store.coverURL(for: id), options: [.atomic]) }
+            let title = content.title ?? url.deletingPathExtension().lastPathComponent
+            var book = Book(id: id, title: title, pageCount: info.chapters.count)
+            for (i, chapter) in info.chapters.enumerated() { book.pages[i].text = chapter.title }
+            try store.save(book)
+            audioCache[id] = .some(info)
+            if let print { fingerprints[id] = print; try? store.saveFingerprints(fingerprints) }
+            books.insert(book, at: 0)
+            return book
+        } catch {
+            try? store.delete(id: id)
+            throw error
+        }
     }
 
     // MARK: Notes (highlights and saved moments)
@@ -225,17 +429,25 @@ final class Library {
         sections(for: bookID).filter { $0.title != BookSections.openingTitle }.count
     }
 
-    func hasChapters(_ bookID: UUID) -> Bool { (chapterMap(for: bookID)?.chapters.count ?? 0) >= 2 }
+    func hasChapters(_ bookID: UUID) -> Bool {
+        if isAudio(bookID) { return (book(id: bookID)?.pageCount ?? 0) >= 2 }
+        return (chapterMap(for: bookID)?.chapters.count ?? 0) >= 2
+    }
 
     /// "chapter" when the book has chapters (found, or an EPUB), otherwise "page".
     func sectionWord(for bookID: UUID) -> String {
-        isEPUB(bookID) || hasChapters(bookID) ? "chapter" : "page"
+        isEPUB(bookID) || isAudio(bookID) || hasChapters(bookID) ? "chapter" : "page"
     }
 
     /// The book's chapters, or one section per page when none are known.
     func sections(for bookID: UUID) -> [BookSection] {
         _ = chaptersVersion
         guard let book = book(id: bookID) else { return [] }
+        if let audio = audioInfo(for: bookID) {
+            // An audiobook's pages are its chapters.
+            let chapters = audio.chapters.enumerated().map { BookChapter(title: $0.element.title, startPage: $0.offset) }
+            return BookSections.make(pageCount: book.pageCount, chapters: chapters, unit: "Chapter")
+        }
         let map = chapterMap(for: bookID)
         let signature = "\(book.pageCount)|\(map?.convertedCount ?? -1)|\(map?.chapters.count ?? 0)|\(map?.source.rawValue ?? "")|\(chaptersVersion)"
         if let cached = sectionCache[bookID], cached.signature == signature { return cached.sections }
@@ -404,7 +616,8 @@ final class Library {
     }
 
     func items(_ filter: LibraryFilter) -> [Book] {
-        let found = LibraryFilter.items(books, filter: filter, shelves: shelves, kindOf: kind(of:), wants: wants)
+        let finished = Set(activity.finished.keys.compactMap(UUID.init(uuidString:)))
+        let found = LibraryFilter.items(shelfBooks, filter: filter, shelves: shelves, kindOf: kind(of:), wants: wants, finished: finished)
         return filter == .mostWanted ? found : LibrarySort.sorted(found, by: sort, wants: wants)
     }
 
@@ -412,6 +625,7 @@ final class Library {
         switch filter {
         case .all: return "All"
         case .mostWanted: return "Want to read"
+        case .finished: return "Finished"
         case .kind(let kind): return kind.pluralTitle
         case .shelf(let id): return shelves.first { $0.id == id }?.name ?? "Shelf"
         }
@@ -484,8 +698,14 @@ final class Library {
     /// Imports a PDF or an EPUB picked from Files.
     @discardableResult
     func importFile(from url: URL) async throws -> Book {
-        if url.pathExtension.lowercased() == "epub" { return try await importEPUB(from: url) }
-        return try importPDF(from: url)
+        let ext = url.pathExtension.lowercased()
+        if AudiobookReader.extensions.contains(ext) { return try await importAudiobook(from: url) }
+        let book = ext == "epub" ? try await importEPUB(from: url) : try importPDF(from: url)
+        if let source = store.sourceURL(for: book.id) {
+            let print = await Task.detached(priority: .userInitiated) { FileFingerprint.of(source) }.value
+            if let print { setFingerprint(print, for: book.id) }
+        }
+        return book
     }
 
     /// EPUBs already hold their text: every chapter is ready at once, and nothing goes to Claude.
@@ -531,7 +751,7 @@ final class Library {
     @ObservationIgnored private var epubCache: [UUID: Bool] = [:]
 
     /// "Chapter" for EPUBs, "Page" for PDFs.
-    func unitName(for bookID: UUID) -> String { isEPUB(bookID) ? "Chapter" : "Page" }
+    func unitName(for bookID: UUID) -> String { isEPUB(bookID) || isAudio(bookID) ? "Chapter" : "Page" }
 
     /// Imports a PDF picked from Files. Handles security-scoped URLs.
     @discardableResult
@@ -664,6 +884,9 @@ final class Library {
         headingCache.removeValue(forKey: bookID)
         sectionCache.removeValue(forKey: bookID)
         epubCache.removeValue(forKey: bookID)
+        audioCache.removeValue(forKey: bookID)
+        if fingerprints.removeValue(forKey: bookID) != nil { try? store.saveFingerprints(fingerprints) }
+        unpair(bookID)
         if activity.finished.removeValue(forKey: bookID.uuidString) != nil {
             try? store.saveActivity(activity)
         }

@@ -31,6 +31,13 @@ struct BookPageView: View {
     }
 
     private var active: Bool { player.isActive(for: bookID) }
+    private var isAudio: Bool { library.isAudio(bookID) }
+    /// The audiobook paired with this ebook or PDF, if any.
+    private var narratorID: UUID? { library.pairedAudio(forText: bookID) }
+    /// The paired narrator is what's playing right now.
+    private var narratorActive: Bool { narratorID.map { player.isActive(for: $0) } ?? false }
+    /// The book the full player shows: the narrator's when it's the one playing.
+    @State private var playerBookID: UUID?
     private func here(_ book: Book) -> ReadingPosition { active ? player.position : book.position }
     private var unit: String { library.unitName(for: bookID) }
     @State private var authorName: String?
@@ -74,10 +81,12 @@ struct BookPageView: View {
                         }
                     }
 
-                    tiles(book, position: position)
+                    if !isAudio {
+                        tiles(book, position: position)
+                    }
 
                     if book.convertedCount > 0 {
-                        StorySoFarCard(bookID: bookID)
+                        if !isAudio { StorySoFarCard(bookID: bookID) }
                         contentsPreview(book, position: position)
                     }
                 }
@@ -105,10 +114,14 @@ struct BookPageView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if book.convertedCount > 0 {
-                MiniPlayer(book: book, openPlayer: { showPlayer = true }, talk: {
-                    chatOpen = ChatOpening(position: here(book), quote: nil)
+            if narratorActive, let narratorID, let audio = library.book(id: narratorID) {
+                MiniPlayer(book: audio, openPlayer: { openPlayer(narratorID) }, talk: {
+                    chatOpen = ChatOpening(position: book.position, quote: nil)
                 })
+            } else if book.convertedCount > 0 {
+                MiniPlayer(book: book, openPlayer: { openPlayer(bookID) }, talk: {
+                    chatOpen = ChatOpening(position: here(book), quote: nil)
+                }, canTalk: !isAudio)
             }
         }
         .navigationDestination(isPresented: $readAlong) {
@@ -116,14 +129,15 @@ struct BookPageView: View {
             BookView(bookID: bookID, onDeleted: { dismiss() })
         }
         .fullScreenCover(isPresented: $showPlayer) {
-            PlayerView(bookID: bookID, onReadAlong: { readAlong = true }, onDeleted: { dismiss() }).claudeAccessGate()
+            PlayerView(bookID: playerBookID ?? bookID, onReadAlong: isAudio ? nil : { readAlong = true }, onDeleted: { dismiss() })
+                .claudeAccessGate()
         }
         .sheet(item: $chatOpen) { opening in
             ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote,
                      initialPersona: opening.persona).claudeAccessGate()
         }
-        .sheet(isPresented: $showShadowStudy) { ShadowStudyView(bookID: bookID).claudeAccessGate() }
-        .sheet(isPresented: $showContents) { ContentsSheet(bookID: bookID).claudeAccessGate() }
+        .sheet(isPresented: $showShadowStudy) { ShadowStudyView(bookID: bookID).bookSheetStyle(bookID: bookID).claudeAccessGate() }
+        .sheet(isPresented: $showContents) { ContentsSheet(bookID: bookID).bookSheetStyle(bookID: bookID).claudeAccessGate() }
         .sheet(isPresented: $notesOpen) { NotesView(bookID: bookID) }
         .sheet(item: $moreSheet) { which in which.view(bookID: bookID) }
         .bookActionAlerts(bookID: bookID, confirmReconvert: $confirmReconvert, confirmDelete: $confirmDelete) {
@@ -142,8 +156,16 @@ struct BookPageView: View {
 
     // MARK: Pieces
 
+    private func openPlayer(_ id: UUID) {
+        playerBookID = id
+        showPlayer = true
+    }
+
     private func metaLine(_ book: Book) -> String {
-        var parts = [library.kind(of: book).title, "\(book.pageCount) \(book.pageCount == 1 ? unit.lowercased() : unit.lowercased() + "s")"]
+        var parts = [isAudio ? "Audiobook" : library.kind(of: book).title,
+                     "\(book.pageCount) \(book.pageCount == 1 ? unit.lowercased() : unit.lowercased() + "s")"]
+        if let audio = library.audioInfo(for: bookID) { parts.append(AudioChapters.durationLabel(audio.duration)) }
+        if narratorID != nil { parts.append("with the narrator") }
         if let shelf = library.shelf(containing: bookID) { parts.append("on \(shelf.name)") }
         if library.isFinished(bookID) { parts.append("finished") }
         return parts.joined(separator: " · ")
@@ -184,8 +206,12 @@ struct BookPageView: View {
     }
 
     private func progress(_ book: Book, position: ReadingPosition, bookLeft: Double) -> some View {
-        let fraction = Double(position.page + 1) / Double(max(book.pageCount, 1))
+        let audio = library.audioInfo(for: bookID)
+        let heard = active ? player.audioSeconds : (audio?.seconds ?? 0)
+        let fraction = audio.map { heard / max($0.duration, 1) } ?? Double(position.page + 1) / Double(max(book.pageCount, 1))
+        let bookLeft = audio.map { max(0, $0.duration - heard) / max(settings.speedMultiplier, 0.1) } ?? bookLeft
         let place: String = {
+            if audio != nil, let found = library.section(for: bookID, page: position.page) { return found.section.title }
             if library.hasChapters(bookID), let found = library.section(for: bookID, page: position.page) {
                 return "\(found.section.title) · page \(position.page + 1)"
             }
@@ -206,22 +232,47 @@ struct BookPageView: View {
 
     private func actions(_ book: Book, position: ReadingPosition) -> some View {
         VStack(spacing: 10) {
+            if let narratorID {
+                // Paired: the narrator first, from the same chapter as the ebook's place.
+                Button {
+                    if !(narratorActive && player.isPlaying), let start = library.narratorStart(forText: bookID) {
+                        player.playNarrator(bookID: start.audioID, atSeconds: start.seconds)
+                    }
+                    openPlayer(narratorID)
+                } label: {
+                    Label("Listen to the narrator", systemImage: "headphones")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(Theme.ground)
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .background(Theme.ink, in: Capsule())
+                }
+            }
             Button {
                 if !(active && player.isPlaying) { player.play(bookID: bookID, from: position) }
-                showPlayer = true
+                openPlayer(bookID)
             } label: {
-                Label(position == .start ? "Start listening" : "Resume listening", systemImage: "play.fill")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(Theme.ground)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(Theme.ink, in: Capsule())
+                if narratorID != nil {
+                    Text("Listen with the Apple voice")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .overlay(Capsule().stroke(Theme.ink.opacity(0.5), lineWidth: 1.5))
+                } else {
+                    Label(position == .start ? "Start listening" : "Resume listening", systemImage: "play.fill")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(Theme.ground)
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .background(Theme.ink, in: Capsule())
+                }
             }
-            Button { readAlong = true } label: {
-                Text("Read from \(unit.lowercased()) \(position.page + 1)")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.ink)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .overlay(Capsule().stroke(Theme.ink.opacity(0.5), lineWidth: 1.5))
+            if !isAudio {
+                Button { readAlong = true } label: {
+                    Text("Read from \(unit.lowercased()) \(position.page + 1)")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .overlay(Capsule().stroke(Theme.ink.opacity(0.5), lineWidth: 1.5))
+                }
             }
         }
     }

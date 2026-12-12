@@ -33,6 +33,99 @@ struct BookStore {
         FileManager.default.fileExists(atPath: epubURL(for: id).path)
     }
 
+    // MARK: Audiobooks
+
+    /// audio.json: the sound file's name, length, chapters and where the listener is.
+    func audioInfoURL(for id: UUID) -> URL {
+        folder(for: id).appendingPathComponent("audio.json")
+    }
+
+    func isAudio(_ id: UUID) -> Bool {
+        FileManager.default.fileExists(atPath: audioInfoURL(for: id).path)
+    }
+
+    /// The sound file: source.m4b, source.mp3 and so on.
+    func audioFileURL(for id: UUID, info: AudioInfo) -> URL {
+        folder(for: id).appendingPathComponent(info.fileName)
+    }
+
+    func storeAudio(from source: URL, for id: UUID) throws -> String {
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        let ext = source.pathExtension.lowercased()
+        let name = "source.\(ext.isEmpty ? "m4a" : ext)"
+        let dest = folder(for: id).appendingPathComponent(name)
+        if FileManager.default.fileExists(atPath: dest.path) { try FileManager.default.removeItem(at: dest) }
+        try FileManager.default.copyItem(at: source, to: dest)
+        return name
+    }
+
+    /// Nil when there's no audio.json. A damaged one is set aside (never deleted) and reads as none.
+    func loadAudioInfo(for id: UUID) -> AudioInfo? {
+        let url = audioInfoURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        guard let info = try? decoder.decode(AudioInfo.self, from: data) else {
+            let aside = folder(for: id).appendingPathComponent("audio.damaged-\(UUID().uuidString.prefix(8)).json")
+            try? FileManager.default.moveItem(at: url, to: aside)
+            return nil
+        }
+        return info
+    }
+
+    func saveAudioInfo(_ info: AudioInfo, for id: UUID) throws {
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        try encoder.encode(info).write(to: audioInfoURL(for: id), options: [.atomic])
+    }
+
+    // MARK: Pairs and fingerprints
+
+    /// pairs.json: audiobook id to the ebook or PDF it's paired with.
+    var pairsURL: URL { root.appendingPathComponent("pairs.json") }
+
+    func loadPairs() -> [UUID: UUID] {
+        guard let data = try? Data(contentsOf: pairsURL) else { return [:] }
+        guard let raw = try? decoder.decode([String: String].self, from: data) else {
+            setAside(pairsURL)
+            return [:]
+        }
+        var result: [UUID: UUID] = [:]
+        for (k, v) in raw { if let a = UUID(uuidString: k), let t = UUID(uuidString: v) { result[a] = t } }
+        return result
+    }
+
+    func savePairs(_ pairs: [UUID: UUID]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let raw = Dictionary(uniqueKeysWithValues: pairs.map { ($0.key.uuidString, $0.value.uuidString) })
+        try encoder.encode(raw).write(to: pairsURL, options: [.atomic])
+    }
+
+    /// fingerprints.json: each book's source file fingerprint (SHA-256), for spotting duplicates.
+    var fingerprintsURL: URL { root.appendingPathComponent("fingerprints.json") }
+
+    func loadFingerprints() -> [UUID: String] {
+        guard let data = try? Data(contentsOf: fingerprintsURL) else { return [:] }
+        guard let raw = try? decoder.decode([String: String].self, from: data) else {
+            setAside(fingerprintsURL)
+            return [:]
+        }
+        var result: [UUID: String] = [:]
+        for (k, v) in raw { if let id = UUID(uuidString: k) { result[id] = v } }
+        return result
+    }
+
+    func saveFingerprints(_ prints: [UUID: String]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let raw = Dictionary(uniqueKeysWithValues: prints.map { ($0.key.uuidString, $0.value) })
+        try encoder.encode(raw).write(to: fingerprintsURL, options: [.atomic])
+    }
+
+    /// The file a book came from: its PDF, EPUB or sound file.
+    func sourceURL(for id: UUID) -> URL? {
+        if let info = loadAudioInfo(for: id) { return audioFileURL(for: id, info: info) }
+        if isEPUB(id) { return epubURL(for: id) }
+        let pdf = pdfURL(for: id)
+        return FileManager.default.fileExists(atPath: pdf.path) ? pdf : nil
+    }
+
     func jsonURL(for id: UUID) -> URL {
         folder(for: id).appendingPathComponent("book.json")
     }

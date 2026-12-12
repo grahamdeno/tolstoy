@@ -12,6 +12,10 @@ struct LibraryView: View {
     /// otherwise each item's page offers to set one up. Skipped when there's an import problem to read first.
     private func askToConvert(_ outcome: ImportRunner.Outcome) {
         let ids = ImportRunner.needsConverting(outcome, library: library)
+        if !outcome.decisions.isEmpty {
+            dialogs.importDecisions = ImportDecisionList(items: outcome.decisions)
+            return
+        }
         guard !ids.isEmpty, settings.hasAPIKey, outcome.notice == nil else { return }
         claudeAccess(.convert(ids, now: false))
     }
@@ -23,6 +27,7 @@ struct LibraryView: View {
     @State private var showSettings = false
     @State private var showInsights = false
     @State private var importNotice: ImportNotice?
+    @State private var query = ""
     @State private var dialogs = LibraryDialogState()
     @State private var path: [LibraryRoute] = []
 
@@ -31,11 +36,14 @@ struct LibraryView: View {
             Group {
                 if library.books.isEmpty {
                     emptyState
+                } else if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    LibrarySearchResults(query: query)
                 } else {
                     home
                 }
             }
             .background(Theme.ground.ignoresSafeArea())
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Titles and chapters")
             // No word shown at the top; "Library" still names the screen for VoiceOver and the back button.
             .navigationTitle("Library")
             .navigationBarTitleDisplayMode(.inline)
@@ -67,7 +75,7 @@ struct LibraryView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     // On an empty library the center "Add a PDF" button is the only way in.
-                    if Self.showsToolbarAdd(bookCount: library.books.count) {
+                    if Self.showsToolbarAdd(bookCount: library.shelfBooks.count) {
                         Menu {
                             Button("Add PDFs or EPUBs", systemImage: "doc.badge.plus") { showImporter = true }
                             Button("New shelf", systemImage: "books.vertical") { startNewShelf() }
@@ -78,12 +86,12 @@ struct LibraryView: View {
                     }
                 }
             }
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf, .epub], allowsMultipleSelection: true) { result in
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: ImportRunner.contentTypes, allowsMultipleSelection: true) { result in
                 Task { @MainActor in
                     let outcome = await ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
                     shelfSuggestions.suggest(for: outcome.added.map(\.id))
                     // One item opens straight away; several stay on the library so you can see them all.
-                    if outcome.added.count == 1, let only = outcome.added.first { path.append(.book(only.id)) }
+                    if outcome.added.count == 1, outcome.decisions.isEmpty, let only = outcome.added.first { path.append(.book(only.id)) }
                     importNotice = outcome.notice
                     askToConvert(outcome)
                 }
@@ -141,22 +149,39 @@ struct LibraryView: View {
                     .padding(.horizontal, 16)
                 }
 
+                if let book = continueBook {
+                    ContinueCard(book: book)
+                        .padding(.horizontal, 16)
+                }
+
+                ConvertingLine()
+                    .padding(.horizontal, 16)
+
+                if !library.items(.mostWanted).isEmpty {
+                    ShelfRow(title: "Up next", filter: .mostWanted, systemImage: "bookmark", dialogs: $dialogs)
+                }
+
                 if !nowReading.isEmpty {
                     NowReadingCarousel(books: nowReading, dialogs: $dialogs)
                 }
 
-                if !library.items(.mostWanted).isEmpty {
-                    ShelfRow(title: "Want to read", filter: .mostWanted, systemImage: "bookmark", dialogs: $dialogs)
+                if !library.items(.kind(.book)).isEmpty {
+                    ShelfRow(title: "Books", filter: .kind(.book), systemImage: LibraryKind.book.systemImage, dialogs: $dialogs)
                 }
-                ShelfRow(title: "Books", filter: .kind(.book), systemImage: LibraryKind.book.systemImage, dialogs: $dialogs)
-                ShelfRow(title: "Documents", filter: .kind(.document), systemImage: LibraryKind.document.systemImage, dialogs: $dialogs)
+                if !library.items(.kind(.document)).isEmpty {
+                    ShelfRow(title: "Documents", filter: .kind(.document), systemImage: LibraryKind.document.systemImage, dialogs: $dialogs)
+                }
 
                 ForEach(library.shelves) { shelf in
                     ShelfRow(title: shelf.name, filter: .shelf(shelf.id), systemImage: "books.vertical", dialogs: $dialogs, shelf: shelf)
                 }
 
+                if !library.items(.finished).isEmpty {
+                    ShelfRow(title: "Finished", filter: .finished, systemImage: "checkmark.circle", dialogs: $dialogs)
+                }
+
                 LibraryToolList(
-                    count: library.books.count,
+                    count: library.shelfBooks.count,
                     sorting: shelfSuggestions.isWorking,
                     canReorder: library.shelves.count > 1,
                     sort: { claudeAccess(.use(.sortShelves) { shelfSuggestions.suggest(includeDeclined: true) }) },
@@ -169,14 +194,26 @@ struct LibraryView: View {
         }
     }
 
-    /// Items for the carousel: most recently opened first, then anything else with converted pages.
-    private var nowReading: [Book] {
-        let opened = library.books
+    /// Unfinished books, most recently opened first, then anything else with converted pages.
+    private var inProgress: [Book] {
+        let opened = library.shelfBooks
+            .filter { !library.isFinished($0.id) }
             .compactMap { book in library.lastOpened[book.id].map { (book, $0) } }
             .sorted { $0.1 > $1.1 }
             .map(\.0)
-        let rest = library.books.filter { $0.convertedCount > 0 && library.lastOpened[$0.id] == nil }
-        return Array((opened + rest).prefix(10))
+        let rest = library.shelfBooks.filter { $0.convertedCount > 0 && library.lastOpened[$0.id] == nil && !library.isFinished($0.id) }
+        return opened + rest
+    }
+
+    /// The book in the large Continue card: the one opened last.
+    private var continueBook: Book? {
+        guard let first = inProgress.first, library.lastOpened[first.id] != nil else { return nil }
+        return first
+    }
+
+    /// The carousel: the rest of what's in progress, after the Continue card's book.
+    private var nowReading: [Book] {
+        Array(inProgress.drop { $0.id == continueBook?.id }.prefix(10))
     }
 
     private func startNewShelf() {
@@ -347,5 +384,164 @@ struct LibraryToolList: View {
         .padding(.horizontal, 12)
         .frame(minHeight: 52)
         .contentShape(Rectangle())
+    }
+}
+
+/// The large card at the top of the home screen: the book you're in, with Resume.
+struct ContinueCard: View {
+    let book: Book
+    @Environment(Library.self) private var library
+    @Environment(SpeechPlayer.self) private var player
+
+    var body: some View {
+        let narratorID = library.pairedAudio(forText: book.id)
+        let listeningID = narratorID.flatMap { player.isActive(for: $0) ? $0 : nil } ?? book.id
+        let active = player.isActive(for: listeningID)
+        let playing = active && player.isPlaying
+        let position = player.isActive(for: book.id) ? player.position : book.position
+        let place = library.section(for: book.id, page: position.page)?.section.title
+            ?? "\(library.unitName(for: book.id)) \(position.page + 1)"
+        HStack(spacing: 14) {
+            NavigationLink(value: LibraryRoute.book(book.id)) {
+                HStack(spacing: 14) {
+                    BookCover(title: book.title, pdfURL: library.pdfURL(for: book.id), width: 74)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Continue")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                        Text(book.title)
+                            .font(.system(.headline, design: .serif))
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(2)
+                        Text(place)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondary)
+                            .lineLimit(1)
+                        ProgressView(value: Double(position.page + 1), total: Double(max(book.pageCount, 1)))
+                            .tint(Theme.accent)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Continue \(book.title), \(place)")
+            Button {
+                if active {
+                    player.toggle(bookID: listeningID)
+                } else if narratorID != nil, let start = library.narratorStart(forText: book.id) {
+                    player.playNarrator(bookID: start.audioID, atSeconds: start.seconds)
+                } else {
+                    player.play(bookID: book.id)
+                }
+            } label: {
+                Image(systemName: playing ? "pause.fill" : "play.fill")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(Theme.ground)
+                    .frame(width: 56, height: 56)
+                    .background(Theme.ink, in: Circle())
+            }
+            .disabled(book.convertedCount == 0)
+            .accessibilityLabel(playing ? "Pause" : "Resume listening")
+        }
+        .padding(14)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+}
+
+/// One line while a book converts: which book and how far along. Taps open the book.
+struct ConvertingLine: View {
+    @Environment(Library.self) private var library
+    @Environment(ConversionQueue.self) private var conversion
+
+    var body: some View {
+        if let id = conversion.activeBookID, let book = library.book(id: id) {
+            NavigationLink(value: LibraryRoute.book(id)) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Converting \(book.title)")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(1)
+                        Spacer()
+                        Text("\(book.convertedCount) of \(book.pageCount)")
+                            .font(.footnote.monospacedDigit())
+                            .foregroundStyle(Theme.secondary)
+                    }
+                    ProgressView(value: Double(book.convertedCount), total: Double(max(book.pageCount, 1)))
+                        .tint(Theme.accent)
+                }
+                .padding(12)
+                .frame(minHeight: 44)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Converting \(book.title), \(book.convertedCount) of \(book.pageCount) pages")
+        }
+    }
+}
+
+/// Search across titles and chapter titles.
+struct LibrarySearchResults: View {
+    let query: String
+    @Environment(Library.self) private var library
+
+    struct Hit: Identifiable {
+        let id: String
+        let bookID: UUID
+        let title: String
+        let detail: String?
+    }
+
+    var body: some View {
+        let hits = Self.hits(query: query, library: library)
+        List {
+            if hits.isEmpty {
+                Text("Nothing in your library matches \"\(query)\".")
+                    .foregroundStyle(Theme.secondary)
+            }
+            ForEach(hits) { hit in
+                NavigationLink(value: LibraryRoute.book(hit.bookID)) {
+                    HStack(spacing: 12) {
+                        BookCover(title: hit.title, pdfURL: library.pdfURL(for: hit.bookID), width: 36)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(hit.title).foregroundStyle(Theme.ink)
+                            if let detail = hit.detail {
+                                Text(detail).font(.footnote).foregroundStyle(Theme.secondary)
+                            }
+                        }
+                    }
+                    .frame(minHeight: 44)
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+    }
+
+    @MainActor
+    static func hits(query: String, library: Library, limit: Int = 60) -> [Hit] {
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        guard !needle.isEmpty else { return [] }
+        func matches(_ text: String) -> Bool {
+            text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        }
+        var result: [Hit] = []
+        for book in library.shelfBooks where matches(book.title) {
+            result.append(Hit(id: "t-\(book.id)", bookID: book.id, title: book.title,
+                              detail: library.isAudio(book.id) ? "Audiobook" : nil))
+        }
+        for book in library.shelfBooks where library.hasChapters(book.id) {
+            for section in library.sections(for: book.id) where matches(section.title) {
+                result.append(Hit(id: "c-\(book.id)-\(section.pages.lowerBound)", bookID: book.id,
+                                  title: book.title, detail: section.title))
+                if result.count >= limit { return result }
+            }
+        }
+        return Array(result.prefix(limit))
     }
 }
