@@ -475,6 +475,14 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Before the first TestFlight build with CarPlay, Grok enables the CarPlay Audio App capability on the
   com.grahamdeno.tolstoy App ID (Apple's email of 2026-12-12 grants it to the account).
 
+## v0.18.0 Tap a word to listen from it (approved by Graham 2026-12-12)
+
+- **Story.** As a reader, I want to tap a word and hear the book from that word, so I can start listening exactly
+  where my eyes are.
+  - Given the reader, when I tap a word, then listening starts at the start of that word, with read-along marks in
+    place. Double tap still listens from the start of the paragraph; touch and hold still opens the menu.
+  - A tap below the text or between paragraphs listens from the paragraph's start.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.
