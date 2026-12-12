@@ -140,7 +140,14 @@ final class Library {
         // Two of the same thing at the same spot within a few seconds (pause, play, pause) is noise.
         if let last = log.first, last.kind == event.kind, last.position == event.position,
            event.date.timeIntervalSince(last.date) < 5 { return }
-        log.insert(event, at: 0)
+        if event.kind == .moved, let last = log.first, last.kind == .moved, event.date.timeIntervalSince(last.date) < 10 {
+            // Several quick skips are one move, from where they started.
+            var merged = event
+            merged.from = last.from
+            log[0] = merged
+        } else {
+            log.insert(event, at: 0)
+        }
         if log.count > ListenEvent.keep { log.removeLast(log.count - ListenEvent.keep) }
         logs[bookID] = log
         logVersion += 1
@@ -148,6 +155,7 @@ final class Library {
     }
 
     func clearLog(for bookID: UUID) {
+        guard book(id: bookID) != nil else { return }
         logs[bookID] = []
         logVersion += 1
         try? store.saveLog([], for: bookID)

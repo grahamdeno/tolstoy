@@ -108,7 +108,10 @@ struct BookPageView: View {
                 })
             }
         }
-        .navigationDestination(isPresented: $readAlong) { BookView(bookID: bookID) }
+        .navigationDestination(isPresented: $readAlong) {
+            // Closing the book page also closes the reader above it.
+            BookView(bookID: bookID, onDeleted: { dismiss() })
+        }
         .fullScreenCover(isPresented: $showPlayer) {
             PlayerView(bookID: bookID, onReadAlong: { readAlong = true }, onDeleted: { dismiss() })
         }

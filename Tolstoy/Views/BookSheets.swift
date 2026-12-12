@@ -26,6 +26,7 @@ struct BookMoreItems: View {
     let askReconvert: () -> Void
     let askDelete: () -> Void
 
+    @Environment(ConversionQueue.self) private var conversion
     @Environment(Library.self) private var library
     @Environment(SpeechPlayer.self) private var player
 
@@ -68,6 +69,7 @@ struct BookMoreItems: View {
             }
             if book.convertedCount > 0 && !library.isEPUB(bookID) {
                 Button("Convert again with pictures", systemImage: "arrow.triangle.2.circlepath", action: askReconvert)
+                    .disabled(conversion.isConverting(bookID) || conversion.isWaiting(bookID) || library.isReconverting(bookID))
             }
             Button("Shadow study", systemImage: "list.number") { open(.shadow) }
             Button("Voice", systemImage: "waveform") { open(.voice) }
@@ -271,6 +273,7 @@ struct FindInBookSheet: View {
     @State private var query = ""
     @State private var results: [BookSearch.Match] = []
     @State private var searched = false
+    @State private var searching = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -283,8 +286,10 @@ struct FindInBookSheet: View {
                         .onSubmit(search)
                         .frame(minHeight: 44)
                 }
-                if searched {
-                    Section(results.isEmpty ? "No matches" : "\(results.count)\(results.count == BookSearch.limit ? "+" : "") matches") {
+                if searching {
+                    HStack(spacing: 8) { ProgressView(); Text("Searching…").foregroundStyle(Theme.secondary) }
+                } else if searched {
+                    Section(BookSearch.countLabel(results.count)) {
                         ForEach(results) { match in
                             Button { go(to: match.position) } label: {
                                 VStack(alignment: .leading, spacing: 4) {
@@ -314,8 +319,14 @@ struct FindInBookSheet: View {
 
     private func search() {
         guard let book = library.book(id: bookID) else { return }
-        results = BookSearch.find(query, in: book)
-        searched = true
+        let needle = query
+        searching = true
+        Task { @MainActor in
+            let found = await Task.detached(priority: .userInitiated) { BookSearch.find(needle, in: book) }.value
+            results = found
+            searched = true
+            searching = false
+        }
     }
 
     private func go(to position: ReadingPosition) {
@@ -336,6 +347,14 @@ enum BookSearch {
     }
 
     static let limit = 200
+
+    static func countLabel(_ n: Int) -> String {
+        switch n {
+        case 0: return "No matches"
+        case 1: return "1 match"
+        default: return "\(n)\(n == limit ? "+" : "") matches"
+        }
+    }
 
     /// Paragraphs containing the words, ignoring case and accents, in book order. Searches only on the phone.
     static func find(_ query: String, in book: Book) -> [Match] {

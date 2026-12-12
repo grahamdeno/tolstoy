@@ -228,8 +228,8 @@ struct PlayerView: View {
         }
         .sheet(item: $sheet) { which in which.view(bookID: bookID) }
         .bookActionAlerts(bookID: bookID, confirmReconvert: $confirmReconvert, confirmDelete: $confirmDelete) {
-            dismiss()
-            onDeleted?()
+            // Close the screen behind first; the player goes with it. With nothing behind, just close the player.
+            if let onDeleted { onDeleted() } else { dismiss() }
         }
         .sheet(item: $chatOpen) { opening in
             ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote,

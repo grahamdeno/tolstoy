@@ -59,3 +59,24 @@ final class ListenLogTests: XCTestCase {
         XCTAssertTrue(names.contains { $0.hasPrefix("log.damaged-") })
     }
 }
+
+@MainActor
+final class ListenLogMergeTests: XCTestCase {
+    func testQuickSkipsMergeIntoOneMove() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BookStore(root: root)
+        try store.save(Book(title: "A", pageCount: 3))
+        let library = Library(store: store)
+        let id = try XCTUnwrap(library.books.first?.id)
+        let now = Date()
+        library.record(ListenEvent(kind: .moved, date: now, position: .init(page: 0, chunk: 1), from: .start), for: id)
+        library.record(ListenEvent(kind: .moved, date: now.addingTimeInterval(3), position: .init(page: 0, chunk: 2), from: .init(page: 0, chunk: 1)), for: id)
+        let log = library.listenLog(for: id)
+        XCTAssertEqual(log.count, 1)
+        XCTAssertEqual(log.first?.from, .start)
+        XCTAssertEqual(log.first?.position, .init(page: 0, chunk: 2))
+        XCTAssertEqual(BookSearch.countLabel(1), "1 match")
+        XCTAssertEqual(BookSearch.countLabel(BookSearch.limit), "\(BookSearch.limit)+ matches")
+    }
+}

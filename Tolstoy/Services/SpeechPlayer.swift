@@ -25,6 +25,8 @@ final class SpeechPlayer: NSObject {
     @ObservationIgnored private var speakingSince: Date?
     @ObservationIgnored private var stoppedByTimerAt: Date?
     @ObservationIgnored private let shakes = ShakeWatcher()
+    /// Set while the sleep timer pauses, so the log shows "Sleep timer stopped" rather than a pause as well.
+    @ObservationIgnored private var pausingForTimer = false
 
     private let synthesizer = AVSpeechSynthesizer()
     @ObservationIgnored private var currentUtterance: AVSpeechUtterance?
@@ -82,7 +84,7 @@ final class SpeechPlayer: NSObject {
         isPlaying = false
         pausedAt = Date()
         accountListening()
-        if let bookID { library.record(ListenEvent(kind: .pause, position: position), for: bookID) }
+        if let bookID, !pausingForTimer { library.record(ListenEvent(kind: .pause, position: position), for: bookID) }
         updateNowPlaying()
     }
 
@@ -200,7 +202,9 @@ final class SpeechPlayer: NSObject {
         sleepRemaining = nil
         timerTask?.cancel()
         stoppedByTimerAt = Date()
+        pausingForTimer = true
         pause()
+        pausingForTimer = false
         if let bookID { library.record(ListenEvent(kind: .timerStopped, position: position), for: bookID) }
         notice = "The sleep timer stopped listening."
         // Keep listening for a shake for five minutes, then rest the sensor.
