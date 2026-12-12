@@ -107,31 +107,17 @@ struct LibraryView: View {
                 }
 
                 if !nowReading.isEmpty {
-                    NowReadingCarousel(books: nowReading)
+                    NowReadingCarousel(books: nowReading, dialogs: $dialogs)
                 }
 
                 if !library.items(.mostWanted).isEmpty {
-                    ShelfRow(title: "Most wanted", filter: .mostWanted, systemImage: "plus.circle")
+                    ShelfRow(title: "Most wanted", filter: .mostWanted, systemImage: "plus.circle", dialogs: $dialogs)
                 }
-                ShelfRow(title: "Books", filter: .kind(.book), systemImage: LibraryKind.book.systemImage)
-                ShelfRow(title: "Documents", filter: .kind(.document), systemImage: LibraryKind.document.systemImage)
+                ShelfRow(title: "Books", filter: .kind(.book), systemImage: LibraryKind.book.systemImage, dialogs: $dialogs)
+                ShelfRow(title: "Documents", filter: .kind(.document), systemImage: LibraryKind.document.systemImage, dialogs: $dialogs)
 
                 ForEach(library.shelves) { shelf in
-                    ShelfRow(title: shelf.name, filter: .shelf(shelf.id), systemImage: "books.vertical")
-                        .contextMenu {
-                            Button("Rename shelf", systemImage: "pencil") {
-                                dialogs.renameShelfName = shelf.name
-                                dialogs.renamingShelfID = shelf.id
-                            }
-                            Button("Delete shelf", systemImage: "trash", role: .destructive) {
-                                dialogs.pendingShelfDelete = shelf
-                            }
-                        }
-                        .accessibilityAction(named: "Rename shelf") {
-                            dialogs.renameShelfName = shelf.name
-                            dialogs.renamingShelfID = shelf.id
-                        }
-                        .accessibilityAction(named: "Delete shelf") { dialogs.pendingShelfDelete = shelf }
+                    ShelfRow(title: shelf.name, filter: .shelf(shelf.id), systemImage: "books.vertical", dialogs: $dialogs, shelf: shelf)
                 }
 
                 HStack(spacing: 12) {
