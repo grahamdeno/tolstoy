@@ -24,7 +24,7 @@ enum LibraryFilter: Hashable {
     case all
     case kind(LibraryKind)
     case shelf(UUID)
-    /// Books plussed at least once, most wanted first.
+    /// The want-to-read list, in the reader's order.
     case mostWanted
 
     static func items(_ books: [Book], filter: LibraryFilter, shelves: [Shelf], kindOf: (Book) -> LibraryKind,
@@ -50,7 +50,7 @@ enum LibraryRoute: Hashable {
     case collection(LibraryFilter)
 }
 
-/// How a list of books is ordered. Most wanted is the default.
+/// How a list of books is ordered. Want-to-read order is the default.
 enum LibrarySort: String, CaseIterable, Identifiable {
     case mostWanted, recentlyAdded, title
 
@@ -58,13 +58,13 @@ enum LibrarySort: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .mostWanted: return "Most wanted"
+        case .mostWanted: return "Want to read"
         case .recentlyAdded: return "Recently added"
         case .title: return "Title"
         }
     }
 
-    /// Most wanted: highest count first, ties newest first. Books come in newest-first order already.
+    /// Want to read: the reader's order first (highest score), then the rest newest first. Books come in newest-first order already.
     static func sorted(_ books: [Book], by sort: LibrarySort, wants: [UUID: Int]) -> [Book] {
         switch sort {
         case .recentlyAdded:
@@ -77,5 +77,53 @@ enum LibrarySort: String, CaseIterable, Identifiable {
                 return wa != wb ? wa > wb : a.offset < b.offset
             }.map(\.element)
         }
+    }
+}
+
+/// The want-to-read list: an ordered list of book ids, first is wanted most.
+/// Ranking only ever compares a book with the one just above it.
+enum WantList {
+    /// Higher is wanted more, so sorts that put the highest first keep the reader's order.
+    static func scores(_ order: [UUID]) -> [UUID: Int] {
+        var result: [UUID: Int] = [:]
+        for (i, id) in order.enumerated() { result[id] = order.count - i }
+        return result
+    }
+
+    /// The first order from the old "+" counts: most plussed first, ties in library order (newest first).
+    static func seed(fromCounts counts: [UUID: Int], books: [Book]) -> [UUID] {
+        books.enumerated()
+            .filter { (counts[$0.element.id] ?? 0) > 0 }
+            .sorted { a, b in
+                let ca = counts[a.element.id] ?? 0, cb = counts[b.element.id] ?? 0
+                return ca != cb ? ca > cb : a.offset < b.offset
+            }
+            .map(\.element.id)
+    }
+
+    static func above(_ id: UUID, in order: [UUID]) -> UUID? {
+        guard let i = order.firstIndex(of: id), i > 0 else { return nil }
+        return order[i - 1]
+    }
+
+    static func below(_ id: UUID, in order: [UUID]) -> UUID? {
+        guard let i = order.firstIndex(of: id), i + 1 < order.count else { return nil }
+        return order[i + 1]
+    }
+
+    /// The order with two books' places swapped. Nil when either isn't listed.
+    static func swapping(_ a: UUID, _ b: UUID, in order: [UUID]) -> [UUID]? {
+        guard let i = order.firstIndex(of: a), let j = order.firstIndex(of: b) else { return nil }
+        var result = order
+        result.swapAt(i, j)
+        return result
+    }
+
+    /// The order with this book swapped with the one above it. Nil at the top or when it isn't listed.
+    static func movingUp(_ id: UUID, in order: [UUID]) -> [UUID]? {
+        guard let i = order.firstIndex(of: id), i > 0 else { return nil }
+        var result = order
+        result.swapAt(i, i - 1)
+        return result
     }
 }

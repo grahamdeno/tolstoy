@@ -69,7 +69,7 @@ struct NotesView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
             .sheet(item: $chatOpen) { opening in
-                ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote)
+                ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote).claudeAccessGate()
             }
             .sheet(isPresented: $revisiting) { RevisitView() }
             .task { canRevisit = !library.revisitPicks(count: 1).isEmpty }

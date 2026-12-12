@@ -2,8 +2,13 @@ import SwiftUI
 
 extension PlayerSheet {
     /// The sheet's screen. Shared by the player and the book page.
-    @MainActor @ViewBuilder
+    @MainActor
     func view(bookID: UUID) -> some View {
+        screen(bookID: bookID).claudeAccessGate()
+    }
+
+    @MainActor @ViewBuilder
+    private func screen(bookID: UUID) -> some View {
         switch self {
         case .contents: ContentsSheet(bookID: bookID)
         case .notes: NotesView(bookID: bookID)
@@ -15,6 +20,7 @@ extension PlayerSheet {
         case .details: DetailsSheet(bookID: bookID)
         case .log: ListenLogSheet(bookID: bookID)
         case .find: FindInBookSheet(bookID: bookID)
+        case .rank: WantRankView(bookID: bookID)
         }
     }
 }
@@ -54,7 +60,14 @@ struct BookMoreItems: View {
             } label: {
                 Label("Move to shelf", systemImage: "books.vertical")
             }
-            Button("Want to read more (+\(library.wantCount(bookID)))", systemImage: "plus.circle") { library.plusOne(bookID) }
+            if library.isWanted(bookID) {
+                if library.wantAbove(bookID) != nil {
+                    Button("Rank in Want to read", systemImage: "arrow.up.arrow.down") { open(.rank) }
+                }
+                Button("Remove from Want to read", systemImage: "bookmark.slash") { library.toggleWant(bookID) }
+            } else {
+                Button("Add to Want to read", systemImage: "bookmark") { library.toggleWant(bookID) }
+            }
             let other: LibraryKind = library.kind(of: book) == .book ? .document : .book
             Button("Mark as \(other.title.lowercased())", systemImage: other.systemImage) { library.setKind(other, for: bookID) }
             Divider()
@@ -90,18 +103,15 @@ struct BookActionAlerts: ViewModifier {
     @Environment(Library.self) private var library
     @Environment(ConversionQueue.self) private var conversion
     @Environment(SpeechPlayer.self) private var player
+    @Environment(\.claudeAccess) private var claudeAccess
 
     func body(content: Content) -> some View {
         content
-            .alert("Convert again with pictures?", isPresented: $confirmReconvert) {
-                Button("Convert again") {
-                    if player.isActive(for: bookID) { player.stop() }
-                    library.startReconvert(bookID: bookID)
-                    conversion.start(bookID: bookID)
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Every page is sent to Claude again, at about the same cost as the first time. Nothing is erased: each page keeps its current text until its new version is ready. Your place in the book is kept.")
+            .onChange(of: confirmReconvert) { _, asked in
+                // The price check and permission come from the gate.
+                guard asked else { return }
+                confirmReconvert = false
+                claudeAccess(.convert([bookID], now: true, again: true))
             }
             .alert("Delete this item?", isPresented: $confirmDelete) {
                 Button("Delete", role: .destructive) {
@@ -159,7 +169,7 @@ struct DetailsSheet: View {
                         LabeledContent("Shelf", value: library.shelf(containing: bookID)?.name ?? "None")
                         LabeledContent("Added", value: book.createdAt.formatted(date: .abbreviated, time: .omitted))
                         LabeledContent("From", value: library.isEPUB(bookID) ? "EPUB" : "Scanned PDF")
-                        LabeledContent("Want to read", value: library.wantCount(bookID) > 0 ? "+\(library.wantCount(bookID))" : "Not counted")
+                        LabeledContent("Want to read", value: library.wantRank(bookID).map { "Number \($0)" } ?? "Not on the list")
                         LabeledContent("Finished", value: library.isFinished(bookID) ? "Yes" : "Not yet")
                         LabeledContent("Notes", value: "\(library.notes(for: bookID).count)")
                     }

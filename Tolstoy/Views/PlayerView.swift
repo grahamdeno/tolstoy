@@ -123,7 +123,7 @@ struct MiniPlayer: View {
 
 /// Which sheet the player has open.
 enum PlayerSheet: String, Identifiable {
-    case contents, notes, story, timer, voice, shadow, reading, details, log, find
+    case contents, notes, story, timer, voice, shadow, reading, details, log, find, rank
     var id: String { rawValue }
 }
 
@@ -199,6 +199,7 @@ struct PlayerView: View {
                             dismiss()
                             onReadAlong?()
                         }
+                        OneTimeTip(tip: .playerVoice)
                         if active, let notice = player.notice {
                             Text(notice)
                                 .font(.footnote)
@@ -238,7 +239,7 @@ struct PlayerView: View {
         }
         .sheet(item: $chatOpen) { opening in
             ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote,
-                     initialPersona: opening.persona)
+                     initialPersona: opening.persona).claudeAccessGate()
         }
     }
 

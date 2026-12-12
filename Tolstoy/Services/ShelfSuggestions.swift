@@ -128,7 +128,8 @@ final class ShelfSuggestionQueue {
     /// Plans shelves for every book on no shelf (or just `bookIDs`). Books declined before are left out
     /// unless `includeDeclined` is set, as it is for the Sort my library button.
     func suggest(for bookIDs: [UUID]? = nil, includeDeclined: Bool = false) {
-        guard task == nil, let key = Keychain.readAPIKey() else { return }
+        // Nothing is sent until the reader has agreed to send to Anthropic.
+        guard task == nil, settings.sendsToAnthropic, let key = Keychain.readAPIKey() else { return }
         let pendingIDs = Set(pending.flatMap(\.bookIDs))
         let candidates = (bookIDs.map { ids in library.books.filter { ids.contains($0.id) } } ?? library.books)
             .filter { book in
