@@ -36,12 +36,7 @@ struct CollectionView: View {
                 LazyVGrid(columns: columns, spacing: 18) {
                     ForEach(items) { book in
                         WantableCover(book: book)
-                        .contextMenu { itemMenu(book) }
-                        .accessibilityAction(named: "Move to shelf") { dialogs.movingBook = book }
-                        .accessibilityAction(named: library.kind(of: book) == .book ? "Mark as document" : "Mark as book") {
-                            toggleKind(book)
-                        }
-                        .accessibilityAction(named: "Remove") { dialogs.pendingDelete = book }
+                            .coverActions(book, dialogs: $dialogs)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -143,23 +138,6 @@ struct CollectionView: View {
         case .kind(let kind): return "No \(kind.pluralTitle.lowercased()) yet. Anything you add here is filed as a \(kind.title.lowercased())."
         case .shelf: return "Nothing on this shelf yet."
         }
-    }
-
-    @ViewBuilder
-    private func itemMenu(_ book: Book) -> some View {
-        WantMenu(bookID: book.id)
-        ShelfMenu(book: book, dialogs: $dialogs)
-        Button {
-            toggleKind(book)
-        } label: {
-            let other: LibraryKind = library.kind(of: book) == .book ? .document : .book
-            Label("Mark as \(other.title.lowercased())", systemImage: other.systemImage)
-        }
-        Button("Remove", systemImage: "trash", role: .destructive) { dialogs.pendingDelete = book }
-    }
-
-    private func toggleKind(_ book: Book) {
-        library.setKind(library.kind(of: book) == .book ? .document : .book, for: book.id)
     }
 }
 
@@ -302,6 +280,47 @@ struct ShelfMenu: View {
     }
 }
 
+// MARK: Long press on any cover
+
+/// The same long-press menu wherever a cover appears: want less, move to a shelf (or a new one),
+/// mark as book or document, and delete. Each is also a VoiceOver action.
+private struct CoverActions: ViewModifier {
+    let book: Book
+    @Binding var dialogs: LibraryDialogState
+    @Environment(Library.self) private var library
+
+    private var otherKind: LibraryKind { library.kind(of: book) == .book ? .document : .book }
+
+    func body(content: Content) -> some View {
+        content
+            .contextMenu {
+                WantMenu(bookID: book.id)
+                ShelfMenu(book: book, dialogs: $dialogs)
+                Button("Mark as \(otherKind.title.lowercased())", systemImage: otherKind.systemImage) {
+                    library.setKind(otherKind, for: book.id)
+                }
+                Divider()
+                Button("Delete", systemImage: "trash", role: .destructive) { dialogs.pendingDelete = book }
+            }
+            .accessibilityAction(named: "Move to shelf") { dialogs.movingBook = book }
+            .accessibilityAction(named: "Move to a new shelf") {
+                dialogs.newShelfName = ""
+                dialogs.shelfForNewBook = book
+                dialogs.creatingShelf = true
+            }
+            .accessibilityAction(named: "Mark as \(otherKind.title.lowercased())") {
+                library.setKind(otherKind, for: book.id)
+            }
+            .accessibilityAction(named: "Delete") { dialogs.pendingDelete = book }
+    }
+}
+
+extension View {
+    func coverActions(_ book: Book, dialogs: Binding<LibraryDialogState>) -> some View {
+        modifier(CoverActions(book: book, dialogs: dialogs))
+    }
+}
+
 // MARK: Shared dialogs
 
 struct LibraryDialogState {
@@ -326,11 +345,11 @@ private struct LibraryDialogs: ViewModifier {
     func body(content: Content) -> some View {
         content
             .alert(
-                "Remove this item?",
+                "Delete this item?",
                 isPresented: Binding(get: { state.pendingDelete != nil }, set: { if !$0 { state.pendingDelete = nil } }),
                 presenting: state.pendingDelete
             ) { book in
-                Button("Remove", role: .destructive) {
+                Button("Delete", role: .destructive) {
                     conversion.remove(bookID: book.id)
                     if player.isActive(for: book.id) { player.stop() }
                     library.delete(bookID: book.id)
