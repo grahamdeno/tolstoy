@@ -278,10 +278,9 @@ struct SettingsView: View {
                         restoreCandidate = RestoreCandidate(folder: found.folder, marker: marker, adoptAfterwards: true)
                     }
                 }
-                if !library.books.isEmpty {
+                if !library.books.isEmpty && !backup.isWorking {
                     Button("Replace it with this library", role: .destructive) {
-                        backup.adopt(folder: found.folder)
-                        backup.backUpNow(library: library)
+                        if backup.adopt(folder: found.folder) { backup.backUpNow(library: library) }
                     }
                 }
                 Button("Cancel", role: .cancel) {}

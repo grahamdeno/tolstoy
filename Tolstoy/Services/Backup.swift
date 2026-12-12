@@ -155,7 +155,8 @@ enum Backup {
     /// (one not downloaded yet, or a first backup that was interrupted).
     static func holdsBooks(_ folder: URL) -> Bool {
         let target = folder.lastPathComponent == folderName ? folder : folder.appendingPathComponent(folderName, isDirectory: true)
-        return bookCount(in: target) > 0
+        // Any file at all in "Tolstoy Backup" counts, so an interrupted first backup is never mirrored over.
+        return bookCount(in: target) > 0 || !files(under: target).isEmpty
     }
 
     static func bookCount(in root: URL) -> Int {
@@ -217,19 +218,23 @@ final class BackupRunner {
         defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
         if let found = Backup.marker(in: folder) { return .backup(found.marker) }
         if Backup.holdsBooks(folder) { return .backup(nil) }
-        adopt(folder: folder)
-        backUpNow(library: library)
+        if adopt(folder: folder) { backUpNow(library: library) }
         return .none
     }
 
     /// Remembers a folder as the place backups go: after "Replace it with this library", or after restoring from it.
-    func adopt(folder: URL) {
+    @discardableResult
+    func adopt(folder: URL) -> Bool {
         let scoped = folder.startAccessingSecurityScopedResource()
         defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
-        guard let data = try? folder.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) else { return }
+        guard let data = try? folder.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) else {
+            lastError = "Tolstoy couldn't keep access to that folder. Choose it again, or pick another."
+            return false
+        }
         defaults.set(data, forKey: Keys.bookmark)
         defaults.set(folder.lastPathComponent, forKey: Keys.name)
         folderName = folder.lastPathComponent
+        return true
     }
 
     func backUpIfDue(library: Library) {
