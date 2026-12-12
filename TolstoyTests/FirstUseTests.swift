@@ -83,7 +83,7 @@ final class WantListTests: XCTestCase {
         let store = BookStore(root: root)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try Data("not json".utf8).write(to: store.wantOrderURL)
-        XCTAssertEqual(store.loadWantOrder(), [])
+        XCTAssertNil(store.loadWantOrder(), "set aside, then seeded again from the old counts")
         let files = try FileManager.default.contentsOfDirectory(atPath: root.path)
         XCTAssertTrue(files.contains { $0.hasPrefix("want-order") && $0 != "want-order.json" }, "set aside: \(files)")
     }
