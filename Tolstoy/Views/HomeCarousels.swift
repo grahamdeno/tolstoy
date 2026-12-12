@@ -4,6 +4,7 @@ import SwiftUI
 /// and a play button that resumes listening without opening the book.
 struct NowReadingCarousel: View {
     let books: [Book]
+    @Binding var dialogs: LibraryDialogState
 
     @Environment(Library.self) private var library
     @Environment(SpeechPlayer.self) private var player
@@ -20,6 +21,7 @@ struct NowReadingCarousel: View {
                 LazyHStack(spacing: 18) {
                     ForEach(books) { book in
                         NowReadingCard(book: book)
+                            .coverActions(book, dialogs: $dialogs)
                             .scrollTransition(.interactive, axis: .horizontal) { content, phase in
                                 content
                                     .scaleEffect(reduceMotion ? 1 : (phase.isIdentity ? 1 : 0.82))
@@ -108,6 +110,9 @@ struct ShelfRow: View {
     let title: String
     let filter: LibraryFilter
     let systemImage: String
+    @Binding var dialogs: LibraryDialogState
+    /// For a reader's own shelf: rename and delete sit on a long press of the heading, so covers keep their own menu.
+    var shelf: Shelf? = nil
 
     @Environment(Library.self) private var library
     @Environment(ConversionQueue.self) private var conversion
@@ -137,8 +142,28 @@ struct ShelfRow: View {
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 16)
+            .contextMenu {
+                if let shelf {
+                    Button("Rename shelf", systemImage: "pencil") {
+                        dialogs.renameShelfName = shelf.name
+                        dialogs.renamingShelfID = shelf.id
+                    }
+                    Button("Delete shelf", systemImage: "trash", role: .destructive) {
+                        dialogs.pendingShelfDelete = shelf
+                    }
+                }
+            }
             .accessibilityLabel("\(title), \(items.count) \(items.count == 1 ? "item" : "items"). See all")
             .accessibilityAddTraits(.isHeader)
+            .accessibilityActions {
+                if let shelf {
+                    Button("Rename shelf") {
+                        dialogs.renameShelfName = shelf.name
+                        dialogs.renamingShelfID = shelf.id
+                    }
+                    Button("Delete shelf") { dialogs.pendingShelfDelete = shelf }
+                }
+            }
 
             if items.isEmpty {
                 Text(emptyText)
@@ -150,7 +175,7 @@ struct ShelfRow: View {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(items) { book in
                             WantableCover(book: book, width: 104)
-                                .contextMenu { WantMenu(bookID: book.id) }
+                                .coverActions(book, dialogs: $dialogs)
                         }
                     }
                     .scrollTargetLayout()

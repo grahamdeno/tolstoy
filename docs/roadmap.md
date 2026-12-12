@@ -276,6 +276,17 @@ Graham found the Apple Intelligence suggestions put books on the wrong shelves. 
   library open, since each run costs a little on the reader's key.
 - Privacy: titles and short openings go to Anthropic for this. Apple Intelligence is no longer used.
 
+## v0.9.5 Long press on any cover (approved 2026-12-11)
+
+As a reader, I want to long-press any cover, wherever it appears, to delete the item or move it to a shelf or a new
+shelf, so I can tidy the library without opening a grid first.
+
+- The same menu on every cover: Now reading, the home screen rows, and every grid. It holds Want this less (when
+  counted), Move to shelf (each shelf, Take off shelf, New shelf…), Mark as book or document, and Delete (asks first).
+- Rename shelf and Delete shelf move to a long press on the shelf's heading, so covers keep their own menu.
+- VoiceOver: Move to shelf, Move to a new shelf, Mark as…, and Delete on every cover; Rename and Delete shelf on the heading.
+- "Remove" is now "Delete" in the menu and its confirmation.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.
