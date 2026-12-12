@@ -327,6 +327,11 @@ too; EPUB import off the main thread; reading time no longer counts listening; s
 about a second; darker top of the cover backdrop (AA); 44 pt targets; the sleep timer stops with the player; pausing
 when headphones are unplugged; wording for the key, shelf sorting and privacy; shadow study offered only for books.
 
+**Decision 2026-12-11:** shelf sorting stays automatic when books are added (Graham), as well as on Sort.
+
+**CarPlay:** requested from Apple 2026-12-11 (request 59C5A42YKL). No build with CarPlay goes to App Store Connect,
+TestFlight included, until Apple approves in writing.
+
 **Real chapters for scanned books:** as a reader of a scanned book, I want to move by chapter, not by page.
 - Chapters are found on the phone from headings at the top of each converted page ("Chapter 5", "CHAPTER V",
   "Book One", "Part II", a Roman numeral alone), skipping contents pages, and found again as more pages convert.
