@@ -23,7 +23,7 @@ jobs:
       - name: Guard self-test
         run: bash scripts/privacy-guard.sh --self-test
       - name: Guard
-        run: bash scripts/privacy-guard.sh Tolstoy
+        run: bash scripts/privacy-guard.sh Tolstoy && bash scripts/privacy-guard.sh TolstoyWidgets && bash scripts/privacy-guard.sh Shared
 
   upload:
     needs: privacy-guard
@@ -84,6 +84,17 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             | tee archive.log | grep -E '(error:|warning: .*signing|ARCHIVE)' || true
           grep -q "ARCHIVE SUCCEEDED" archive.log
+
+      # An unsigned archive carries no entitlements, so the App Group would be lost at export.
+      # Sign the widget and then the app locally (ad hoc) with their entitlement files; the export step
+      # then re-signs both for the App Store and keeps those entitlements.
+      - name: Carry entitlements into the archive
+        run: |
+          set -e
+          APP="$RUNNER_TEMP/Tolstoy.xcarchive/Products/Applications/Tolstoy.app"
+          codesign --force --sign - --entitlements TolstoyWidgets/TolstoyWidgets.entitlements "$APP/PlugIns/TolstoyWidgets.appex"
+          codesign --force --sign - --entitlements Tolstoy/Tolstoy.entitlements "$APP"
+          codesign -d --entitlements - "$APP" | grep -q "group.com.grahamdeno.tolstoy"
 
       - name: Upload to TestFlight
         run: |
