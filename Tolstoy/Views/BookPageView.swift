@@ -41,7 +41,6 @@ struct BookPageView: View {
         let span = library.section(for: bookID, page: position.page)?.section.pages
         let times = ListeningTime.estimate(book: book, at: position, speed: settings.speedMultiplier, section: span)
         return ZStack {
-            CoverBackdrop(bookID: bookID, title: book.title)
             ScrollView {
                 VStack(spacing: 22) {
                     BookCover(title: book.title, pdfURL: library.pdfURL(for: bookID), width: 190)
@@ -83,6 +82,7 @@ struct BookPageView: View {
                 .padding(.bottom, 24)
             }
         }
+        .background { CoverBackdrop(bookID: bookID, title: book.title) }
         .navigationTitle(book.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)

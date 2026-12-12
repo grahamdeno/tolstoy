@@ -370,6 +370,12 @@ As a listener, I want my book on the Lock Screen and a button to keep listening 
   book is removed from it. New Info.plist key: the `tolstoy://` link. TestFlight workflow signs the archive's
   contents ad hoc with their entitlements so the App Group survives export.
 
+## v0.13.1 Book page fits the screen (bug, found by Graham on 0.13.0, 2026-12-12)
+
+Now: on some books the book page and player are wider than the screen (title, conversion card and tiles cut off at
+both sides). Expected: everything fits the screen's width. Cause: the blurred cover behind the page could size the page.
+Fix: the backdrop is drawn behind the content and clipped, so it can never change the page's width.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.
