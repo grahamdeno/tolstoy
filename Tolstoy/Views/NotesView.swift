@@ -170,7 +170,7 @@ struct RevisitView: View {
                 }
                 .padding(20)
             }
-            .background(Theme.ground)
+            .background(SheetGround())
             .navigationTitle("Revisit")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

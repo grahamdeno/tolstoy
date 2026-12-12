@@ -118,7 +118,7 @@ struct WantRankView: View {
             }
             .padding(20)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.ground)
+            .background(SheetGround())
             .navigationTitle("Want to read")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -224,7 +224,7 @@ struct ShelfOrderView: View {
             }
             .environment(\.editMode, .constant(.active))
             .scrollContentBackground(.hidden)
-            .background(Theme.ground)
+            .background(SheetGround())
             .navigationTitle("Reorder shelves")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -4,7 +4,18 @@ extension PlayerSheet {
     /// The sheet's screen. Shared by the player and the book page.
     @MainActor
     func view(bookID: UUID) -> some View {
-        screen(bookID: bookID).claudeAccessGate()
+        screen(bookID: bookID)
+            .bookSheetStyle(bookID: bookID)
+            .presentationDetents(self.isShort ? [.medium, .large] : [.large])
+            .claudeAccessGate()
+    }
+
+    /// Short sheets open at half height, so the player still shows above them.
+    private var isShort: Bool {
+        switch self {
+        case .timer, .voice, .details, .log, .rank, .pair: return true
+        default: return false
+        }
     }
 
     @MainActor @ViewBuilder
@@ -21,6 +32,7 @@ extension PlayerSheet {
         case .log: ListenLogSheet(bookID: bookID)
         case .find: FindInBookSheet(bookID: bookID)
         case .rank: WantRankView(bookID: bookID)
+        case .pair: PairPickerView(bookID: bookID)
         }
     }
 }
@@ -70,23 +82,36 @@ struct BookMoreItems: View {
             }
             let other: LibraryKind = library.kind(of: book) == .book ? .document : .book
             Button("Mark as \(other.title.lowercased())", systemImage: other.systemImage) { library.setKind(other, for: bookID) }
+            if library.partner(of: bookID) != nil {
+                Button(library.isAudio(bookID) ? "Unpair from the ebook" : "Unpair from the audiobook", systemImage: "link") {
+                    library.unpair(bookID)
+                }
+            } else {
+                Button(library.isAudio(bookID) ? "Pair with an ebook or PDF" : "Pair with an audiobook", systemImage: "link") {
+                    open(.pair)
+                }
+            }
             Divider()
-            Button("Find in book", systemImage: "magnifyingglass") { open(.find) }
+            if !library.isAudio(bookID) {
+                Button("Find in book", systemImage: "magnifyingglass") { open(.find) }
+            }
             Button("Details", systemImage: "info.circle") { open(.details) }
             Button("Listen log", systemImage: "clock.arrow.circlepath") { open(.log) }
-            if let passage = library.passage(bookID: bookID, at: here), !passage.isEmpty {
+            if !library.isAudio(bookID), let passage = library.passage(bookID: bookID, at: here), !passage.isEmpty {
                 ShareLink(item: QuoteCardImage(text: passage, bookTitle: book.title),
                           preview: SharePreview("Quote card", image: Image(systemName: "quote.opening"))) {
                     Label("Share a quote card", systemImage: "square.and.arrow.up")
                 }
             }
-            if book.convertedCount > 0 && !library.isEPUB(bookID) {
+            if book.convertedCount > 0 && !library.isEPUB(bookID) && !library.isAudio(bookID) {
                 Button("Convert again with pictures", systemImage: "arrow.triangle.2.circlepath", action: askReconvert)
                     .disabled(conversion.isConverting(bookID) || conversion.isWaiting(bookID) || library.isReconverting(bookID))
             }
-            Button("Shadow study", systemImage: "list.number") { open(.shadow) }
-            Button("Voice", systemImage: "waveform") { open(.voice) }
-            Button("Text size and theme", systemImage: "textformat.size") { open(.reading) }
+            if !library.isAudio(bookID) {
+                Button("Shadow study", systemImage: "list.number") { open(.shadow) }
+                Button("Voice", systemImage: "waveform") { open(.voice) }
+                Button("Text size and theme", systemImage: "textformat.size") { open(.reading) }
+            }
             Divider()
             Button("Delete from this iPhone", systemImage: "trash", role: .destructive, action: askDelete)
         }

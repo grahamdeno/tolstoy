@@ -46,6 +46,7 @@ struct MiniPlayer: View {
     let book: Book
     var openPlayer: () -> Void
     var talk: () -> Void
+    var canTalk = true
 
     @Environment(SpeechPlayer.self) private var player
     @Environment(Library.self) private var library
@@ -84,13 +85,13 @@ struct MiniPlayer: View {
             Button {
                 if active { player.skipParagraphs(-1) }
             } label: {
-                Image(systemName: "gobackward")
+                Image(systemName: player.isNarrating && active ? "gobackward.15" : "gobackward")
                     .font(.body.weight(.semibold))
                     .frame(width: 44, height: 44)
             }
             .foregroundStyle(Theme.ink)
             .disabled(!active)
-            .accessibilityLabel("Back one paragraph")
+            .accessibilityLabel(player.isNarrating && active ? "Back 15 seconds" : "Back one paragraph")
 
             Button { player.toggle(bookID: book.id) } label: {
                 Image(systemName: playing ? "pause.fill" : "play.fill")
@@ -102,15 +103,7 @@ struct MiniPlayer: View {
             .disabled(book.convertedCount == 0)
             .accessibilityLabel(playing ? "Pause" : "Listen")
 
-            Button(action: talk) {
-                Text("Talk")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 44)
-                    .background(Theme.accent, in: Capsule())
-            }
-            .accessibilityLabel("Talk about this part")
+            if canTalk { talkButton }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
@@ -119,11 +112,23 @@ struct MiniPlayer: View {
         .padding(.horizontal, 12)
         .padding(.bottom, 6)
     }
+
+    private var talkButton: some View {
+        Button(action: talk) {
+            Text("Talk")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Theme.onAccent)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(Theme.accent, in: Capsule())
+        }
+        .accessibilityLabel("Talk about this part")
+    }
 }
 
 /// Which sheet the player has open.
 enum PlayerSheet: String, Identifiable {
-    case contents, notes, story, timer, voice, shadow, reading, details, log, find, rank
+    case contents, notes, story, timer, voice, shadow, reading, details, log, find, rank, pair
     var id: String { rawValue }
 }
 
@@ -156,11 +161,15 @@ struct PlayerView: View {
     }
 
     private var active: Bool { player.isActive(for: bookID) }
+    private var audio: AudioInfo? { library.audioInfo(for: bookID) }
     private func position(_ book: Book) -> ReadingPosition { active ? player.position : book.position }
+    /// Where the narrator is, in seconds.
+    private var seconds: Double { active ? player.audioSeconds : (audio?.seconds ?? 0) }
     private func unit(_ book: Book) -> String { library.sectionWord(for: bookID).capitalized }
 
     /// "Chapter 5 of 28 · page 412 of 1,296", not counting the opening pages as a chapter.
     private func chapterLine(found: (index: Int, section: BookSection), page: Int, pageCount: Int) -> String {
+        if audio != nil { return "Chapter \(found.index + 1) of \(pageCount)" }
         let pageText = "page \(page + 1) of \(pageCount)"
         if found.section.title == BookSections.openingTitle { return pageText.capitalized }
         let hasOpening = library.sections(for: bookID).first?.title == BookSections.openingTitle
@@ -195,11 +204,26 @@ struct PlayerView: View {
                                 .font(.footnote)
                                 .foregroundStyle(Theme.secondary)
                         }
-                        LiveSentence(bookID: bookID, here: here) {
-                            dismiss()
-                            onReadAlong?()
+                        if audio == nil {
+                            LiveSentence(bookID: bookID, here: here) {
+                                dismiss()
+                                onReadAlong?()
+                            }
+                            OneTimeTip(tip: .playerVoice)
+                        } else if library.pairedText(forAudio: bookID) != nil, let onReadAlong {
+                            Button {
+                                player.savePlaceNow()
+                                library.syncPairedText(fromAudio: bookID)
+                                dismiss()
+                                onReadAlong()
+                            } label: {
+                                Label("Read from here", systemImage: "book")
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(minHeight: 44)
+                            }
+                            .tint(Theme.accent)
+                            .accessibilityHint("Opens the ebook in the same chapter, at about the same point.")
                         }
-                        OneTimeTip(tip: .playerVoice)
                         if active, let notice = player.notice {
                             Text(notice)
                                 .font(.footnote)
@@ -209,7 +233,11 @@ struct PlayerView: View {
                     }
 
                     pills
-                    scrubber(book, here: here, layout: layout, times: times)
+                    if let audio {
+                        audioScrubber(audio)
+                    } else {
+                        scrubber(book, here: here, layout: layout, times: times)
+                    }
                     controls(book)
                     bottomRow(book)
                 }
@@ -355,7 +383,8 @@ struct PlayerView: View {
                 if active { player.previousPage() } else { move(book, pages: -1) }
             }
             Spacer()
-            iconButton("gobackward", size: 30, label: "Back one paragraph") {
+            iconButton(audio == nil ? "gobackward" : "gobackward.15", size: 30,
+                       label: audio == nil ? "Back one paragraph" : "Back 15 seconds") {
                 if active { player.skipParagraphs(-1) } else { move(book, paragraphs: -1) }
             }
             Spacer()
@@ -369,7 +398,8 @@ struct PlayerView: View {
             .disabled(book.convertedCount == 0)
             .accessibilityLabel(active && player.isPlaying ? "Pause" : "Listen")
             Spacer()
-            iconButton("goforward", size: 30, label: "Forward one paragraph") {
+            iconButton(audio == nil ? "goforward" : "goforward.15", size: 30,
+                       label: audio == nil ? "Forward one paragraph" : "Forward 15 seconds") {
                 if active { player.skipParagraphs(1) } else { move(book, paragraphs: 1) }
             }
             Spacer()
@@ -392,9 +422,11 @@ struct PlayerView: View {
     private func bottomRow(_ book: Book) -> some View {
         HStack(alignment: .top, spacing: 4) {
             bottomButton(title: "Speed", value: AppSettings.speedLabel(settings.speedMultiplier)) { sheet = .timer }
-            bottomButton(title: "Voice", systemImage: "waveform") { sheet = .voice }
-            bottomButton(title: "Talk", systemImage: "bubble.left.and.bubble.right", highlighted: true) {
-                chatOpen = ChatOpening(position: position(book), quote: nil)
+            if audio == nil {
+                bottomButton(title: "Voice", systemImage: "waveform") { sheet = .voice }
+                bottomButton(title: "Talk", systemImage: "bubble.left.and.bubble.right", highlighted: true) {
+                    chatOpen = ChatOpening(position: position(book), quote: nil)
+                }
             }
             bottomButton(title: timerTitle, systemImage: "timer", highlighted: player.sleepTimer != .off) { sheet = .timer }
             bottomButton(title: "Save", systemImage: "bookmark") { saveMoment(book) }
@@ -426,7 +458,53 @@ struct PlayerView: View {
 
     // MARK: Actions
 
+    /// The narrator's place within the chapter, by time.
+    private func audioScrubber(_ audio: AudioInfo) -> some View {
+        let chapter = audio.chapter(at: seconds)
+        let start = audio.start(of: chapter), end = max(audio.end(of: chapter), start + 1)
+        let speed = max(settings.speedMultiplier, 0.1)
+        return VStack(spacing: 6) {
+            Slider(
+                value: Binding(get: { min(max(scrub ?? seconds, start), end) }, set: { scrub = $0 }),
+                in: start...end,
+                onEditingChanged: { editing in
+                    if !editing, let value = scrub {
+                        player.seek(toSeconds: value, in: bookID)
+                        scrub = nil
+                    }
+                }
+            )
+            .tint(Theme.accent)
+            .accessibilityLabel("Place in this chapter")
+            .accessibilityValue("\(ListeningTime.label((scrub ?? seconds) - start)) of \(ListeningTime.label(end - start))")
+            HStack {
+                Text(ListeningTime.label(max(0, (scrub ?? seconds) - start)))
+                Spacer()
+                Text("\(ListeningTime.label(max(0, audio.duration - seconds) / speed)) left in book")
+                Spacer()
+                Text("-" + ListeningTime.label(max(0, end - (scrub ?? seconds)) / speed))
+            }
+            .font(.footnote.monospacedDigit())
+            .foregroundStyle(Theme.secondary)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
     private func move(_ book: Book, pages: Int = 0, paragraphs: Int = 0) {
+        if let audio {
+            // Not playing: move the saved place by chapters or 15 seconds.
+            let chapter = audio.chapter(at: audio.seconds)
+            let target: Double
+            if paragraphs != 0 {
+                target = audio.seconds + Double(paragraphs) * SpeechPlayer.narratorSkip
+            } else if pages > 0 {
+                target = audio.start(of: min(chapter + 1, audio.chapters.count - 1))
+            } else {
+                target = audio.seconds - audio.start(of: chapter) > 3 ? audio.start(of: chapter) : audio.start(of: max(chapter - 1, 0))
+            }
+            library.setAudioSeconds(target, for: bookID)
+            return
+        }
         let here = book.position
         let target: ReadingPosition
         if paragraphs != 0 {
@@ -543,5 +621,45 @@ enum SectionScrub {
         }
         guard let last = layout.last else { return .start }
         return ReadingPosition(page: last.page, chunk: last.count - 1)
+    }
+}
+
+extension EnvironmentValues {
+    /// True inside a book's sheets, which sit on frosted glass over the book's cover.
+    @Entry var glassSheet: Bool = false
+}
+
+/// A screen's ground: the solid theme color, or nothing inside a glass sheet so the frosted cover shows.
+struct SheetGround: View {
+    @Environment(\.glassSheet) private var glass
+    var body: some View {
+        if glass { Color.clear } else { Theme.ground.ignoresSafeArea() }
+    }
+}
+
+/// Behind a book's sheets: its blurred cover under frosted glass.
+struct BookSheetBackdrop: View {
+    let bookID: UUID
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        ZStack {
+            CoverBackdrop(bookID: bookID, title: library.book(id: bookID)?.title ?? "")
+            Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
+        }
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+extension View {
+    /// Frosted glass over the book's cover, for the sheets a book opens.
+    func bookSheetStyle(bookID: UUID) -> some View {
+        self
+            .scrollContentBackground(.hidden)
+            .environment(\.glassSheet, true)
+            // The glass is dark in light and dark appearance alike, so the text is set for dark.
+            .environment(\.colorScheme, .dark)
+            .presentationBackground { BookSheetBackdrop(bookID: bookID) }
+            .presentationCornerRadius(28)
     }
 }
