@@ -10,7 +10,8 @@ struct BookChapter: Codable, Hashable {
 /// "found" chapters come from headings on the converted pages and are refreshed as more pages convert;
 /// "claude" chapters were found by Claude from each page's first lines and are kept until asked again.
 struct ChapterMap: Codable, Hashable {
-    enum Source: String, Codable { case found, claude }
+    /// found: from headings on the phone; claude: found by Claude when asked; pages: the reader chose pages instead.
+    enum Source: String, Codable { case found, claude, pages }
 
     var chapters: [BookChapter]
     var source: Source
@@ -38,6 +39,8 @@ struct BookSection: Hashable {
 }
 
 enum BookSections {
+    static let openingTitle = "Opening pages"
+
     /// Chapters when there are at least two, otherwise one section per page titled "Page n" (or "Chapter n").
     /// Pages before the first chapter (title page, contents) are a section of their own.
     static func make(pageCount: Int, chapters: [BookChapter], unit: String) -> [BookSection] {
@@ -48,7 +51,7 @@ enum BookSections {
         }
         var result: [BookSection] = []
         if let first = clean.first, first.startPage > 0 {
-            result.append(BookSection(title: "Opening pages", pages: 0...(first.startPage - 1)))
+            result.append(BookSection(title: openingTitle, pages: 0...(first.startPage - 1)))
         }
         for (i, chapter) in clean.enumerated() {
             let end = i + 1 < clean.count ? clean[i + 1].startPage - 1 : pageCount - 1
@@ -85,14 +88,14 @@ enum ChapterFinder {
         let lines = Array(headingLines(in: text).prefix(4))
         for (i, line) in lines.enumerated() where line.count <= 60 {
             let range = NSRange(line.startIndex..., in: line)
-            let isHeading = heading.firstMatch(in: line, range: range) != nil
-                || romanAlone.firstMatch(in: line, range: range) != nil
+            let isHeading = isChapterLine(line)
+                || (romanAlone.firstMatch(in: line, range: range) != nil
+                    && isRomanNumeral(line.trimmingCharacters(in: CharacterSet(charactersIn: "."))))
             guard isHeading else { continue }
             var title = line.trimmingCharacters(in: CharacterSet(charactersIn: ".:"))
             if i + 1 < lines.count {
                 let next = lines[i + 1]
-                let nextRange = NSRange(next.startIndex..., in: next)
-                let nextIsHeading = heading.firstMatch(in: next, range: nextRange) != nil
+                let nextIsHeading = isChapterLine(next)
                 if nextIsHeading {
                     title += " · " + next.trimmingCharacters(in: CharacterSet(charactersIn: ".:"))
                 } else if next.count <= 40, !next.hasSuffix("."), next.split(separator: " ").count <= 6 {
@@ -104,6 +107,41 @@ enum ChapterFinder {
         return nil
     }
 
+    /// "Chapter 5", "BOOK ONE", "Part IV": a heading word and a number. Roman numerals must be real ones.
+    static func isChapterLine(_ line: String) -> Bool {
+        // A sentence that happens to start with "Part one of..." or "Book I read..." isn't a heading.
+        let words = line.split(separator: " ")
+        if line.hasSuffix("."), words.count > 3, words.dropFirst(2).contains(where: { $0.first?.isLowercase == true }) {
+            return false
+        }
+        guard line.count <= 60,
+              let match = heading.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+              let numberRange = Range(match.range(at: 2), in: line) else { return false }
+        let number = String(line[numberRange])
+        if number.allSatisfy({ "ivxlcIVXLC".contains($0) }) { return isRomanNumeral(number.uppercased()) }
+        return true
+    }
+
+    /// A well-formed Roman numeral from 1 to 399 (so "CV" counts but "LLC" and "XXL" don't).
+    static func isRomanNumeral(_ s: String) -> Bool {
+        let values: [Character: Int] = ["I": 1, "V": 5, "X": 10, "L": 50, "C": 100]
+        guard !s.isEmpty, s.allSatisfy({ values[$0] != nil }) else { return false }
+        var total = 0, previous = 0
+        for c in s.reversed() {
+            let v = values[c]!
+            if v < previous { total -= v } else { total += v; previous = v }
+        }
+        guard (1...399).contains(total) else { return false }
+        return roman(total) == s
+    }
+
+    private static func roman(_ n: Int) -> String {
+        let table: [(Int, String)] = [(100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
+        var n = n, out = ""
+        for (v, s) in table { while n >= v { out += s; n -= v } }
+        return out
+    }
+
     /// True for a contents page: three or more heading-like lines anywhere on it.
     static func looksLikeContents(_ text: String) -> Bool {
         headingLines(in: text).filter { line in
@@ -111,19 +149,37 @@ enum ChapterFinder {
         }.count >= 3
     }
 
-    static func find(in book: Book) -> [BookChapter] {
+    /// The heading a page starts with, or nil (also nil for contents pages).
+    static func pageHeading(_ text: String) -> String? {
+        looksLikeContents(text) ? nil : heading(atTopOf: text)
+    }
+
+    static func find(in book: Book, heading pageHeading: (PageText) -> String? = { $0.text.flatMap(ChapterFinder.pageHeading) }) -> [BookChapter] {
         let found: [BookChapter] = book.pages.compactMap { page in
-            guard let text = page.text, !looksLikeContents(text), let title = heading(atTopOf: text) else { return nil }
+            guard page.text != nil, let title = pageHeading(page) else { return nil }
             return BookChapter(title: title, startPage: page.index)
         }
-        return ChapterMap.cleaned(found, pageCount: book.pageCount)
+        return plausible(found, convertedCount: book.convertedCount, pageCount: book.pageCount)
+    }
+
+    /// Drops what is probably not chapters: the same title on page after page (a running header kept by the
+    /// conversion), and books where most pages "start a chapter".
+    static func plausible(_ found: [BookChapter], convertedCount: Int, pageCount: Int) -> [BookChapter] {
+        var kept: [BookChapter] = []
+        for chapter in found where kept.last.map({ $0.title.lowercased() != chapter.title.lowercased() }) ?? true {
+            kept.append(chapter)
+        }
+        if kept.count > 10 && Double(kept.count) > Double(max(convertedCount, 1)) * 0.6 { return [] }
+        return ChapterMap.cleaned(kept, pageCount: pageCount)
     }
 
     /// The first words of each converted page, for asking Claude where chapters start: "[12] CHAPTER V ...".
     static func pageOpenings(in book: Book, characters: Int = 160) -> String {
-        book.pages.compactMap { page in
+        // Shorter openings for long books, so every page fits in one request.
+        let perPage = max(40, min(characters, ClaudeChat.openingsLimit / max(book.convertedCount, 1) - 8))
+        return book.pages.compactMap { page in
             guard let text = page.text else { return nil }
-            let opening = headingLines(in: text).joined(separator: " ").prefix(characters)
+            let opening = headingLines(in: text).joined(separator: " ").prefix(perPage)
             return opening.isEmpty ? nil : "[\(page.index + 1)] \(opening)"
         }.joined(separator: "\n")
     }
@@ -133,11 +189,23 @@ enum ChapterFinder {
         guard let start = reply.firstIndex(of: "{"), let end = reply.lastIndex(of: "}"), start < end,
               let data = String(reply[start...end]).data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let list = object["chapters"] as? [[String: Any]] else { return [] }
+              let list = object["chapters"] as? [[String: Any]] else { return salvage(reply, pageCount: pageCount) }
         let chapters: [BookChapter] = list.compactMap { entry in
             guard let title = entry["title"] as? String, !title.trimmingCharacters(in: .whitespaces).isEmpty,
                   let page = (entry["page"] as? Int) ?? (entry["page"] as? String).flatMap(Int.init) else { return nil }
             return BookChapter(title: title, startPage: page - 1)
+        }
+        return ChapterMap.cleaned(chapters, pageCount: pageCount)
+    }
+
+    /// Reads what it can from a reply that was cut off before its JSON closed.
+    static func salvage(_ reply: String, pageCount: Int) -> [BookChapter] {
+        guard let pattern = try? NSRegularExpression(pattern: "\"title\"\\s*:\\s*\"([^\"]*)\"\\s*,\\s*\"page\"\\s*:\\s*\"?([0-9]+)") else { return [] }
+        let range = NSRange(reply.startIndex..., in: reply)
+        let chapters: [BookChapter] = pattern.matches(in: reply, range: range).compactMap { m in
+            guard let t = Range(m.range(at: 1), in: reply), let p = Range(m.range(at: 2), in: reply),
+                  let page = Int(reply[p]), !reply[t].trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+            return BookChapter(title: String(reply[t]), startPage: page - 1)
         }
         return ChapterMap.cleaned(chapters, pageCount: pageCount)
     }

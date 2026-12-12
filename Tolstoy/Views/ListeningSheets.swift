@@ -239,19 +239,23 @@ struct ContentsSheet: View {
     @ViewBuilder
     private func findRow(_ book: Book) -> some View {
         let has = library.hasChapters(bookID)
+        let source = library.chapterMap(for: bookID)?.source
         VStack(alignment: .leading, spacing: 6) {
-            Text(has ? "\(library.sections(for: bookID).count) chapters, found from the headings on each page."
-                     : "No chapter headings found yet, so this lists pages.")
+            Text(summary(has: has, source: source))
                 .font(.subheadline)
                 .foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if finding {
                 HStack(spacing: 8) { ProgressView(); Text("Claude is finding the chapters…").font(.subheadline) }
-            } else if settings.hasAPIKey && book.convertedCount > 0 {
-                Button { confirmFind = true } label: {
-                    Text(has ? "Chapters look wrong? Ask Claude" : "Find chapters with Claude")
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+            } else {
+                if settings.hasAPIKey && book.convertedCount > 0 {
+                    rowButton(has ? "Chapters look wrong? Ask Claude" : "Find chapters with Claude") { confirmFind = true }
+                }
+                if has {
+                    rowButton("List pages instead") { library.usePages(for: bookID) }
+                }
+                if source == .pages || source == .claude {
+                    rowButton("Look for chapter headings again") { library.findChaptersAgain(for: bookID) }
                 }
             }
             if let error {
@@ -260,6 +264,23 @@ struct ContentsSheet: View {
                     .foregroundStyle(Theme.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+
+    private func rowButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+    }
+
+    private func summary(has: Bool, source: ChapterMap.Source?) -> String {
+        let count = library.chapterCount(for: bookID)
+        switch (has, source) {
+        case (true, .claude?): return "\(count) chapters, found by Claude from the pages converted then."
+        case (true, _): return "\(count) chapters, found from the headings at the top of the pages."
+        case (false, .pages?): return "Listed by page, as you chose."
+        default: return "No chapter headings found yet, so this lists pages."
         }
     }
 

@@ -150,6 +150,15 @@ struct PlayerView: View {
     private func position(_ book: Book) -> ReadingPosition { active ? player.position : book.position }
     private func unit(_ book: Book) -> String { library.sectionWord(for: bookID).capitalized }
 
+    /// "Chapter 5 of 28 · page 412 of 1,296", not counting the opening pages as a chapter.
+    private func chapterLine(found: (index: Int, section: BookSection), page: Int, pageCount: Int) -> String {
+        let pageText = "page \(page + 1) of \(pageCount)"
+        if found.section.title == BookSections.openingTitle { return pageText.capitalized }
+        let hasOpening = library.sections(for: bookID).first?.title == BookSections.openingTitle
+        let number = found.index + (hasOpening ? 0 : 1)
+        return "Chapter \(number) of \(library.chapterCount(for: bookID)) · \(pageText)"
+    }
+
     private func content(_ book: Book) -> some View {
         let here = position(book)
         let found = library.section(for: bookID, page: here.page)
@@ -174,7 +183,7 @@ struct PlayerView: View {
                             .multilineTextAlignment(.center)
                             .accessibilityAddTraits(.isHeader)
                         if chaptered, let found {
-                            Text("Chapter \(found.index + 1) of \(library.sections(for: bookID).count) · page \(here.page + 1) of \(book.pageCount)")
+                            Text(chapterLine(found: found, page: here.page, pageCount: book.pageCount))
                                 .font(.footnote)
                                 .foregroundStyle(Theme.secondary)
                         }
@@ -496,7 +505,7 @@ enum SectionScrub {
     static func layout(book: Book, pages: ClosedRange<Int>) -> [(page: Int, count: Int)] {
         pages.compactMap { i in
             guard let text = book.pages[safe: i]?.text else { return nil }
-            return (i, max(TextChunker.chunks(from: text).count, 1))
+            return (i, max(ListeningTime.cachedParagraphs(in: text), 1))
         }
     }
 

@@ -263,14 +263,15 @@ struct BookPageView: View {
     private func contentsPreview(_ book: Book, position: ReadingPosition) -> some View {
         let sections = library.sections(for: bookID)
         let now = BookSections.index(of: position.page, in: sections) ?? 0
+        guard !sections.isEmpty else { return AnyView(EmptyView()) }
         let start = max(0, now - 1)
         let end = min(sections.count - 1, start + 2)
-        return VStack(alignment: .leading, spacing: 0) {
+        return AnyView(VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Contents").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
                 Spacer()
                 Button { showContents = true } label: {
-                    Text("All \(sections.count)")
+                    Text("All \(library.hasChapters(bookID) ? library.chapterCount(for: bookID) : sections.count)")
                         .font(.subheadline.weight(.semibold))
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
@@ -301,7 +302,7 @@ struct BookPageView: View {
                 .buttonStyle(.plain)
                 .overlay(alignment: .top) { Rectangle().fill(Theme.hairline.opacity(0.35)).frame(height: 1) }
             }
-        }
+        })
     }
 
     private func rowDetail(_ book: Book, section: BookSection, index: Int, now: Int) -> String {

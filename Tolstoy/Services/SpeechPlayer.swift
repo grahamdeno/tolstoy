@@ -242,6 +242,30 @@ final class SpeechPlayer: NSObject {
         jump(to: Self.previousSectionStart(in: library.sections(for: bookID), from: position))
     }
 
+    /// The next paragraph that would actually be spoken after `position`, skipping blank pages, pages that
+    /// couldn't be converted and pictures with nothing to say. Nil at the end of the book or at a page not converted yet.
+    nonisolated static func nextSpeakable(book: Book, after position: ReadingPosition, readsCaptions: Bool) -> ReadingPosition? {
+        var page = position.page
+        var chunk = position.chunk + 1
+        while page < book.pageCount {
+            let entry = book.pages[page]
+            if entry.text == nil {
+                guard entry.failedAttempts >= ConversionQueue.maxFailuresPerPage else { return nil }
+            } else if let text = entry.text {
+                let chunks = TextChunker.chunks(from: text)
+                while chunk < chunks.count {
+                    if spokenText(for: chunks[chunk], readsCaptions: readsCaptions) != nil {
+                        return ReadingPosition(page: page, chunk: chunk)
+                    }
+                    chunk += 1
+                }
+            }
+            page += 1
+            chunk = 0
+        }
+        return nil
+    }
+
     nonisolated static func nextSectionStart(in sections: [BookSection], from position: ReadingPosition) -> ReadingPosition? {
         guard let i = BookSections.index(of: position.page, in: sections), i + 1 < sections.count else { return nil }
         return ReadingPosition(page: sections[i + 1].pages.lowerBound, chunk: 0)
@@ -362,20 +386,28 @@ final class SpeechPlayer: NSObject {
         guard utterance === currentUtterance else { return }
         accountListening()
         if case .endOfUnit = sleepTimer, let bookID, let book = library.book(id: bookID) {
-            let count = book.pages[safe: position.page]?.text.map { TextChunker.chunks(from: $0).count } ?? 0
-            let sectionEnd = library.section(for: bookID, page: position.page)?.section.pages.upperBound ?? position.page
-            if position.chunk + 1 >= count && position.page >= sectionEnd {
-                if position.page + 1 >= book.pageCount {
+            let sections = library.sections(for: bookID)
+            let here = BookSections.index(of: position.page, in: sections)
+            let next = Self.nextSpeakable(book: book, after: position, readsCaptions: settings.readsCaptions)
+            // Stop when the next thing to be spoken is in another chapter (blank pages in between are skipped).
+            let crosses = next.map { BookSections.index(of: $0.page, in: sections) != here } ?? true
+            if crosses {
+                // Nothing left to speak and no page still waiting to convert: the end of the book.
+                let waiting = book.pages.contains { $0.index > position.page && $0.text == nil
+                    && $0.failedAttempts < ConversionQueue.maxFailuresPerPage }
+                if next == nil && !waiting {
                     // The timer ran to the very end: finish the book as usual.
                     sleepTimerFired()
+                    stoppedByTimerAt = nil   // a shake shouldn't restart the book from the beginning
                     finishListening(at: .start, message: Self.endOfBook)
                     return
                 }
-                // End of this page or chapter: stop here, ready to start the next one.
-                let next = ReadingPosition(page: min(position.page + 1, max(book.pageCount - 1, 0)), chunk: 0)
+                // End of this chapter: stop here, ready to start the next one.
+                let start = next.flatMap { n in BookSections.index(of: n.page, in: sections).map { sections[$0].pages.lowerBound } }
+                let target = ReadingPosition(page: start ?? min(position.page + 1, max(book.pageCount - 1, 0)), chunk: 0)
                 currentUtterance = nil
-                position = next
-                library.setPosition(bookID: bookID, position: next)
+                position = target
+                library.setPosition(bookID: bookID, position: target)
                 sleepTimerFired()
                 isPlaying = false
                 updateNowPlaying()

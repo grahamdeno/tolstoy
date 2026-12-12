@@ -75,7 +75,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Claude API key")
                 } footer: {
-                    Text("Stored in this iPhone's Keychain. Used only for requests to Anthropic: converting pages, talking with an author or Jung, the shadow study, story so far and sorting shelves. Usage is billed to your Anthropic account.")
+                    Text("Stored in this iPhone's Keychain. Used only for requests to Anthropic: converting pages, talking with an author or Jung, the shadow study, story so far, finding chapters and sorting shelves. Usage is billed to your Anthropic account.")
                 }
 
                 Section {

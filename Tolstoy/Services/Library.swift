@@ -123,6 +123,8 @@ final class Library {
     // MARK: Chapters and sections
 
     @ObservationIgnored private var chapterMaps: [UUID: ChapterMap] = [:]
+    /// Each page's heading, remembered by page and text length, so only newly converted pages are scanned.
+    @ObservationIgnored private var headingCache: [UUID: [Int: (length: Int, heading: String?)]] = [:]
     @ObservationIgnored private var sectionCache: [UUID: (signature: String, sections: [BookSection])] = [:]
     /// Changes when chapters are found or replaced, so views redraw.
     private(set) var chaptersVersion = 0
@@ -132,14 +134,45 @@ final class Library {
     func chapterMap(for bookID: UUID) -> ChapterMap? {
         guard let book = book(id: bookID), !isEPUB(bookID) else { return nil }
         let current = chapterMaps[bookID] ?? store.loadChapters(for: bookID)
-        if let current, current.source == .claude || current.convertedCount == book.convertedCount {
+        if let current, current.source != .found || current.convertedCount == book.convertedCount {
             chapterMaps[bookID] = current
             return current
         }
-        let map = ChapterMap(chapters: ChapterFinder.find(in: book), source: .found, convertedCount: book.convertedCount)
+        var cache = headingCache[bookID] ?? [:]
+        let chapters = ChapterFinder.find(in: book) { page in
+            guard let text = page.text else { return nil }
+            if let hit = cache[page.index], hit.length == text.utf8.count { return hit.heading }
+            let heading = ChapterFinder.pageHeading(text)
+            cache[page.index] = (text.utf8.count, heading)
+            return heading
+        }
+        headingCache[bookID] = cache
+        let map = ChapterMap(chapters: chapters, source: .found, convertedCount: book.convertedCount)
+        chapterMaps[bookID] = map
+        if map.chapters != current?.chapters || current == nil { try? store.saveChapters(map, for: bookID) }
+        return map
+    }
+
+    /// The reader prefers pages: keep this book listed by page until they ask for chapters again.
+    func usePages(for bookID: UUID) {
+        guard let book = book(id: bookID) else { return }
+        let map = ChapterMap(chapters: [], source: .pages, convertedCount: book.convertedCount)
         chapterMaps[bookID] = map
         try? store.saveChapters(map, for: bookID)
-        return map
+        chaptersVersion += 1
+    }
+
+    /// Looks for chapter headings on the phone again, replacing Claude's chapters or the choice of pages.
+    func findChaptersAgain(for bookID: UUID) {
+        let map = ChapterMap(chapters: [], source: .found, convertedCount: -1)
+        chapterMaps[bookID] = map
+        try? store.saveChapters(map, for: bookID)
+        chaptersVersion += 1
+    }
+
+    /// How many real chapters there are (not counting the opening pages before the first one).
+    func chapterCount(for bookID: UUID) -> Int {
+        sections(for: bookID).filter { $0.title != BookSections.openingTitle }.count
     }
 
     func hasChapters(_ bookID: UUID) -> Bool { (chapterMap(for: bookID)?.chapters.count ?? 0) >= 2 }
@@ -539,6 +572,10 @@ final class Library {
             try? store.saveRecents(lastOpened)
         }
         notesByBook.removeValue(forKey: bookID)
+        chapterMaps.removeValue(forKey: bookID)
+        headingCache.removeValue(forKey: bookID)
+        sectionCache.removeValue(forKey: bookID)
+        epubCache.removeValue(forKey: bookID)
         if activity.finished.removeValue(forKey: bookID.uuidString) != nil {
             try? store.saveActivity(activity)
         }

@@ -639,7 +639,7 @@ extension ClaudeChat {
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         let body: [String: Any] = [
             "model": model.rawValue,
-            "max_tokens": 8000,
+            "max_tokens": 16000,
             "system": "You find where chapters begin in a scanned book. Reply with JSON only.",
             "messages": [["role": "user", "content": Self.chaptersPrompt(openings: openings)]],
         ]

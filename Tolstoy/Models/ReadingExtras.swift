@@ -121,6 +121,9 @@ enum ListeningTime {
     /// Word counts for whole pages, remembered so the player can redraw often without recounting the book.
     static func cachedWords(in text: String) -> Int { WordCountCache.shared.words(in: text) }
 
+    /// Paragraph counts for whole pages, remembered the same way (for the chapter-wide scrubber).
+    static func cachedParagraphs(in text: String) -> Int { WordCountCache.paragraphs.count(in: text) }
+
     static func seconds(words: Int, speed: Double) -> Double {
         Double(words) / (wordsPerMinute * max(speed, 0.1)) * 60
     }
@@ -172,16 +175,22 @@ enum SleepTimerChoice: Hashable {
 
 /// Remembers page word counts, keyed by the text's length and its two ends (enough to tell pages apart).
 final class WordCountCache: @unchecked Sendable {
-    static let shared = WordCountCache()
+    static let shared = WordCountCache(counter: ListeningTime.words(in:))
+    static let paragraphs = WordCountCache(counter: { TextChunker.chunks(from: $0).count })
     private let lock = NSLock()
     private var counts: [String: Int] = [:]
+    private let counter: (String) -> Int
 
-    func words(in text: String) -> Int {
+    init(counter: @escaping (String) -> Int) { self.counter = counter }
+
+    func words(in text: String) -> Int { count(in: text) }
+
+    func count(in text: String) -> Int {
         let key = "\(text.utf8.count)|\(text.prefix(48))|\(text.suffix(48))"
         lock.lock()
         if let hit = counts[key] { lock.unlock(); return hit }
         lock.unlock()
-        let n = ListeningTime.words(in: text)
+        let n = counter(text)
         lock.lock()
         if counts.count > 20_000 { counts.removeAll() }
         counts[key] = n

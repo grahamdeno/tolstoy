@@ -167,7 +167,6 @@ final class EPUBReaderTests: XCTestCase {
 }
 
 @MainActor
-@MainActor
 final class EPUBImportTests: XCTestCase {
     func testImportMakesAReadyBookWithChapters() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

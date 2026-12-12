@@ -115,3 +115,64 @@ final class LibraryChapterTests: XCTestCase {
         XCTAssertEqual(reopened.sections(for: book.id).map(\.title), ["A", "B"], "Claude's chapters are kept")
     }
 }
+
+final class ChapterRecheckTests: XCTestCase {
+    func testRomanNumeralsAndSentencesThatLookLikeHeadings() {
+        XCTAssertTrue(ChapterFinder.isRomanNumeral("XIV"))
+        XCTAssertTrue(ChapterFinder.isRomanNumeral("CV"))
+        XCTAssertFalse(ChapterFinder.isRomanNumeral("LLC"))
+        XCTAssertFalse(ChapterFinder.isRomanNumeral("XXL"))
+        XCTAssertNil(ChapterFinder.heading(atTopOf: "XXL\nSize chart below."))
+        XCTAssertFalse(ChapterFinder.isChapterLine("Part one of the plan failed."))
+        XCTAssertFalse(ChapterFinder.isChapterLine("Book I read last summer."))
+        XCTAssertTrue(ChapterFinder.isChapterLine("CHAPTER XLII"))
+        XCTAssertFalse(ChapterFinder.isChapterLine("Chapter LLC"))
+    }
+
+    func testRunningHeadersAreNotChapters() {
+        var book = Book(title: "T", pageCount: 30)
+        for i in 0..<30 { book.pages[i].text = "CHAPTER V\nText on page \(i) goes on for a while here." }
+        XCTAssertTrue(ChapterFinder.find(in: book).isEmpty, "the same heading on every page is a running header")
+    }
+
+    func testCutOffRepliesAreSalvaged() {
+        let reply = "{\"chapters\": [{\"title\": \"One\", \"page\": 3}, {\"title\": \"Two\", \"page\": 9}, {\"title\": \"Thr"
+        XCTAssertEqual(ChapterFinder.parse(reply, pageCount: 20).map(\.startPage), [2, 8])
+    }
+
+    func testNextSpeakableSkipsBlankAndFailedPages() {
+        var book = Book(title: "T", pageCount: 5)
+        book.pages[0].text = "a\n\nb"
+        book.pages[1].text = ""
+        book.pages[2].failedAttempts = ConversionQueue.maxFailuresPerPage
+        book.pages[3].text = "[[figure:x|]]"
+        book.pages[4].text = "c"
+        XCTAssertEqual(SpeechPlayer.nextSpeakable(book: book, after: .init(page: 0, chunk: 0), readsCaptions: true), .init(page: 0, chunk: 1))
+        XCTAssertEqual(SpeechPlayer.nextSpeakable(book: book, after: .init(page: 0, chunk: 1), readsCaptions: true), .init(page: 4, chunk: 0))
+        XCTAssertNil(SpeechPlayer.nextSpeakable(book: book, after: .init(page: 4, chunk: 0), readsCaptions: true))
+        var waiting = book
+        waiting.pages[2].failedAttempts = 0
+        XCTAssertNil(SpeechPlayer.nextSpeakable(book: waiting, after: .init(page: 0, chunk: 1), readsCaptions: true),
+                     "a page not converted yet stops the search")
+    }
+}
+
+@MainActor
+final class ChapterChoiceTests: XCTestCase {
+    func testReaderCanChoosePagesAndGoBack() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BookStore(root: root)
+        var book = Book(title: "T", pageCount: 4)
+        book.pages[0].text = "Chapter 1\nStart."
+        book.pages[2].text = "Chapter 2\nNext."
+        try store.save(book)
+        let library = Library(store: store)
+        XCTAssertTrue(library.hasChapters(book.id))
+        XCTAssertEqual(library.chapterCount(for: book.id), 2)
+        library.usePages(for: book.id)
+        XCTAssertFalse(Library(store: BookStore(root: root)).hasChapters(book.id), "the choice is kept")
+        library.findChaptersAgain(for: book.id)
+        XCTAssertTrue(library.hasChapters(book.id))
+    }
+}
