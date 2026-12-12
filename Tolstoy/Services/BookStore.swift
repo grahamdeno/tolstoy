@@ -146,6 +146,67 @@ struct BookStore {
 
     // MARK: Last opened
 
+    // MARK: Conversations
+
+    func chatURL(for id: UUID) -> URL {
+        folder(for: id).appendingPathComponent("chat.json")
+    }
+
+    /// Loads a book's conversation. A damaged file is set aside (never deleted) and the chat starts empty.
+    func loadChat(for id: UUID) -> BookChat {
+        let url = chatURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return BookChat() }
+        if let chat = try? decoder.decode(BookChat.self, from: data) { return chat }
+        let aside = folder(for: id).appendingPathComponent("chat.damaged-\(UUID().uuidString.prefix(8)).json")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        return BookChat()
+    }
+
+    func saveChat(_ chat: BookChat, for id: UUID) throws {
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        try encoder.encode(chat).write(to: chatURL(for: id), options: [.atomic])
+    }
+
+    func previewURL(for id: UUID) -> URL {
+        folder(for: id).appendingPathComponent("preview.json")
+    }
+
+    /// Loads a book's shadow study, or nil if it has never been offered. A damaged file is set aside.
+    func loadShadowStudy(for id: UUID) -> ShadowStudy? {
+        let url = previewURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        if let study = try? decoder.decode(ShadowStudy.self, from: data) { return study }
+        let aside = folder(for: id).appendingPathComponent("preview.damaged-\(UUID().uuidString.prefix(8)).json")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        return nil
+    }
+
+    func saveShadowStudy(_ study: ShadowStudy, for id: UUID) throws {
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        try encoder.encode(study).write(to: previewURL(for: id), options: [.atomic])
+    }
+
+    // MARK: Want-to-read counts
+
+    var wantsURL: URL { root.appendingPathComponent("wants.json") }
+
+    func loadWants() -> [UUID: Int] {
+        guard let data = try? Data(contentsOf: wantsURL) else { return [:] }
+        guard let raw = try? decoder.decode([String: Int].self, from: data) else {
+            setAside(wantsURL)
+            return [:]
+        }
+        var result: [UUID: Int] = [:]
+        for (key, count) in raw { if let id = UUID(uuidString: key), count > 0 { result[id] = count } }
+        return result
+    }
+
+    func saveWants(_ wants: [UUID: Int]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let raw = Dictionary(uniqueKeysWithValues: wants.map { ($0.key.uuidString, $0.value) })
+        try encoder.encode(raw).write(to: wantsURL, options: [.atomic])
+    }
+
     var recentsURL: URL { root.appendingPathComponent("recents.json") }
 
     func loadRecents() -> [UUID: Date] {

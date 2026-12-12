@@ -193,6 +193,59 @@ Out of scope: fixed-layout EPUBs, comics, tables of contents, chapter titles in 
 
 Approved by Graham 2026-12-11.
 
+## v0.9.0 Talk with the author, Carl Jung, and shadow study (approved 2026-12-11)
+
+### 20. Talk with the author
+
+As a reader, I want to talk with the author of the book I'm reading, from any page or while listening, so that I
+can ask what they meant and why.
+
+- Talk is in the book's toolbar, on the listening bar, and on every paragraph as "Ask about this passage".
+- Claude plays the author, grounded in the book and the known record; it says when it's imagining, never presents
+  invented quotes as real, and says it's an AI portrayal if sincerely asked. Every reply is labeled "(imagined)".
+- The reader's page or chapter, and the passage in front of them, go with each message.
+- The author's name can be set; otherwise Claude works it out. Conversations are kept with the book and can be cleared.
+
+### 21. Switch to Carl Jung
+
+As a reader, I want to switch the conversation to Carl Jung, so that I get his reading of the book, its author and
+my conversation with the author.
+
+- Same conversation, switchable at any time. Jung sees the author's earlier replies, marked as the author's.
+- Grounded in analytical psychology and the book; literary reflection, not therapy.
+
+### 22. Shadow study
+
+As a reader, I want to preview a book chapter by chapter before reading, guessing each chapter from its title,
+so that I read with questions in mind.
+
+- Offered the first time a book is opened (EPUB at once; scanned books after the first five pages convert), and
+  available any time from the book's menu.
+- One title at a time: type a guess, get three to six sentences of feedback, next chapter; skip allowed; a summary at
+  the end. Progress is kept with the book.
+- Titles: EPUB chapter headings, or Claude reads them from a scanned book's table of contents.
+
+Cost and privacy: these send book text and the reader's messages to Anthropic on the reader's key. The book text is
+prompt-cached, so follow-ups cost less. Settings and CLAUDE.md say so.
+
+Approved by Graham 2026-12-11.
+
+## v0.9.1 Want to read (approved 2026-12-11)
+
+### 23. Want-to-read counter
+
+As a reader, I want to plus up a book every time I feel like reading it, so that my library sorts with the books I
+want most at the top.
+
+- A "+" on every cover in the home rows and grids; each tap adds one and shows the count ("+3").
+- Most wanted is the default sort everywhere (highest count first, ties newest first); Recently added and Title
+  are in each grid's Sort menu. A Most wanted row leads the home screen once anything is plussed.
+- Counts stay when a book is started. "Want this less" and "Reset want count" are in each cover's menu and as
+  VoiceOver actions.
+- Stored data: `Books/wants.json` (damaged file set aside). Book files don't change.
+
+Approved by Graham 2026-12-11 (count stays; Most wanted is the default).
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.

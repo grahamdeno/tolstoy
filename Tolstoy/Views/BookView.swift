@@ -19,6 +19,9 @@ struct BookView: View {
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var viewing: FigureViewing?
+    @State private var chatOpen: ChatOpening?
+    @State private var showShadowStudy = false
+    @State private var offerShadowStudy = false
     @State private var confirmReconvert = false
 
     var body: some View {
@@ -59,6 +62,7 @@ struct BookView: View {
             .background(theme.paper.color.ignoresSafeArea())
             .onAppear {
                 library.markOpened(bookID)
+                offerShadowStudyIfNew(book)
                 proxy.scrollTo(scrollTarget(book.position, book: book), anchor: .top)
             }
             .onChange(of: player.position) { _, newValue in
@@ -77,6 +81,13 @@ struct BookView: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(theme == .ink ? .dark : .light, for: .navigationBar)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    chatOpen = ChatOpening(position: currentPosition(book), quote: nil)
+                } label: {
+                    Label("Talk", systemImage: "bubble.left.and.bubble.right")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showReading = true
@@ -98,6 +109,11 @@ struct BookView: View {
                     } label: {
                         Label("Rename", systemImage: "pencil")
                     }
+                    Button {
+                        showShadowStudy = true
+                    } label: {
+                        Label("Shadow study", systemImage: "list.number")
+                    }
                     if book.convertedCount > 0 && !library.isEPUB(bookID) {
                         Button {
                             confirmReconvert = true
@@ -112,7 +128,23 @@ struct BookView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            PlayerBar(book: book)
+            PlayerBar(book: book) {
+                chatOpen = ChatOpening(position: currentPosition(book), quote: nil)
+            }
+        }
+        .sheet(item: $chatOpen) { opening in
+            ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote)
+        }
+        .sheet(isPresented: $showShadowStudy) { ShadowStudyView(bookID: bookID) }
+        .alert("Start with a shadow study?", isPresented: $offerShadowStudy) {
+            Button("Start") { showShadowStudy = true }
+            Button("Not now", role: .cancel) {
+                var study = library.shadowStudy(for: bookID) ?? ShadowStudy()
+                study.status = .declined
+                library.saveShadowStudy(study, for: bookID)
+            }
+        } message: {
+            Text("Go chapter by chapter: read each title, guess what the chapter is about, and get feedback before you read. You can start it later from the book's menu.")
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $showReading) { ReadingControls() }
@@ -259,9 +291,11 @@ struct BookView: View {
                         }
                         .id(anchorID(here))
                     } else {
-                        ParagraphRow(text: chunk, isCurrent: isCurrent(here), style: style) {
+                        ParagraphRow(text: chunk, isCurrent: isCurrent(here), style: style, listen: {
                             player.play(bookID: bookID, from: here)
-                        }
+                        }, ask: {
+                            chatOpen = ChatOpening(position: here, quote: chunk)
+                        })
                         .id(anchorID(here))
                     }
                 }
@@ -278,6 +312,21 @@ struct BookView: View {
 
     private func progressCount(_ book: Book) -> Int {
         library.reconvertProgress[bookID] ?? book.convertedCount
+    }
+
+    /// The spot being listened to, or the saved reading position.
+    private func currentPosition(_ book: Book) -> ReadingPosition {
+        player.isActive(for: bookID) ? player.position : book.position
+    }
+
+    /// Offers the shadow study the first time a book is opened, once its chapters can be known:
+    /// at once for EPUBs, and after the first pages of a scanned book are converted.
+    private func offerShadowStudyIfNew(_ book: Book) {
+        guard library.shadowStudy(for: bookID) == nil else { return }
+        let ready = library.isEPUB(bookID) ? book.pageCount > 1 : book.convertedCount >= min(5, book.pageCount)
+        guard ready else { return }
+        library.saveShadowStudy(ShadowStudy(), for: bookID)
+        offerShadowStudy = true
     }
 
     private func waitingLabel(_ range: ClosedRange<Int>) -> String {
@@ -326,6 +375,7 @@ private struct ParagraphRow: View {
     let isCurrent: Bool
     let style: ReaderStyle
     let listen: () -> Void
+    var ask: () -> Void = {}
 
     var body: some View {
         Text(text)
@@ -355,7 +405,11 @@ private struct ParagraphRow: View {
                 Button(action: listen) {
                     Label("Listen from here", systemImage: "play.fill")
                 }
+                Button(action: ask) {
+                    Label("Ask about this passage", systemImage: "bubble.left.and.bubble.right")
+                }
             }
+            .accessibilityAction(named: "Ask about this passage", ask)
             .accessibilityLabel(isCurrent ? "Listening. \(text)" : text)
             .accessibilityAction(named: "Listen from here", listen)
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
@@ -508,4 +562,11 @@ struct BookTextExport: Transferable {
     static var transferRepresentation: some TransferRepresentation {
         ProxyRepresentation(exporting: { $0.book.fullText })
     }
+}
+
+/// How the conversation was opened: where the reader is, and the passage they asked about, if any.
+struct ChatOpening: Identifiable {
+    let id = UUID()
+    let position: ReadingPosition
+    let quote: String?
 }
