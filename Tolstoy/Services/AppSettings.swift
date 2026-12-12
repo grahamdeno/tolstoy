@@ -91,6 +91,25 @@ final class AppSettings {
 
     var hasAPIKey: Bool
 
+    /// The reader agreed to send material to Anthropic (asked once, before the first request; withdrawn in Settings).
+    /// Nothing goes to Anthropic without it.
+    var sendsToAnthropic: Bool {
+        didSet { defaults.set(sendsToAnthropic, forKey: Keys.consent) }
+    }
+
+    /// Claude can be asked: a key is saved and the reader agreed to send to Anthropic.
+    var canUseClaude: Bool { hasAPIKey && sendsToAnthropic }
+
+    /// One-time tips already shown, by name.
+    private(set) var tipsShown: Set<String>
+
+    func hasShownTip(_ tip: String) -> Bool { tipsShown.contains(tip) }
+
+    func markTipShown(_ tip: String) {
+        guard tipsShown.insert(tip).inserted else { return }
+        defaults.set(Array(tipsShown).sorted(), forKey: Keys.tips)
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         model = TranscriptionModel(rawValue: defaults.string(forKey: Keys.model) ?? "") ?? .accurate
@@ -110,6 +129,8 @@ final class AppSettings {
         fadeOut = defaults.object(forKey: Keys.fade) as? Bool ?? true
         dailyGoalMinutes = defaults.integer(forKey: Keys.goal)
         hasAPIKey = Keychain.readAPIKey() != nil
+        sendsToAnthropic = defaults.bool(forKey: Keys.consent)
+        tipsShown = Set(defaults.stringArray(forKey: Keys.tips) ?? [])
     }
 
     func resolvedTheme(for scheme: ColorScheme) -> ReaderTheme {
@@ -118,6 +139,8 @@ final class AppSettings {
 
     func refreshKeyState() {
         hasAPIKey = Keychain.readAPIKey() != nil
+        sendsToAnthropic = defaults.bool(forKey: Keys.consent)
+        tipsShown = Set(defaults.stringArray(forKey: Keys.tips) ?? [])
     }
 
     private enum Keys {
@@ -132,5 +155,7 @@ final class AppSettings {
         static let shake = "shakeToExtend"
         static let fade = "sleepFadeOut"
         static let goal = "dailyGoalMinutes"
+        static let consent = "sendsToAnthropic"
+        static let tips = "tipsShown"
     }
 }

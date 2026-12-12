@@ -376,6 +376,42 @@ Now: on some books the book page and player are wider than the screen (title, co
 both sides). Expected: everything fits the screen's width. Cause: the blurred cover behind the page could size the page.
 Fix: the backdrop is drawn behind the content and clipped, so it can never change the page's width.
 
+## v0.14.0 First use, Want to read ranking, shelf order (approved by Graham 2026-12-12)
+
+From Fable's first-use audit (all four decisions approved 2026-12-12) and Graham's requests the same morning.
+
+- **Permission before anything is sent (requirement).** Nothing goes to Anthropic until the reader taps Allow on a
+  screen that names Anthropic and lists what each feature sends. Off by default; turned off in Settings, which stops
+  converting. Every request goes through one gate (`ClaudeAccessGate`), and each sender checks permission again; automatic shelf sorting is skipped until permission is given. Testing the key in Settings asks for permission too.
+  Test: `PermissionAndTipTests`.
+- **Price before converting (story).** As a reader, I want to see the page count and a rough price before pages are
+  sent, so that I'm never charged by surprise. Importing no longer converts on its own; one question per import
+  ("Convert 312 pages? Costs about $3.40 ... Tolstoy adds nothing"). Prices from Anthropic's list prices, December 2026,
+  rounded up. Convert again uses the same check. Test: `ConvertCostTests`.
+- **Key setup page (story).** What a key is, that reading, listening and EPUBs don't need one, three steps to get one,
+  then the permission screen. Every "add your key" dead end is now a button that opens it.
+- **Listening waits for the next page (bug).** Now: listening stopped at an unconverted page and promised to pick up,
+  which it didn't. Expected: when the book is converting it waits and carries on when the page arrives (a pause cancels
+  the wait); when it isn't, it says to tap Continue converting; converting keeps going while a book plays;
+  the message says converting pauses when the phone locks.
+- **Shadow study pop-up removed.** The study opens on an explanation and Start; nothing is sent by opening it.
+- **Clear errors:** no credit, no connection. **Pause converting** pauses only that book.
+- **Want to read (story).** As a reader, I want to put my want-to-read books in order by deciding only whether I want
+  this book more than the one just above it, so that ranking never means scanning the whole list. A bookmark on each
+  cover adds a book to the bottom of the list and asks about the book above; Yes swaps them and asks about the next
+  one up; No leaves it. Also in the long-press and More menus ("Rank in Want to read") and as VoiceOver Move up and
+  Move down. The row is renamed "Want to read". Stored in `Books/want-order.json`, seeded once from the old "+" counts;
+  `wants.json` is left in place. Test: `WantListTests`.
+- **Reorder shelves (story).** As a reader, I want to put my shelves in the order I use them. Move shelf up or down
+  from a shelf's long-press menu, or drag in Reorder shelves. Test: `ShelfOrderTests`.
+- **Home screen actions as rows:** Everything, Sort onto shelves, New shelf, Reorder shelves (fixes the wrapped
+  "New shelf" pill and the clash between the two Sorts).
+- **Three one-time tips** in Graham's approved wording (player, reader, book page on a later visit).
+- Voice download path names both iOS 18 and newer Settings wording.
+
+Not in this version: privacy policy and contact links (they need a published page; Stage 6), audiobook files read by
+their own narrator, sheet redesign, more home screen changes (proposed to Graham, not approved).
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.

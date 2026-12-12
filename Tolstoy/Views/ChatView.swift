@@ -14,6 +14,7 @@ struct ChatView: View {
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.claudeAccess) private var claudeAccess
 
     @State private var chat = BookChat()
     @State private var persona: ChatPersona = .author
@@ -169,7 +170,7 @@ struct ChatView: View {
             ForEach(suggestionList, id: \.self) { text in
                 Button {
                     draft = text
-                    send()
+                    ask()
                 } label: {
                     Text(text)
                         .font(.body)
@@ -181,7 +182,6 @@ struct ChatView: View {
                         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .disabled(!settings.hasAPIKey)
             }
         }
     }
@@ -197,11 +197,6 @@ struct ChatView: View {
 
     private var inputBar: some View {
         VStack(spacing: 6) {
-            if !settings.hasAPIKey {
-                Text("Add your Claude API key in Settings to talk.")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.secondary)
-            }
             HStack(alignment: .bottom, spacing: 10) {
                 TextField("Ask \(persona.displayName(authorName: authorName))", text: $draft, axis: .vertical)
                     .lineLimit(1...5)
@@ -210,7 +205,7 @@ struct ChatView: View {
                     .padding(.vertical, 10)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 Button {
-                    send()
+                    ask()
                 } label: {
                     Image(systemName: "arrow.up")
                         .font(.body.weight(.semibold))
@@ -229,12 +224,17 @@ struct ChatView: View {
     }
 
     private var canSend: Bool {
-        settings.hasAPIKey && !sending && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !sending && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Sends once a key and permission are in place (asking for them first if needed).
+    private func ask() {
+        claudeAccess(.use(.talk) { send() })
     }
 
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard settings.hasAPIKey, !sending, !text.isEmpty, let book, let key = Keychain.readAPIKey() else { return }
+        guard settings.canUseClaude, !sending, !text.isEmpty, let book, let key = Keychain.readAPIKey() else { return }
         draft = ""
         error = nil
         let asked = quote.map { "About this passage: \"\($0)\"\n\n\(text)" } ?? text

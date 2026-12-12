@@ -158,7 +158,7 @@ struct VoiceSheet: View {
                         .accessibilityAddTraits(settings.voiceIdentifier == voice.identifier ? .isSelected : [])
                     }
                 } footer: {
-                    Text("Tap a voice to hear it. For the most natural sound, download a Premium or Enhanced voice in Settings > Accessibility > Read & Speak > Voices. The new voice starts with the next paragraph.")
+                    Text("Tap a voice to hear it. For the most natural sound, download a Premium or Enhanced voice in your iPhone's Settings: Accessibility, then Spoken Content (Read & Speak on newer iPhones), then Voices. The new voice starts with the next paragraph.")
                 }
             }
             .navigationTitle("Voice")
@@ -194,6 +194,7 @@ struct ContentsSheet: View {
     @State private var finding = false
     @State private var error: String?
     @State private var confirmFind = false
+    @Environment(\.claudeAccess) private var claudeAccess
     @State private var task: Task<Void, Never>?
 
     var body: some View {
@@ -226,10 +227,10 @@ struct ContentsSheet: View {
                     ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 }
                 .alert("Find chapters with Claude?", isPresented: $confirmFind) {
-                    Button("Find chapters") { find(book) }
+                    Button("Find chapters") { claudeAccess(.use(.findChapters) { find(book) }) }
                     Button("Cancel", role: .cancel) {}
                 } message: {
-                    Text("Sends the first words of each converted page to Claude on your API key, usually a few cents. Nothing else from the book is sent.")
+                    Text("Sends the first words of each converted page to Anthropic on your Claude key, usually a few cents. Nothing else from the book is sent.")
                 }
                 .onDisappear { task?.cancel() }
             }
@@ -248,7 +249,7 @@ struct ContentsSheet: View {
             if finding {
                 HStack(spacing: 8) { ProgressView(); Text("Claude is finding the chapters…").font(.subheadline) }
             } else {
-                if settings.hasAPIKey && book.convertedCount > 0 {
+                if book.convertedCount > 0 && !library.isEPUB(bookID) {
                     rowButton(has ? "Chapters look wrong? Ask Claude" : "Find chapters with Claude") { confirmFind = true }
                 }
                 if has {
@@ -285,7 +286,7 @@ struct ContentsSheet: View {
     }
 
     private func find(_ book: Book) {
-        guard let key = Keychain.readAPIKey() else { return }
+        guard settings.sendsToAnthropic, let key = Keychain.readAPIKey() else { return }
         finding = true
         error = nil
         let client = ClaudeChat(apiKey: key, model: settings.model)

@@ -699,37 +699,19 @@ final class LibrarySortTests: XCTestCase {
 }
 
 @MainActor
-final class WantCountTests: XCTestCase {
-    func testPlusLowerResetPersistAndDeleteClears() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let store = BookStore(root: root)
-        try store.save(Book(title: "A", pageCount: 1))
-        let library = Library(store: store)
-        let id = try XCTUnwrap(library.books.first?.id)
-        library.plusOne(id); library.plusOne(id); library.plusOne(id)
-        XCTAssertEqual(library.wantCount(id), 3)
-        library.lowerWant(id)
-        XCTAssertEqual(Library(store: BookStore(root: root)).wantCount(id), 2)
-        library.resetWant(id)
-        XCTAssertEqual(library.wantCount(id), 0)
-        library.plusOne(id)
-        library.delete(bookID: id)
-        XCTAssertTrue(BookStore(root: root).loadWants().isEmpty)
-    }
-
-    func testCountStaysWhenReading() throws {
+final class WantDefaultsTests: XCTestCase {
+    func testWantToReadIsTheDefaultSortAndReadingKeepsTheRank() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let store = BookStore(root: root)
         try store.save(Book(title: "A", pageCount: 3))
         let library = Library(store: store)
         let id = try XCTUnwrap(library.books.first?.id)
-        library.plusOne(id)
+        library.toggleWant(id)
         library.markOpened(id)
         library.setPosition(bookID: id, position: ReadingPosition(page: 2, chunk: 0))
-        XCTAssertEqual(library.wantCount(id), 1, "starting a book keeps its count")
-        XCTAssertEqual(library.sort, .mostWanted, "most wanted is the default sort")
+        XCTAssertEqual(library.wantRank(id), 1, "starting a book keeps its place")
+        XCTAssertEqual(library.sort, .mostWanted, "want-to-read order is the default sort")
     }
 }
 

@@ -113,6 +113,12 @@ final class ConversionQueue {
             waiting.removeAll()
             return
         }
+        // Nothing is sent until the reader has agreed to send pages to Anthropic.
+        guard settings.sendsToAnthropic else {
+            fail("Tolstoy needs your permission to send pages to Anthropic. Tap Convert pages to give it.", bookID: bookID)
+            waiting.removeAll()
+            return
+        }
         if errorBookID == bookID { clearError() }
         activeBookID = bookID
         let transcriber = ClaudeTranscriber(apiKey: apiKey, model: settings.model)
@@ -155,6 +161,8 @@ final class ConversionQueue {
         while !Task.isCancelled {
             guard let book = library.book(id: bookID) else { return true }
             guard let index = library.nextPageToWork(on: book) else { return true }
+            // Permission turned off while converting: stop before sending another page.
+            guard settings.sendsToAnthropic else { return false }
 
             guard let page = document.page(at: index),
                   let pageImage = PDFPageRenderer.image(for: page),
@@ -168,6 +176,11 @@ final class ConversionQueue {
             let background = BackgroundTime()
             background.id = UIApplication.shared.beginBackgroundTask(withName: "Convert page") { [weak self, background] in
                 MainActor.assumeIsolated {
+                    // While a book is playing, iOS keeps Tolstoy running for the audio, so converting can carry on.
+                    if PlayerHub.player?.isPlaying == true {
+                        background.end()
+                        return
+                    }
                     self?.pausedByBackground = true
                     self?.task?.cancel()
                     background.end()
@@ -196,7 +209,7 @@ final class ConversionQueue {
                 return true
             } catch let error as TranscribeError {
                 switch error {
-                case .badKey, .missingKey, .rateLimited, .overloaded, .network:
+                case .badKey, .missingKey, .noCredit, .rateLimited, .overloaded, .network:
                     // Retries are already used up inside the transcriber. Stop and let the reader resume.
                     fail(error.errorDescription, bookID: bookID)
                     return false
