@@ -412,6 +412,30 @@ From Fable's first-use audit (all four decisions approved 2026-12-12) and Graham
 Not in this version: privacy policy and contact links (they need a published page; Stage 6), audiobook files read by
 their own narrator, sheet redesign, more home screen changes (proposed to Graham, not approved).
 
+## v0.15.0 Audiobooks, pairing, duplicates (approved by Graham 2026-12-12; scope not yet frozen)
+
+- **Audiobook import (story).** As a reader, I want to add DRM-free audiobooks (.m4b, .mp3) from Files and hear
+  them in their narrator's voice, with the same player (chapters, speed, sleep timer, widget, Lock Screen).
+  Nothing leaves the phone. Torrents are not supported. Approved 2026-12-12.
+- **Pair an audiobook with its ebook or PDF (story).** As a reader who has a book both ways, I want them joined as
+  one book, so I can switch between the narrator and the text without losing my place.
+  - Given an audiobook and an ebook with the same title, when I import the second, then I'm offered pairing, not
+    the duplicate screen.
+  - Given a paired book, when I stop listening in chapter 12 and tap Read, then the text opens in chapter 12 near
+    where I stopped (place estimated within the chapter).
+  - Given a paired book, when I unpair it, then both books are back as they were, nothing deleted.
+  - Pairing is stored in its own file; neither book's data changes. Word-level sync is a later release.
+  Approved 2026-12-12.
+- **Compare duplicates (story).** As a reader, when I add something I may already have, I want to see both copies
+  side by side and choose which to keep, so I keep the better copy and lose nothing by accident.
+  - Applies to identical files (matched by contents, any name) and same-title files, across EPUB, PDF and audio.
+  - Each side shows cover, type and length, converted amount and the price to finish, my progress, notes and chats,
+    and a first-page preview or short audio sample. Identical files say "These are the same file."
+  - Keep the one I have / Keep the new one (deleting the old one only after a confirmation that names what goes
+    with it) / Keep both (only when the files differ). Several files: non-duplicates are added, then one comparison
+    per duplicate, with Skip the rest.
+  - Checked on the phone only; fingerprints in their own file. Approved 2026-12-12.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.
