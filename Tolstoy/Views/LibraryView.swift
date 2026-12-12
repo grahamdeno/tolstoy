@@ -26,7 +26,9 @@ struct LibraryView: View {
                 }
             }
             .background(Theme.ground.ignoresSafeArea())
-            .navigationTitle("Tolstoy")
+            // No word shown at the top; "Library" still names the screen for VoiceOver and the back button.
+            .navigationTitle("Library")
+            .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: LibraryRoute.self) { route in
                 switch route {
                 case .book(let id): BookView(bookID: id)
@@ -34,6 +36,9 @@ struct LibraryView: View {
                 }
             }
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
                         showSettings = true
@@ -195,7 +200,7 @@ struct LibraryView: View {
                 .font(.system(.title2, design: .serif))
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
-            Text("Add a scanned PDF or an EPUB. Tolstoy turns it into text you can read or listen to.")
+            Text("Add a scanned PDF or an EPUB. It becomes text you can read or listen to.")
                 .font(.body)
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)

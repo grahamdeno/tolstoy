@@ -8,7 +8,7 @@ enum EPUBError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .notEPUB: return "That file couldn't be opened as an EPUB."
-        case .copyProtected: return "That EPUB is copy-protected (DRM), so Tolstoy can't open it."
+        case .copyProtected: return "That EPUB is copy-protected (DRM), so it can't be opened here."
         case .noText: return "That EPUB has no readable text."
         }
     }
