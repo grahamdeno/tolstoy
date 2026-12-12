@@ -44,7 +44,7 @@ struct CollectionView: View {
             } else {
                 LazyVGrid(columns: columns, spacing: 18) {
                     ForEach(items) { book in
-                        WantableCover(book: book)
+                        WantableCover(book: book) { dialogs.rankingBook = $0 }
                             .coverActions(book, dialogs: $dialogs)
                     }
                 }

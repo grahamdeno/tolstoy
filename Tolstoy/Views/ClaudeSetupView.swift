@@ -8,7 +8,13 @@ struct ClaudeSetupView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
 
-    @State private var step: ClaudeSetupStep = .key
+    @State private var step: ClaudeSetupStep
+    @ScaledMetric(relativeTo: .subheadline) private var stepCircle: CGFloat = 26
+
+    init(start: ClaudeSetupStep) {
+        self.start = start
+        _step = State(initialValue: start)
+    }
     @State private var keyInput = ""
     @State private var saveFailed = false
 
@@ -30,7 +36,6 @@ struct ClaudeSetupView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Not now") { dismiss() } }
             }
         }
-        .onAppear { step = start }
     }
 
     // MARK: Key
@@ -90,7 +95,7 @@ struct ClaudeSetupView: View {
             Text("\(number)")
                 .font(.subheadline.weight(.bold).monospacedDigit())
                 .foregroundStyle(Theme.onAccent)
-                .frame(width: 26, height: 26)
+                .frame(width: stepCircle, height: stepCircle)
                 .background(Theme.accent, in: Circle())
                 .accessibilityHidden(true)
             Text(text)

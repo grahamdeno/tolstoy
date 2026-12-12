@@ -18,6 +18,24 @@ final class WantListTests: XCTestCase {
         XCTAssertNil(WantList.movingUp(a, in: order), "nothing above the top")
         XCTAssertEqual(WantList.scores(order)[a], 3)
         XCTAssertEqual(WantList.scores(order)[c], 1)
+        XCTAssertEqual(WantList.swapping(a, c, in: order), [c, b, a])
+    }
+
+    @MainActor
+    func testABookThatDidntLoadKeepsItsPlace() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BookStore(root: root)
+        let a = Book(title: "A", pageCount: 1), b = Book(title: "B", pageCount: 1)
+        try store.save(a)
+        try store.save(b)
+        let missing = UUID()
+        try store.saveWantOrder([a.id, missing, b.id])
+        let library = Library(store: store)
+        XCTAssertEqual(library.wantRank(b.id), 2, "numbers count only books that loaded")
+        XCTAssertEqual(library.wantAbove(b.id), a.id)
+        XCTAssertTrue(library.moveWantUp(b.id))
+        XCTAssertEqual(library.wantOrder, [b.id, missing, a.id], "the missing book keeps its place")
     }
 
     @MainActor
@@ -87,7 +105,7 @@ final class ConvertCostTests: XCTestCase {
         XCTAssertEqual(ConvertAsk.title(books: 1, pages: 312, again: false), "Convert 312 pages?")
         XCTAssertEqual(ConvertAsk.title(books: 3, pages: 812, again: false), "Convert 3 items, 812 pages?")
         XCTAssertEqual(ConvertAsk.title(books: 1, pages: 1, again: true), "Convert all 1 page again?")
-        let message = ConvertAsk.message(pages: 300, model: .economical, again: false)
+        let message = ConvertAsk.message(pages: 100, model: .economical, again: false)
         XCTAssertTrue(message.contains("less than 10 cents"))
         XCTAssertTrue(message.contains("Haiku"))
         XCTAssertTrue(message.contains("Tolstoy adds nothing"))
@@ -144,6 +162,11 @@ final class PermissionAndTipTests: XCTestCase {
         let message = SpeechPlayer.waitingMessage(page: 11)
         XCTAssertTrue(message.hasPrefix("Waiting for page 12"))
         XCTAssertTrue(message.contains("pauses when your iPhone locks"))
+        XCTAssertTrue(SpeechPlayer.notConvertedMessage(page: 0).contains("Continue converting"))
+    }
+
+    func testExactAmountsDontGainADime() {
+        XCTAssertEqual(ConvertCost.label(ConvertCost.estimate(pages: 250, model: .accurate)), "about $2.70")
     }
 
     @MainActor

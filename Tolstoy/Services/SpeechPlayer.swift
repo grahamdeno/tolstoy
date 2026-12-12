@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import MediaPlayer
+import UIKit
 import Observation
 
 /// Reads a book aloud with Apple's on-device voices, paragraph by paragraph.
@@ -14,6 +15,8 @@ final class SpeechPlayer: NSObject {
     private(set) var notice: String?
     /// Listening reached a page still being converted; it carries on by itself when that page is ready.
     private(set) var waitingForPage: Int?
+    /// Whether a book is converting or in line to convert (set by the app from the conversion queue).
+    @ObservationIgnored var isBeingConverted: (UUID) -> Bool = { _ in false }
     /// The words being spoken right now, and the range of the current word within them (for read-along).
     private(set) var spokenText: String?
     private(set) var spokenRange: NSRange?
@@ -83,6 +86,11 @@ final class SpeechPlayer: NSObject {
     }
 
     func pause() {
+        // A pause while waiting for a page cancels the wait, so speech doesn't start later on its own.
+        if waitingForPage != nil {
+            waitingForPage = nil
+            notice = nil
+        }
         guard isPlaying else { return }
         synthesizer.pauseSpeaking(at: .word)
         isPlaying = false
@@ -309,6 +317,7 @@ final class SpeechPlayer: NSObject {
         if target != position { library.record(ListenEvent(kind: .moved, position: target, from: position), for: bookID) }
         let wasPlaying = isPlaying
         stopSpeaking()
+        waitingForPage = nil
         position = target
         library.setPosition(bookID: bookID, position: target)
         if wasPlaying { speakCurrent() } else { updateNowPlaying() }
@@ -336,10 +345,11 @@ final class SpeechPlayer: NSObject {
                 continue
             }
             guard let text = book.pages[page].text else {
-                // Reached a page that hasn't been converted yet: wait for it, and carry on when it arrives.
+                // Reached a page that hasn't been converted yet. If it's on its way, wait and carry on when it arrives.
+                let coming = isBeingConverted(bookID)
                 finishListening(at: ReadingPosition(page: page, chunk: 0),
-                                message: Self.waitingMessage(page: page))
-                waitingForPage = page
+                                message: coming ? Self.waitingMessage(page: page) : Self.notConvertedMessage(page: page))
+                waitingForPage = coming ? page : nil
                 return
             }
             let chunks = TextChunker.chunks(from: text)
@@ -401,16 +411,29 @@ final class SpeechPlayer: NSObject {
 
     static let endOfBook = "End of book."
 
+    nonisolated static func notConvertedMessage(page: Int) -> String {
+        "Page \(page + 1) isn't converted yet. Tap Continue converting on the book's page, then play again."
+    }
+
     nonisolated static func waitingMessage(page: Int) -> String {
         "Waiting for page \(page + 1) to convert. Listening carries on when it's ready. Converting pauses when your iPhone locks, so open Tolstoy to keep it going."
     }
 
     /// A page finished converting. If listening was waiting for it, carry on from there.
     private func pageConverted(bookID converted: UUID, index: Int) {
-        guard converted == bookID, let waiting = waitingForPage, index == waiting else { return }
+        guard converted == bookID, let waiting = waitingForPage, index == waiting, position.page == waiting else { return }
+        resumeIfWaiting()
+    }
+
+    /// Carries on after a wait, once the page is ready (or given up on). In the background the audio may not be
+    /// allowed to start, so it stays waiting and tries again when Tolstoy is opened.
+    func resumeIfWaiting() {
+        guard let waiting = waitingForPage, let bookID, let book = library.book(id: bookID),
+              let page = book.pages[safe: waiting] else { return }
+        let ready = page.text != nil || page.failedAttempts >= ConversionQueue.maxFailuresPerPage
+        guard ready, UIApplication.shared.applicationState == .active, activateAudioSession() else { return }
         waitingForPage = nil
         notice = nil
-        activateAudioSession()
         speakCurrent()
     }
 
@@ -468,10 +491,16 @@ final class SpeechPlayer: NSObject {
         }
     }
 
-    private func activateAudioSession() {
+    @discardableResult
+    private func activateAudioSession() -> Bool {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .spokenAudio, options: [])
-        try? session.setActive(true)
+        do {
+            try session.setActive(true)
+            return true
+        } catch {
+            return false
+        }
     }
 
     private func configureRemoteCommands() {

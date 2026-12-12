@@ -161,6 +161,8 @@ final class ConversionQueue {
         while !Task.isCancelled {
             guard let book = library.book(id: bookID) else { return true }
             guard let index = library.nextPageToWork(on: book) else { return true }
+            // Permission turned off while converting: stop before sending another page.
+            guard settings.sendsToAnthropic else { return false }
 
             guard let page = document.page(at: index),
                   let pageImage = PDFPageRenderer.image(for: page),

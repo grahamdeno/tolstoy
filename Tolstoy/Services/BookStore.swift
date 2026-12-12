@@ -305,7 +305,7 @@ struct BookStore {
         guard let data = try? Data(contentsOf: wantOrderURL) else { return nil }
         guard let raw = try? decoder.decode([String].self, from: data) else {
             setAside(wantOrderURL)
-            return []
+            return nil
         }
         var seen = Set<UUID>()
         return raw.compactMap(UUID.init(uuidString:)).filter { seen.insert($0).inserted }

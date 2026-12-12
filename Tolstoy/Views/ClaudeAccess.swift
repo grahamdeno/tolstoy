@@ -9,7 +9,8 @@ enum ClaudePurpose {
 }
 
 enum ClaudeRequest {
-    /// Convert these books' pages. `now` puts the first ahead of any others in line; `again` redoes every page.
+    /// Convert these books' pages. `now` starts the first one (after any book converting already) with fresh tries
+    /// for failed pages; `again` redoes every page.
     case convert([UUID], now: Bool, again: Bool = false)
     /// Anything else: runs `action` once a key and permission are in place.
     case use(ClaudePurpose, @MainActor () -> Void)
@@ -23,7 +24,7 @@ struct ClaudeAccessAction {
 }
 
 extension EnvironmentValues {
-    @Entry var claudeAccess = ClaudeAccessAction { _ in }
+    @Entry var claudeAccess: ClaudeAccessAction = ClaudeAccessAction { _ in }
 }
 
 /// What the setup sheet opens on.

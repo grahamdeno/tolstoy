@@ -227,6 +227,9 @@ struct ShadowStudyView: View {
             defer { loadingTitles = false }
             do {
                 study.chapters = try await client.chapterTitles(book: book)
+                if study.chapters.isEmpty {
+                    error = "Claude couldn't find a list of chapters in the pages converted so far. Convert more pages, then try again."
+                }
                 current = study.nextChapter ?? study.chapters.count
                 save()
             } catch is CancellationError {

@@ -16,7 +16,6 @@ struct BookPageView: View {
     @State private var chatOpen: ChatOpening?
     @State private var showShadowStudy = false
     @State private var showContents = false
-    @State private var showSettings = false
     @State private var moreSheet: PlayerSheet?
     @State private var confirmReconvert = false
     @State private var confirmDelete = false
@@ -70,7 +69,7 @@ struct BookPageView: View {
                         progress(book, position: position, bookLeft: times.bookLeft)
                         actions(book, position: position)
                         // A later visit: only after the player (and its tip) has been seen once.
-                        if settings.hasShownTip(Tip.playerVoice.rawValue) {
+                        if showWidgetTip {
                             OneTimeTip(tip: .widget)
                         }
                     }
@@ -126,18 +125,20 @@ struct BookPageView: View {
         .sheet(isPresented: $showShadowStudy) { ShadowStudyView(bookID: bookID).claudeAccessGate() }
         .sheet(isPresented: $showContents) { ContentsSheet(bookID: bookID).claudeAccessGate() }
         .sheet(isPresented: $notesOpen) { NotesView(bookID: bookID) }
-        .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(item: $moreSheet) { which in which.view(bookID: bookID) }
         .bookActionAlerts(bookID: bookID, confirmReconvert: $confirmReconvert, confirmDelete: $confirmDelete) {
             dismiss()
         }
         .onAppear {
+            showWidgetTip = settings.hasShownTip(Tip.playerVoice.rawValue)
             library.markOpened(bookID)
             authorName = library.chat(for: bookID).authorName
         }
     }
 
     @State private var notesOpen = false
+    /// Decided once per visit, so the widget tip waits for a visit after the player has been seen.
+    @State private var showWidgetTip = false
 
     // MARK: Pieces
 

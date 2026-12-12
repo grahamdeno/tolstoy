@@ -13,8 +13,12 @@ struct TolstoyApp: App {
         let settings = AppSettings()
         _library = State(initialValue: library)
         _settings = State(initialValue: settings)
-        _conversion = State(initialValue: ConversionQueue(library: library, settings: settings))
+        let conversion = ConversionQueue(library: library, settings: settings)
+        _conversion = State(initialValue: conversion)
         let player = SpeechPlayer(library: library, settings: settings)
+        player.isBeingConverted = { [weak conversion] id in
+            conversion.map { $0.isConverting(id) || $0.isWaiting(id) } ?? false
+        }
         _player = State(initialValue: player)
         PlayerHub.player = player
         PlayerHub.library = library
@@ -29,7 +33,10 @@ struct TolstoyApp: App {
                 .claudeAccessGate()
                 .onChange(of: scenePhase) { _, phase in
                     // If iOS ran out of background time mid-page, carry on converting now the app is back.
-                    if phase == .active { conversion.resumeIfPaused() }
+                    if phase == .active {
+                        conversion.resumeIfPaused()
+                        player.resumeIfWaiting()
+                    }
                     if phase != .active { library.flushPositions() }
                 }
                 .environment(library)

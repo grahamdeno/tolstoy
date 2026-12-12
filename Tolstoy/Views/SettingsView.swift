@@ -187,6 +187,11 @@ struct SettingsView: View {
     }
 
     private func testKey() {
+        // Testing sends the key to Anthropic, so it needs permission like everything else.
+        guard settings.sendsToAnthropic else {
+            settingUp = .permission
+            return
+        }
         guard let key = Keychain.readAPIKey() else {
             keyCheck = .done(.failed(ClaudeTranscriber.keyCheckReason(for: .missingKey)))
             return

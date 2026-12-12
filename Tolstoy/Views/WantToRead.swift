@@ -1,20 +1,21 @@
 import SwiftUI
 
 /// The bookmark on a cover: adds the book to the bottom of Want to read (then offers to rank it), or takes it off.
+/// The ranking sheet is presented by the screen (`rank`), not the cover, so it survives the cover moving in a lazy row.
 struct WantButton: View {
     let bookID: UUID
+    let rank: () -> Void
     @Environment(Library.self) private var library
-    @State private var ranking = false
 
     var body: some View {
-        let rank = library.wantRank(bookID)
+        let place = library.wantRank(bookID)
         Button {
-            let adding = rank == nil
+            let adding = place == nil
             library.toggleWant(bookID)
             // Just added below other books: ask about the one above it right away.
-            if adding, library.wantAbove(bookID) != nil { ranking = true }
+            if adding, library.wantAbove(bookID) != nil { rank() }
         } label: {
-            Image(systemName: rank == nil ? "bookmark" : "bookmark.fill")
+            Image(systemName: place == nil ? "bookmark" : "bookmark.fill")
                 .font(.footnote.weight(.bold))
                 .foregroundStyle(Theme.onAccent)
                 .frame(width: 28, height: 28)
@@ -23,8 +24,7 @@ struct WantButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(rank.map { "In Want to read, number \($0). Remove" } ?? "Add to Want to read")
-        .sheet(isPresented: $ranking) { WantRankView(bookID: bookID) }
+        .accessibilityLabel(place.map { "In Want to read, number \($0). Remove" } ?? "Add to Want to read")
     }
 }
 
@@ -32,6 +32,7 @@ struct WantButton: View {
 struct WantableCover: View {
     let book: Book
     var width: CGFloat? = nil
+    let rank: (Book) -> Void
 
     @Environment(Library.self) private var library
     @Environment(ConversionQueue.self) private var conversion
@@ -50,15 +51,29 @@ struct WantableCover: View {
                 .frame(width: width)
             }
             .buttonStyle(.plain)
-            WantButton(bookID: book.id)
+            WantButton(bookID: book.id) { rank(book) }
                 .offset(x: 10, y: -10)
         }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: library.isWanted(book.id) ? "Remove from Want to read" : "Add to Want to read") {
             library.toggleWant(book.id)
         }
-        .accessibilityAction(named: "Move up in Want to read") { library.moveWantUp(book.id) }
-        .accessibilityAction(named: "Move down in Want to read") { library.moveWantDown(book.id) }
+        .accessibilityActions {
+            if let place = library.wantRank(book.id) {
+                if place > 1 {
+                    Button("Move up in Want to read") {
+                        library.moveWantUp(book.id)
+                        AccessibilityNotification.Announcement("Number \(place - 1) in Want to read").post()
+                    }
+                }
+                if place < library.wantCountOnList {
+                    Button("Move down in Want to read") {
+                        library.moveWantDown(book.id)
+                        AccessibilityNotification.Announcement("Number \(place + 1) in Want to read").post()
+                    }
+                }
+            }
+        }
     }
 }
 

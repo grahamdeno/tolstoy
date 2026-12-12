@@ -111,6 +111,14 @@ enum WantList {
         return order[i + 1]
     }
 
+    /// The order with two books' places swapped. Nil when either isn't listed.
+    static func swapping(_ a: UUID, _ b: UUID, in order: [UUID]) -> [UUID]? {
+        guard let i = order.firstIndex(of: a), let j = order.firstIndex(of: b) else { return nil }
+        var result = order
+        result.swapAt(i, j)
+        return result
+    }
+
     /// The order with this book swapped with the one above it. Nil at the top or when it isn't listed.
     static func movingUp(_ id: UUID, in order: [UUID]) -> [UUID]? {
         guard let i = order.firstIndex(of: id), i > 0 else { return nil }

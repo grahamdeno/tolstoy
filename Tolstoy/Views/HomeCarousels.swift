@@ -170,8 +170,10 @@ struct ShelfRow: View {
                         dialogs.renameShelfName = shelf.name
                         dialogs.renamingShelfID = shelf.id
                     }
-                    if library.shelves.count > 1 {
+                    if library.shelves.first?.id != shelf.id {
                         Button("Move shelf up") { library.nudgeShelf(shelf.id, by: -1) }
+                    }
+                    if library.shelves.last?.id != shelf.id {
                         Button("Move shelf down") { library.nudgeShelf(shelf.id, by: 1) }
                     }
                     Button("Delete shelf") { dialogs.pendingShelfDelete = shelf }
@@ -187,7 +189,7 @@ struct ShelfRow: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(items) { book in
-                            WantableCover(book: book, width: 104)
+                            WantableCover(book: book, width: 104) { dialogs.rankingBook = $0 }
                                 .coverActions(book, dialogs: $dialogs)
                         }
                     }

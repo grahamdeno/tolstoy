@@ -17,14 +17,12 @@ struct BookView: View {
 
     @ScaledMetric(relativeTo: .body) private var baseSize: CGFloat = 19
 
-    @State private var showSettings = false
     @State private var showReading = false
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var viewing: FigureViewing?
     @State private var chatOpen: ChatOpening?
     @State private var showShadowStudy = false
-    @State private var offerShadowStudy = false
     @State private var showPlayer = false
     @State private var readingSince: Date?
     @Environment(\.scenePhase) private var scenePhase
@@ -70,7 +68,6 @@ struct BookView: View {
             .background(theme.paper.color.ignoresSafeArea())
             .onAppear {
                 library.markOpened(bookID)
-                offerShadowStudyIfNew(book)
                 proxy.scrollTo(scrollTarget(book.position, book: book), anchor: .top)
             }
             .onChange(of: player.position) { _, newValue in
@@ -158,17 +155,6 @@ struct BookView: View {
             ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote).claudeAccessGate()
         }
         .sheet(isPresented: $showShadowStudy) { ShadowStudyView(bookID: bookID).claudeAccessGate() }
-        .alert("Start with a shadow study?", isPresented: $offerShadowStudy) {
-            Button("Start") { showShadowStudy = true }
-            Button("Not now", role: .cancel) {
-                var study = library.shadowStudy(for: bookID) ?? ShadowStudy()
-                study.status = .declined
-                library.saveShadowStudy(study, for: bookID)
-            }
-        } message: {
-            Text("Go chapter by chapter: read each title, guess what the chapter is about, and get feedback before you read. You can start it later from the book's menu.")
-        }
-        .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $showReading) { ReadingControls() }
         .sheet(item: $viewing) { item in
             FigureViewer(
@@ -342,17 +328,6 @@ struct BookView: View {
     /// The spot being listened to, or the saved reading position.
     private func currentPosition(_ book: Book) -> ReadingPosition {
         player.isActive(for: bookID) ? player.position : book.position
-    }
-
-    /// Offers the shadow study the first time a book is opened, once its chapters can be known:
-    /// at once for EPUBs, and after the first pages of a scanned book are converted.
-    private func offerShadowStudyIfNew(_ book: Book) {
-        guard library.shadowStudy(for: bookID) == nil else { return }
-        guard library.kind(of: book) == .book else { return }
-        let ready = library.isEPUB(bookID) ? book.pageCount > 1 : book.convertedCount >= min(5, book.pageCount)
-        guard ready else { return }
-        library.saveShadowStudy(ShadowStudy(), for: bookID)
-        offerShadowStudy = true
     }
 
     private func waitingLabel(_ range: ClosedRange<Int>) -> String {

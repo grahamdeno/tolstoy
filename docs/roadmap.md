@@ -382,7 +382,7 @@ From Fable's first-use audit (all four decisions approved 2026-12-12) and Graham
 
 - **Permission before anything is sent (requirement).** Nothing goes to Anthropic until the reader taps Allow on a
   screen that names Anthropic and lists what each feature sends. Off by default; turned off in Settings, which stops
-  converting. Every request goes through one gate (`ClaudeAccessGate`); automatic shelf sorting waits for permission.
+  converting. Every request goes through one gate (`ClaudeAccessGate`), and each sender checks permission again; automatic shelf sorting is skipped until permission is given. Testing the key in Settings asks for permission too.
   Test: `PermissionAndTipTests`.
 - **Price before converting (story).** As a reader, I want to see the page count and a rough price before pages are
   sent, so that I'm never charged by surprise. Importing no longer converts on its own; one question per import
@@ -391,7 +391,8 @@ From Fable's first-use audit (all four decisions approved 2026-12-12) and Graham
 - **Key setup page (story).** What a key is, that reading, listening and EPUBs don't need one, three steps to get one,
   then the permission screen. Every "add your key" dead end is now a button that opens it.
 - **Listening waits for the next page (bug).** Now: listening stopped at an unconverted page and promised to pick up,
-  which it didn't. Expected: it waits and carries on when the page arrives; converting keeps going while a book plays;
+  which it didn't. Expected: when the book is converting it waits and carries on when the page arrives (a pause cancels
+  the wait); when it isn't, it says to tap Continue converting; converting keeps going while a book plays;
   the message says converting pauses when the phone locks.
 - **Shadow study pop-up removed.** The study opens on an explanation and Start; nothing is sent by opening it.
 - **Clear errors:** no credit, no connection. **Pause converting** pauses only that book.

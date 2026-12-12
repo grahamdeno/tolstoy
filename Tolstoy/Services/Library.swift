@@ -27,7 +27,12 @@ final class Library {
     /// The want-to-read list in the reader's order: first is the book they want to read most.
     private(set) var wantOrder: [UUID] = []
     /// A score per wanted book for sorting (higher is wanted more), from `wantOrder`.
-    var wants: [UUID: Int] { WantList.scores(wantOrder) }
+    var wants: [UUID: Int] { WantList.scores(visibleWantOrder) }
+    /// The list without books that didn't load (a damaged book.json keeps its place in the saved order).
+    var visibleWantOrder: [UUID] {
+        let known = Set(books.map(\.id))
+        return wantOrder.filter { known.contains($0) }
+    }
     /// Books whose shelf suggestion the reader declined; automatic suggestions skip them.
     private(set) var declinedShelfSuggestions: Set<UUID> = []
     /// Order for book lists. Most wanted unless the reader picks another.
@@ -54,7 +59,6 @@ final class Library {
         reconvertProgress = store.loadReconvert()
         lastOpened = store.loadRecents()
         wantOrder = store.loadWantOrder() ?? WantList.seed(fromCounts: store.loadWants(), books: books)
-        wantOrder = wantOrder.filter { id in books.contains { $0.id == id } }
         declinedShelfSuggestions = store.loadDeclinedSuggestions()
         activity = store.loadActivity()
     }
@@ -292,11 +296,13 @@ final class Library {
 
     func isWanted(_ bookID: UUID) -> Bool { wantOrder.contains(bookID) }
 
+    var wantCountOnList: Int { visibleWantOrder.count }
+
     /// 1 for the book wanted most. Nil when the book isn't on the list.
-    func wantRank(_ bookID: UUID) -> Int? { wantOrder.firstIndex(of: bookID).map { $0 + 1 } }
+    func wantRank(_ bookID: UUID) -> Int? { visibleWantOrder.firstIndex(of: bookID).map { $0 + 1 } }
 
     /// The book just above this one on the want-to-read list, if any.
-    func wantAbove(_ bookID: UUID) -> UUID? { WantList.above(bookID, in: wantOrder) }
+    func wantAbove(_ bookID: UUID) -> UUID? { WantList.above(bookID, in: visibleWantOrder) }
 
     /// Adds the book to the bottom of the want-to-read list, or takes it off.
     func toggleWant(_ bookID: UUID) {
@@ -308,7 +314,7 @@ final class Library {
     /// Swaps the book with the one above it. Returns false at the top.
     @discardableResult
     func moveWantUp(_ bookID: UUID) -> Bool {
-        guard let moved = WantList.movingUp(bookID, in: wantOrder) else { return false }
+        guard let above = wantAbove(bookID), let moved = WantList.swapping(bookID, above, in: wantOrder) else { return false }
         wantOrder = moved
         saveWantOrder()
         return true
@@ -317,7 +323,8 @@ final class Library {
     /// Swaps the book with the one below it. Returns false at the bottom.
     @discardableResult
     func moveWantDown(_ bookID: UUID) -> Bool {
-        guard let below = WantList.below(bookID, in: wantOrder), let moved = WantList.movingUp(below, in: wantOrder) else { return false }
+        guard let below = WantList.below(bookID, in: visibleWantOrder),
+              let moved = WantList.swapping(bookID, below, in: wantOrder) else { return false }
         wantOrder = moved
         saveWantOrder()
         return true
@@ -592,6 +599,10 @@ final class Library {
         _ = mutate(bookID) { book in
             guard book.pages.indices.contains(index) else { return }
             book.pages[index].failedAttempts += 1
+        }
+        // A page given up on is skipped when listening, so a player waiting for it can move on.
+        if let attempts = book(id: bookID)?.pages[safe: index]?.failedAttempts, attempts >= ConversionQueue.maxFailuresPerPage {
+            onPageConverted?(bookID, index)
         }
     }
 
