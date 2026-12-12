@@ -70,11 +70,13 @@ struct LibraryView: View {
                 }
             }
             .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf, .epub], allowsMultipleSelection: true) { result in
-                let outcome = ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
-                shelfSuggestions.suggest(for: outcome.added.map(\.id))
-                // One item opens straight away; several stay on the library so you can see them all.
-                if outcome.added.count == 1, let only = outcome.added.first { path.append(.book(only.id)) }
-                importNotice = outcome.notice
+                Task { @MainActor in
+                    let outcome = await ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
+                    shelfSuggestions.suggest(for: outcome.added.map(\.id))
+                    // One item opens straight away; several stay on the library so you can see them all.
+                    if outcome.added.count == 1, let only = outcome.added.first { path.append(.book(only.id)) }
+                    importNotice = outcome.notice
+                }
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
@@ -111,10 +113,18 @@ struct LibraryView: View {
                     }
                     .padding(.horizontal, 16)
                 } else if let error = shelfSuggestions.lastError {
-                    Label(error, systemImage: "exclamationmark.circle")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.warning)
-                        .padding(.horizontal, 16)
+                    HStack(alignment: .top) {
+                        Label(error, systemImage: "exclamationmark.circle")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.warning)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button { shelfSuggestions.clearError() } label: {
+                            Image(systemName: "xmark").frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Dismiss")
+                    }
+                    .padding(.horizontal, 16)
                 }
 
                 if !nowReading.isEmpty {

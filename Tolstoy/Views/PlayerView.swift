@@ -23,8 +23,8 @@ struct CoverBackdrop: View {
             // Dark enough at the top that light text stays readable even over a white scanned page.
             LinearGradient(
                 stops: [
-                    .init(color: Theme.ground.opacity(0.7), location: 0),
-                    .init(color: Theme.ground.opacity(0.85), location: 0.4),
+                    .init(color: Theme.ground.opacity(0.84), location: 0),
+                    .init(color: Theme.ground.opacity(0.9), location: 0.4),
                     .init(color: Theme.ground, location: 0.68),
                 ],
                 startPoint: .top, endPoint: .bottom
@@ -162,7 +162,10 @@ struct PlayerView: View {
                             .font(.title3.weight(.bold))
                             .foregroundStyle(Theme.ink)
                             .accessibilityAddTraits(.isHeader)
-                        liveText(book, at: here)
+                        LiveSentence(bookID: bookID, here: here) {
+                            dismiss()
+                            onReadAlong?()
+                        }
                         if active, let notice = player.notice {
                             Text(notice)
                                 .font(.footnote)
@@ -245,35 +248,6 @@ struct PlayerView: View {
             .accessibilityLabel("More")
         }
         .padding(.top, 8)
-    }
-
-    @ViewBuilder
-    private func liveText(_ book: Book, at here: ReadingPosition) -> some View {
-        let text: AttributedString? = {
-            if active, let spoken = player.spokenText {
-                return ReadAlong.attributed(spoken, current: player.spokenRange, mark: Theme.accent, ink: Theme.ground)
-            }
-            return library.passage(bookID: bookID, at: here).map { AttributedString($0) }
-        }()
-        if let text {
-            Button {
-                if let onReadAlong { dismiss(); onReadAlong() } else { dismiss() }
-            } label: {
-                VStack(spacing: 6) {
-                    Text(text)
-                        .font(.system(.callout, design: .serif))
-                        .foregroundStyle(Theme.ink.opacity(0.9))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(4)
-                    Text("Read along")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Read along")
-            .accessibilityHint("Opens the text, following the voice")
-        }
     }
 
     private var pills: some View {
@@ -429,6 +403,44 @@ struct PlayerView: View {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_800_000_000)
             withAnimation { saved = false }
+        }
+    }
+}
+
+/// The sentence being spoken with its current word lit. Its own view, so only it redraws word by word.
+private struct LiveSentence: View {
+    let bookID: UUID
+    let here: ReadingPosition
+    let open: () -> Void
+
+    @Environment(SpeechPlayer.self) private var player
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        let text: AttributedString? = {
+            if player.isActive(for: bookID), let spoken = player.spokenText {
+                return ReadAlong.attributed(spoken, current: player.spokenRange, mark: Theme.accent, ink: Theme.ground)
+            }
+            return library.passage(bookID: bookID, at: here).map { AttributedString($0) }
+        }()
+        if let text {
+            Button(action: open) {
+                VStack(spacing: 6) {
+                    Text(text)
+                        .font(.system(.callout, design: .serif))
+                        .foregroundStyle(Theme.ink.opacity(0.9))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(4)
+                    Text("Read along")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Read along")
+            .accessibilityHint("Opens the text, following the voice")
         }
     }
 }

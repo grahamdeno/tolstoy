@@ -28,6 +28,7 @@ struct ListeningSheet: View {
                     }
                     Toggle("Shake to add 10 minutes", isOn: $settings.shakeToExtend)
                         .frame(minHeight: 44)
+                        .onChange(of: settings.shakeToExtend) { _, _ in player.refreshShakeWatcher() }
                     Toggle("Fade the voice out", isOn: $settings.fadeOut)
                         .frame(minHeight: 44)
                 } header: {
@@ -72,7 +73,8 @@ struct ListeningSheet: View {
                                 settings.speedMultiplier = preset
                             }
                             .buttonStyle(.bordered)
-                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .controlSize(.large)
+                            .frame(maxWidth: .infinity)
                         }
                     }
                     Toggle("Rewind a little after a long pause", isOn: $settings.smartRewind)
@@ -132,6 +134,7 @@ struct VoiceSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var voices: [AVSpeechSynthesisVoice] = []
     @State private var sampler = AVSpeechSynthesizer()
+    @Environment(SpeechPlayer.self) private var player
 
     var body: some View {
         NavigationStack {
@@ -169,6 +172,7 @@ struct VoiceSheet: View {
     }
 
     private func sample(_ voice: AVSpeechSynthesisVoice) {
+        player.pause()   // don't talk over the book
         sampler.stopSpeaking(at: .immediate)
         let utterance = AVSpeechUtterance(string: "The lamp was lit, and the shelves went on.")
         utterance.voice = voice

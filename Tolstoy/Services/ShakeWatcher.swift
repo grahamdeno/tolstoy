@@ -8,6 +8,15 @@ import Foundation
 final class ShakeWatcher {
     private let motion = CMMotionManager()
     private var lastShake = Date.distantPast
+    /// Times of recent strong readings; a shake is several within about a second.
+    private var peaks: [Date] = []
+    nonisolated static let peaksNeeded = 3
+    nonisolated static let window: TimeInterval = 1.2
+
+    /// True when enough strong readings fall inside the window ending at `now`.
+    nonisolated static func isShakeGesture(peaks: [Date], now: Date) -> Bool {
+        peaks.filter { now.timeIntervalSince($0) <= window }.count >= peaksNeeded
+    }
     private(set) var isRunning = false
 
     /// A reading above this many g counts as a shake.
@@ -24,9 +33,13 @@ final class ShakeWatcher {
         motion.startAccelerometerUpdates(to: .main) { [weak self] data, _ in
             guard let a = data?.acceleration else { return }
             MainActor.assumeIsolated {
-                guard let self, Self.isShake(x: a.x, y: a.y, z: a.z),
-                      Date().timeIntervalSince(self.lastShake) > 1.5 else { return }
-                self.lastShake = Date()
+                guard let self, Self.isShake(x: a.x, y: a.y, z: a.z) else { return }
+                let now = Date()
+                self.peaks = self.peaks.filter { now.timeIntervalSince($0) <= Self.window } + [now]
+                // A jog, a bump in the car or setting the phone down gives one or two peaks, not three in a second.
+                guard Self.isShakeGesture(peaks: self.peaks, now: now), now.timeIntervalSince(self.lastShake) > 2 else { return }
+                self.lastShake = now
+                self.peaks.removeAll()
                 NotificationCenter.default.post(name: .deviceDidShake, object: nil)
             }
         }

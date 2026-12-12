@@ -163,13 +163,13 @@ struct BookPageView: View {
             } else if conversion.isConverting(bookID) {
                 Button("Pause converting") { conversion.stop() }
                     .buttonStyle(.bordered)
-                    .frame(minHeight: 44)
+                    .controlSize(.large)
             } else if conversion.isWaiting(bookID) {
                 Text("In line to convert.").font(.footnote).foregroundStyle(Theme.secondary)
             } else if conversion.isRunning {
                 Button("Convert after the current book") { conversion.enqueue([bookID]) }
                     .buttonStyle(.bordered)
-                    .frame(minHeight: 44)
+                    .controlSize(.large)
             } else {
                 Button(book.convertedCount == 0 ? "Convert pages" : "Continue converting") {
                     conversion.start(bookID: bookID)
@@ -260,9 +260,12 @@ struct BookPageView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Contents").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
                 Spacer()
-                Button("All \(book.pageCount)") { showContents = true }
-                    .font(.subheadline.weight(.semibold))
-                    .frame(minHeight: 44)
+                Button { showContents = true } label: {
+                    Text("All \(book.pageCount)")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
             }
             ForEach(start...max(start, end), id: \.self) { index in
                 let isNow = index == position.page
@@ -300,6 +303,8 @@ struct BookPageView: View {
     /// Offers the shadow study the first time a book is opened, once its chapters can be known.
     private func offerShadowStudyIfNew(_ book: Book) {
         guard library.shadowStudy(for: bookID) == nil else { return }
+        // Only books get the offer; letters and other documents don't have chapters to guess.
+        guard library.kind(of: book) == .book else { return }
         let ready = library.isEPUB(bookID) ? book.pageCount > 1 : book.convertedCount >= min(5, book.pageCount)
         guard ready else { return }
         library.saveShadowStudy(ShadowStudy(), for: bookID)

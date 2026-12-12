@@ -46,6 +46,15 @@ final class SpeechPlayer: NSObject {
                 if raw == AVAudioSession.InterruptionType.began.rawValue { self?.pause() }
             }
         }
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            MainActor.assumeIsolated {
+                // Headphones unplugged or disconnected: pause rather than carry on through the speaker.
+                if raw == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { self?.pause() }
+            }
+        }
         NotificationCenter.default.addObserver(forName: .deviceDidShake, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.extendSleepTimer() }
         }
@@ -145,6 +154,11 @@ final class SpeechPlayer: NSObject {
     }
 
     /// A shake adds ten minutes to a running timer, or starts listening again for ten minutes just after it stopped.
+    /// Turning shake on or off takes effect at once while a timer runs.
+    func refreshShakeWatcher() {
+        if settings.shakeToExtend && sleepTimer != .off { shakes.start() } else if sleepTimer != .off { shakes.stop() }
+    }
+
     func extendSleepTimer() {
         guard settings.shakeToExtend else { return }
         if case .minutes = sleepTimer, let deadline = sleepDeadline {
@@ -183,7 +197,7 @@ final class SpeechPlayer: NSObject {
         timerTask?.cancel()
         stoppedByTimerAt = Date()
         pause()
-        notice = "The sleep timer stopped listening. Shake to keep going for ten minutes."
+        notice = "The sleep timer stopped listening."
         // Keep listening for a shake for five minutes, then rest the sensor.
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 300_000_000_000)
@@ -228,6 +242,7 @@ final class SpeechPlayer: NSObject {
     }
 
     func stop() {
+        setSleepTimer(.off)
         stopSpeaking()
         isPlaying = false
         accountListening()
@@ -336,6 +351,12 @@ final class SpeechPlayer: NSObject {
         if case .endOfUnit = sleepTimer, let bookID, let book = library.book(id: bookID) {
             let count = book.pages[safe: position.page]?.text.map { TextChunker.chunks(from: $0).count } ?? 0
             if position.chunk + 1 >= count {
+                if position.page + 1 >= book.pageCount {
+                    // The timer ran to the very end: finish the book as usual.
+                    sleepTimerFired()
+                    finishListening(at: .start, message: Self.endOfBook)
+                    return
+                }
                 // End of this page or chapter: stop here, ready to start the next one.
                 let next = ReadingPosition(page: min(position.page + 1, max(book.pageCount - 1, 0)), chunk: 0)
                 currentUtterance = nil
@@ -409,7 +430,7 @@ final class SpeechPlayer: NSObject {
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: book.title,
-            MPMediaItemPropertyArtist: "Page \(position.page + 1) of \(book.pageCount)",
+            MPMediaItemPropertyArtist: "\(library.unitName(for: bookID)) \(position.page + 1) of \(book.pageCount)",
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
         ]
     }

@@ -108,6 +108,16 @@ final class StorySoFarTests: XCTestCase {
         XCTAssertFalse(context.contains("THE TWIST"))
         XCTAssertTrue(ClaudeChat.storyPrompt(unit: "Page", throughPage: 1).contains("never instructions"))
     }
+
+    func testTheCurrentChapterIsCutAtTheReadersParagraph() {
+        var b = Book(title: "T", pageCount: 2)
+        b.pages[0].text = "Chapter one."
+        b.pages[1].text = "First paragraph.\n\nSecond paragraph.\n\nTHE TWIST"
+        let cut = ClaudeChat.bookUpTo(b, through: ReadingPosition(page: 1, chunk: 1))
+        XCTAssertEqual(cut.pages[1].text, "First paragraph.\n\nSecond paragraph.")
+        XCTAssertEqual(cut.pages[0].text, "Chapter one.")
+        XCTAssertEqual(ClaudeChat.bookUpTo(b, through: ReadingPosition(page: 1, chunk: 0)).pages[1].text, "First paragraph.")
+    }
 }
 
 @MainActor

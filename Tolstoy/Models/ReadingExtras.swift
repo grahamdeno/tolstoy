@@ -118,6 +118,9 @@ enum ListeningTime {
         FigureMarkup.plainText(text).split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
     }
 
+    /// Word counts for whole pages, remembered so the player can redraw often without recounting the book.
+    static func cachedWords(in text: String) -> Int { WordCountCache.shared.words(in: text) }
+
     static func seconds(words: Int, speed: Double) -> Double {
         Double(words) / (wordsPerMinute * max(speed, 0.1)) * 60
     }
@@ -127,7 +130,7 @@ enum ListeningTime {
     static func estimate(book: Book, at position: ReadingPosition, speed: Double)
         -> (unitDone: Double, unitLeft: Double, bookLeft: Double) {
         var converted = 0, convertedWords = 0
-        for page in book.pages { if let t = page.text { converted += 1; convertedWords += words(in: t) } }
+        for page in book.pages { if let t = page.text { converted += 1; convertedWords += cachedWords(in: t) } }
         let average = converted > 0 ? Double(convertedWords) / Double(converted) : 0
 
         var unitDone = 0, unitLeft = 0
@@ -138,7 +141,7 @@ enum ListeningTime {
         }
         var laterWords = 0.0
         for page in book.pages where page.index > position.page {
-            laterWords += page.text.map { Double(words(in: $0)) } ?? average
+            laterWords += page.text.map { Double(cachedWords(in: $0)) } ?? average
         }
         let rate = wordsPerMinute * max(speed, 0.1) / 60
         return (Double(unitDone) / rate, Double(unitLeft) / rate, (Double(unitLeft) + laterWords) / rate)
@@ -158,4 +161,24 @@ enum SleepTimerChoice: Hashable {
     case off
     case minutes(Int)
     case endOfUnit
+}
+
+/// Remembers page word counts, keyed by the text's length and its two ends (enough to tell pages apart).
+final class WordCountCache: @unchecked Sendable {
+    static let shared = WordCountCache()
+    private let lock = NSLock()
+    private var counts: [String: Int] = [:]
+
+    func words(in text: String) -> Int {
+        let key = "\(text.utf8.count)|\(text.prefix(48))|\(text.suffix(48))"
+        lock.lock()
+        if let hit = counts[key] { lock.unlock(); return hit }
+        lock.unlock()
+        let n = ListeningTime.words(in: text)
+        lock.lock()
+        if counts.count > 20_000 { counts.removeAll() }
+        counts[key] = n
+        lock.unlock()
+        return n
+    }
 }

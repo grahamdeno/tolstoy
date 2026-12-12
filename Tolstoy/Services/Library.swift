@@ -81,14 +81,25 @@ final class Library {
         try? store.saveNotes(list, for: bookID)
     }
 
-    /// The highlight covering this paragraph, if any.
-    func highlight(bookID: UUID, at position: ReadingPosition) -> ReadingNote? {
-        notes(for: bookID).first { $0.kind == .highlight && $0.position == position }
+    /// The highlight covering this paragraph, if any. The text must match too, so a page converted again
+    /// (whose paragraphs may shift) doesn't mark the wrong one.
+    func highlight(bookID: UUID, at position: ReadingPosition, text: String? = nil) -> ReadingNote? {
+        notes(for: bookID).first { $0.kind == .highlight && $0.position == position && (text == nil || $0.text == text) }
+    }
+
+    /// Where a note's passage is now: its saved spot, or the paragraph on that page with the same text
+    /// if the page was converted again.
+    func currentPosition(of note: ReadingNote, in bookID: UUID) -> ReadingPosition {
+        guard let text = book(id: bookID)?.pages[safe: note.position.page]?.text else { return note.position }
+        let chunks = TextChunker.chunks(from: text)
+        if chunks[safe: note.position.chunk] == note.text { return note.position }
+        if let i = chunks.firstIndex(of: note.text) { return ReadingPosition(page: note.position.page, chunk: i) }
+        return note.position
     }
 
     /// Highlights or un-highlights a paragraph.
     func toggleHighlight(bookID: UUID, at position: ReadingPosition, text: String) {
-        if let existing = highlight(bookID: bookID, at: position) {
+        if let existing = highlight(bookID: bookID, at: position, text: text) {
             removeNote(existing.id, from: bookID)
         } else {
             addNote(ReadingNote(kind: .highlight, position: position, text: text), to: bookID)
@@ -302,20 +313,30 @@ final class Library {
 
     /// Imports a PDF or an EPUB picked from Files.
     @discardableResult
-    func importFile(from url: URL) throws -> Book {
-        if url.pathExtension.lowercased() == "epub" { return try importEPUB(from: url) }
+    func importFile(from url: URL) async throws -> Book {
+        if url.pathExtension.lowercased() == "epub" { return try await importEPUB(from: url) }
         return try importPDF(from: url)
     }
 
     /// EPUBs already hold their text: every chapter is ready at once, and nothing goes to Claude.
+    /// Reading, unzipping and saving pictures happen off the main thread so a large book doesn't freeze the screen.
     @discardableResult
-    func importEPUB(from url: URL) throws -> Book {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let data = try Data(contentsOf: url)
+    func importEPUB(from url: URL) async throws -> Book {
         let id = UUID()
+        let store = self.store
+        let (data, content) = try await Task.detached(priority: .userInitiated) { () throws -> (Data, EPUBReader.Content) in
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let data = try Data(contentsOf: url)
+            do {
+                let content = try EPUBReader.read(data) { image in try? store.saveFigure(image, bookID: id) }
+                return (data, content)
+            } catch {
+                try? store.delete(id: id)
+                throw error
+            }
+        }.value
         do {
-            let content = try EPUBReader.read(data) { [store] image in try? store.saveFigure(image, bookID: id) }
             let title = content.title ?? url.deletingPathExtension().lastPathComponent
             var book = Book(id: id, title: title, pageCount: content.chapters.count)
             for (i, text) in content.chapters.enumerated() { book.pages[i].text = text }
@@ -329,7 +350,15 @@ final class Library {
         }
     }
 
-    func isEPUB(_ bookID: UUID) -> Bool { store.isEPUB(bookID) }
+    func isEPUB(_ bookID: UUID) -> Bool {
+        if let known = epubCache[bookID] { return known }
+        let value = store.isEPUB(bookID)
+        epubCache[bookID] = value
+        return value
+    }
+
+    /// Whether each book is an EPUB, remembered so redraws don't check the disk every time.
+    @ObservationIgnored private var epubCache: [UUID: Bool] = [:]
 
     /// "Chapter" for EPUBs, "Page" for PDFs.
     func unitName(for bookID: UUID) -> String { isEPUB(bookID) ? "Chapter" : "Page" }
