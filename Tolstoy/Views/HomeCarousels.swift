@@ -4,6 +4,7 @@ import SwiftUI
 /// and a play button that resumes listening without opening the book.
 struct NowReadingCarousel: View {
     let books: [Book]
+    @Binding var dialogs: LibraryDialogState
 
     @Environment(Library.self) private var library
     @Environment(SpeechPlayer.self) private var player
@@ -20,6 +21,7 @@ struct NowReadingCarousel: View {
                 LazyHStack(spacing: 18) {
                     ForEach(books) { book in
                         NowReadingCard(book: book)
+                            .coverActions(book, dialogs: $dialogs)
                             .scrollTransition(.interactive, axis: .horizontal) { content, phase in
                                 content
                                     .scaleEffect(reduceMotion ? 1 : (phase.isIdentity ? 1 : 0.82))
@@ -108,6 +110,9 @@ struct ShelfRow: View {
     let title: String
     let filter: LibraryFilter
     let systemImage: String
+    @Binding var dialogs: LibraryDialogState
+    /// For a reader's own shelf: rename and delete sit on a long press of the heading, so covers keep their own menu.
+    var shelf: Shelf? = nil
 
     @Environment(Library.self) private var library
     @Environment(ConversionQueue.self) private var conversion
@@ -137,8 +142,28 @@ struct ShelfRow: View {
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 16)
+            .contextMenu {
+                if let shelf {
+                    Button("Rename shelf", systemImage: "pencil") {
+                        dialogs.renameShelfName = shelf.name
+                        dialogs.renamingShelfID = shelf.id
+                    }
+                    Button("Delete shelf", systemImage: "trash", role: .destructive) {
+                        dialogs.pendingShelfDelete = shelf
+                    }
+                }
+            }
             .accessibilityLabel("\(title), \(items.count) \(items.count == 1 ? "item" : "items"). See all")
             .accessibilityAddTraits(.isHeader)
+            .accessibilityActions {
+                if let shelf {
+                    Button("Rename shelf") {
+                        dialogs.renameShelfName = shelf.name
+                        dialogs.renamingShelfID = shelf.id
+                    }
+                    Button("Delete shelf") { dialogs.pendingShelfDelete = shelf }
+                }
+            }
 
             if items.isEmpty {
                 Text(emptyText)
@@ -150,7 +175,7 @@ struct ShelfRow: View {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(items) { book in
                             WantableCover(book: book, width: 104)
-                                .contextMenu { WantMenu(bookID: book.id) }
+                                .coverActions(book, dialogs: $dialogs)
                         }
                     }
                     .scrollTargetLayout()
@@ -240,31 +265,61 @@ struct WantMenu: View {
     }
 }
 
-/// "Put this book on this shelf?" from Apple Intelligence. Accept files it (creating the shelf if new); Decline dismisses it.
-struct ShelfSuggestionCard: View {
-    let suggestion: ShelfSuggestion
+/// One shelf from Claude's plan: its name, its books (all ticked), Accept or Decline.
+struct ShelfGroupCard: View {
+    let group: ShelfGroupSuggestion
     let remaining: Int
 
     @Environment(Library.self) private var library
     @Environment(ShelfSuggestionQueue.self) private var queue
+    @State private var chosen: Set<UUID> = []
+    @State private var ready = false
 
     var body: some View {
-        let title = library.book(id: suggestion.bookID)?.title ?? "This book"
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 Image(systemName: "sparkles").foregroundStyle(Theme.accent).accessibilityHidden(true)
-                Text(remaining > 1 ? "Shelf suggestion, 1 of \(remaining)" : "Shelf suggestion")
+                Text(remaining > 1 ? "Suggested shelf, 1 of \(remaining)" : "Suggested shelf")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.secondary)
             }
-            Text("Put \(Text(title).italic()) on \(Text(suggestion.shelfName).bold())\(suggestion.shelfID == nil ? Text(" (new shelf)") : Text(""))?")
-                .font(.body)
-                .foregroundStyle(Theme.ink)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(group.name)
+                    .font(.system(.title3, design: .serif).weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                Text(group.shelfID == nil ? "new shelf" : "your shelf")
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondary)
+            }
+            ForEach(group.bookIDs, id: \.self) { id in
+                let title = library.book(id: id)?.title ?? "Removed item"
+                Button {
+                    if chosen.contains(id) { chosen.remove(id) } else { chosen.insert(id) }
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: chosen.contains(id) ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(chosen.contains(id) ? Theme.accent : Theme.secondary)
+                            .accessibilityHidden(true)
+                        Text(title)
+                            .font(.system(.body, design: .serif))
+                            .foregroundStyle(Theme.ink)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(title)
+                .accessibilityAddTraits(chosen.contains(id) ? .isSelected : [])
+            }
             HStack(spacing: 12) {
-                Button("Accept") { queue.accept(suggestion) }
-                    .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
-                Button("Decline") { queue.decline(suggestion) }
+                Button(chosen.count == group.bookIDs.count ? "Accept" : "Accept \(chosen.count)") {
+                    queue.accept(group, books: chosen)
+                }
+                .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
+                .disabled(chosen.isEmpty)
+                Button("Decline") { queue.decline(group) }
                     .buttonStyle(.bordered)
                     .tint(Theme.accent)
                     .frame(minHeight: 44)
@@ -274,5 +329,8 @@ struct ShelfSuggestionCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .contain)
+        .onAppear {
+            if !ready { chosen = Set(group.bookIDs); ready = true }
+        }
     }
 }
