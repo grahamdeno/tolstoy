@@ -479,7 +479,7 @@ enum ImportRunner {
     /// PDFs, EPUBs and DRM-free audiobooks.
     static var contentTypes: [UTType] {
         [.pdf, .epub, .mpeg4Audio, .mp3, UTType("com.apple.m4a-audio"), UTType("com.apple.protected-mpeg-4-audio"),
-         UTType(filenameExtension: "m4b")].compactMap { $0 }
+         UTType(filenameExtension: "m4b"), .zip, .folder].compactMap { $0 }
     }
 
     /// Imports the picked files and reports any failures. Nothing converts until the reader agrees to the price.
@@ -489,12 +489,20 @@ enum ImportRunner {
         case .success(let urls):
             var added: [Book] = []
             var failures: [LibraryView.ImportSummary.Failure] = []
-            for url in urls {
+            // Several audio files picked together may be one book in parts (an album of chapters).
+            let audio = urls.filter(AudiobookReader.isAudio)
+            let others = audio.count > 1 ? urls.filter { !AudiobookReader.isAudio($0) } : urls
+            for url in others {
                 do {
                     added.append(try await library.importFile(from: url))
                 } catch {
                     failures.append(.init(fileName: url.lastPathComponent, reason: error.localizedDescription))
                 }
+            }
+            if audio.count > 1 {
+                let result = await library.importAudioFiles(audio)
+                added.append(contentsOf: result.books)
+                failures.append(contentsOf: result.failures.map { .init(fileName: $0.0.lastPathComponent, reason: $0.1.localizedDescription) })
             }
             let notice = LibraryView.ImportSummary.message(failures: failures, total: urls.count).map {
                 ImportNotice(title: urls.count > 1 ? "Some files weren't added" : "Couldn't add that file", message: $0)

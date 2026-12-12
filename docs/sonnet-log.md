@@ -20,3 +20,4 @@
 | 2026-12-11 | v0.13.0 Lock Screen widget and Keep listening control | Opus | Pending | #15 | 2 new tests; CI pending | |
 | 2026-12-12 | v0.14.0 first use, Want to read ranking, shelf order | Opus | Fable | #17 | 21 new tests; CI pending | Fable review: 5 must-fix, 7 should-fix, fixed |
 | 2026-12-12 | v0.15.0 audiobooks, pairing, duplicates, backup, home, glass sheets | Opus | Fable | #18 | 22 new tests; CI pending | Fable review: 5 must-fix and most should-fix fixed |
+| 2026-12-12 | v0.16.0 audiobooks in several files (zip, folder, picked together) | Opus | Fable | #19 | 9 new tests; CI pending | Fable review: 1 must-fix (disc order), 8 should-fix, fixed |
