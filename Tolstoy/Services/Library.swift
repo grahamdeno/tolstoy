@@ -236,6 +236,136 @@ final class Library {
         try? store.saveFingerprints(fingerprints)
     }
 
+    enum MultiPartError: LocalizedError {
+        case noAudio
+        var errorDescription: String? { "There are no audio files (MP3, M4A, M4B) in it." }
+    }
+
+    /// Audio files picked together: files sharing an album tag (or, untagged, the same folder) become one book each;
+    /// a file on its own is a book by itself.
+    func importAudioFiles(_ urls: [URL]) async -> (books: [Book], failures: [(URL, Error)]) {
+        var keys: [String] = []
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            let album = (try? await AudiobookReader.read(url))?.album
+            if scoped { url.stopAccessingSecurityScopedResource() }
+            keys.append(album.map { "album:" + $0.lowercased() } ?? "folder:" + url.deletingLastPathComponent().path)
+        }
+        var books: [Book] = []
+        var failures: [(URL, Error)] = []
+        for group in AudioParts.groups(albumOrFolder: keys) {
+            let members = group.map { urls[$0] }
+            do {
+                if members.count == 1 {
+                    books.append(try await importAudiobook(from: members[0]))
+                } else {
+                    let scopes = members.map { $0.startAccessingSecurityScopedResource() }
+                    defer { for (url, scoped) in zip(members, scopes) where scoped { url.stopAccessingSecurityScopedResource() } }
+                    let fallback = members[0].deletingLastPathComponent().lastPathComponent
+                    books.append(try await importAudiobookParts(members, fallbackTitle: fallback, fingerprint: nil))
+                }
+            } catch {
+                failures.append((members[0], error))
+            }
+        }
+        return (books, failures)
+    }
+
+    /// A folder of audio files, picked in Files: one book.
+    func importFolder(from url: URL) async throws -> Book {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let files = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        let audio = files.filter(AudiobookReader.isAudio)
+        guard !audio.isEmpty else { throw MultiPartError.noAudio }
+        if audio.count == 1 { return try await importAudiobook(from: audio[0]) }
+        return try await importAudiobookParts(audio, fallbackTitle: url.lastPathComponent, fingerprint: nil)
+    }
+
+    /// A zip of audio files: unzipped on the phone, a piece at a time, into one book. The zip's fingerprint is kept,
+    /// so adding the same zip again is caught as a duplicate.
+    func importZip(from url: URL) async throws -> Book {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("unzip-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let (files, print) = try await Task.detached(priority: .userInitiated) { () throws -> ([URL], String?) in
+            try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+            let entries = try ZipStream.entries(of: url).filter { entry in
+                !entry.isDirectory && !entry.name.hasPrefix("__MACOSX/") && !entry.fileName.hasPrefix(".")
+                    && AudiobookReader.extensions.contains((entry.fileName as NSString).pathExtension.lowercased())
+            }
+            var written: [URL] = []
+            var used = Set<String>()
+            for entry in entries {
+                // Only the file name is used, never folders from inside the zip, so nothing lands outside `temp`.
+                var name = entry.fileName
+                while used.contains(name) { name = "_" + name }
+                used.insert(name)
+                let dest = temp.appendingPathComponent(name)
+                try ZipStream.extract(entry, from: url, to: dest)
+                written.append(dest)
+            }
+            return (written, FileFingerprint.of(url))
+        }.value
+        guard !files.isEmpty else { throw MultiPartError.noAudio }
+        let title = url.deletingPathExtension().lastPathComponent
+        if files.count == 1 {
+            let book = try await importAudiobook(from: files[0])
+            if let print { setFingerprint(print, for: book.id) }
+            return book
+        }
+        return try await importAudiobookParts(files, fallbackTitle: title, fingerprint: print)
+    }
+
+    /// Several audio files as one book: put in order by track number (or file name), one chapter each, played end to
+    /// end. Stored as part-001.mp3 and so on beside audio.json. Nothing leaves the phone.
+    func importAudiobookParts(_ urls: [URL], fallbackTitle: String, fingerprint: String?) async throws -> Book {
+        let id = UUID()
+        let store = self.store
+        do {
+            var contents: [URL: AudiobookReader.Content] = [:]
+            for url in urls { contents[url] = try await AudiobookReader.read(url) }
+            let sources = urls.map { url in
+                AudioParts.Source(name: url.lastPathComponent, track: contents[url]?.track,
+                                  title: contents[url]?.title, duration: contents[url]?.duration ?? 0)
+            }
+            let ordered = AudioParts.ordered(sources)
+            let byName = Dictionary(urls.map { ($0.lastPathComponent, $0) }, uniquingKeysWith: { first, _ in first })
+            let orderedURLs = ordered.compactMap { byName[$0.name] }
+            let names = try await Task.detached(priority: .userInitiated) { () throws -> [String] in
+                try FileManager.default.createDirectory(at: store.folder(for: id), withIntermediateDirectories: true)
+                return try orderedURLs.enumerated().map { i, url in
+                    let ext = url.pathExtension.lowercased()
+                    let name = String(format: "part-%03d.%@", i + 1, ext.isEmpty ? "mp3" : ext)
+                    try FileManager.default.copyItem(at: url, to: store.folder(for: id).appendingPathComponent(name))
+                    return name
+                }
+            }.value
+            let parts = AudioParts.parts(ordered, storedNames: names)
+            let chapters = AudioParts.chapters(ordered)
+            let duration = parts.reduce(0) { $0 + $1.duration }
+            let info = AudioInfo(fileName: names[0], duration: duration, chapters: chapters, parts: parts)
+            try store.saveAudioInfo(info, for: id)
+            let first = orderedURLs.first.flatMap { contents[$0] }
+            if let cover = orderedURLs.lazy.compactMap({ contents[$0]?.cover }).first {
+                try? cover.write(to: store.coverURL(for: id), options: [.atomic])
+            }
+            let title = first?.album ?? fallbackTitle
+            var book = Book(id: id, title: title, pageCount: chapters.count)
+            for (i, chapter) in chapters.enumerated() { book.pages[i].text = chapter.title }
+            try store.save(book)
+            audioCache[id] = .some(info)
+            let print = fingerprint ?? orderedURLs.compactMap(FileFingerprint.of).joined(separator: "+")
+            if !print.isEmpty { fingerprints[id] = print; try? store.saveFingerprints(fingerprints) }
+            books.insert(book, at: 0)
+            return book
+        } catch {
+            try? store.delete(id: id)
+            throw error
+        }
+    }
+
     /// Imports an audiobook: copies the file, reads its chapters and cover, and makes a book with one page per
     /// chapter (each page holds the chapter's title). Nothing leaves the phone.
     @discardableResult
@@ -699,6 +829,8 @@ final class Library {
     @discardableResult
     func importFile(from url: URL) async throws -> Book {
         let ext = url.pathExtension.lowercased()
+        if ext == "zip" { return try await importZip(from: url) }
+        if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { return try await importFolder(from: url) }
         if AudiobookReader.extensions.contains(ext) { return try await importAudiobook(from: url) }
         let book = ext == "epub" ? try await importEPUB(from: url) : try importPDF(from: url)
         if let source = store.sourceURL(for: book.id) {

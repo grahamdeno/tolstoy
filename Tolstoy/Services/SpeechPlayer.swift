@@ -636,14 +636,27 @@ extension SpeechPlayer {
     }
 
     /// Where the audiobook is in seconds, chosen for this position: a chapter start, or the saved place.
-    fileprivate func startNarrator(bookID: UUID, at seconds: Double) {
+    fileprivate func startNarrator(bookID: UUID, at seconds: Double, item preparedItem: AVPlayerItem? = nil) {
         guard let url = library.audioFileURL(for: bookID), let info = library.audioInfo(for: bookID) else { return }
+        // A book in several files is joined into one item first, which takes a moment; then this runs again with it.
+        if preparedItem == nil, (self.bookID != bookID || narrator == nil), let parts = info.parts, parts.count > 1 {
+            stopSpeaking()
+            let folder = url.deletingLastPathComponent()
+            Task { @MainActor [weak self] in
+                guard let item = await AudiobookReader.playerItem(folder: folder, info: info) else {
+                    self?.notice = "This audiobook's files couldn't be opened."
+                    return
+                }
+                self?.startNarrator(bookID: bookID, at: seconds, item: item)
+            }
+            return
+        }
         stopSpeaking()
         if let text = library.pairedText(forAudio: bookID) { library.markOpened(text) }
         if self.bookID != bookID || narrator == nil {
             if narrator != nil { saveNarratorPlace(force: true) }
             tearDownNarrator()
-            let item = AVPlayerItem(url: url)
+            let item = preparedItem ?? AVPlayerItem(url: url)
             item.audioTimePitchAlgorithm = .timeDomain
             let player = AVPlayer(playerItem: item)
             narrator = player

@@ -8,7 +8,15 @@ struct AudioChapter: Codable, Hashable {
 
 /// An audiobook's sound file and chapters, kept beside its book.json as audio.json.
 /// The Book itself has one page per chapter, holding the chapter's title, so it fits the library like any other book.
+/// One file of an audiobook that came as several (a zip or folder of MP3s): where it starts in the whole book.
+struct AudioPart: Codable, Hashable {
+    var fileName: String
+    var start: Double
+    var duration: Double
+}
+
 struct AudioInfo: Codable, Hashable {
+    /// The sound file, or the first of `parts`.
     var fileName: String
     var duration: Double
     var chapters: [AudioChapter]
@@ -17,6 +25,8 @@ struct AudioInfo: Codable, Hashable {
     /// For a paired audiobook: the ebook place last written from the narrator. If the ebook is still there, nobody
     /// has read on since, so listening starts from `seconds` exactly instead of an estimate.
     var syncedTextPosition: ReadingPosition?
+    /// Set when the book is several files played one after another as one book. Nil for a single file.
+    var parts: [AudioPart]?
 
     /// The chapter playing at this time.
     func chapter(at time: Double) -> Int {
@@ -126,5 +136,58 @@ enum TitleMatch {
     static func same(_ a: String, _ b: String) -> Bool {
         let ka = key(a), kb = key(b)
         return !ka.isEmpty && ka == kb
+    }
+}
+
+/// Putting several audio files in order as one book.
+enum AudioParts {
+    /// What's known about one file before it joins the book.
+    struct Source: Hashable {
+        var name: String
+        var track: Int?
+        var title: String?
+        var duration: Double
+    }
+
+    /// Track number first (when every file has one), then file name in the order Files shows it
+    /// ("Chapter 2" before "Chapter 10").
+    static func ordered(_ sources: [Source]) -> [Source] {
+        let allTracked = sources.allSatisfy { $0.track != nil }
+        return sources.sorted { a, b in
+            if allTracked, let ta = a.track, let tb = b.track, ta != tb { return ta < tb }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
+    }
+
+    /// One chapter per file, titled by its tag or its file name.
+    static func chapters(_ ordered: [Source]) -> [AudioChapter] {
+        var start = 0.0
+        return ordered.map { source in
+            defer { start += source.duration }
+            let title = source.title?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let fallback = (source.name as NSString).deletingPathExtension
+            return AudioChapter(title: (title?.isEmpty == false ? title! : fallback), start: start)
+        }
+    }
+
+    /// The parts with their start times in the whole book.
+    static func parts(_ ordered: [Source], storedNames: [String]) -> [AudioPart] {
+        var start = 0.0
+        return zip(ordered, storedNames).map { source, name in
+            defer { start += source.duration }
+            return AudioPart(fileName: name, start: start, duration: source.duration)
+        }
+    }
+
+    /// Files picked together become one book when they share an album tag, or (with no tags) the same folder.
+    /// Returns groups of indexes into `keys`, in first-seen order.
+    static func groups(albumOrFolder keys: [String]) -> [[Int]] {
+        var order: [String] = []
+        var members: [String: [Int]] = [:]
+        for (i, key) in keys.enumerated() {
+            if members[key] == nil { order.append(key) }
+            members[key, default: []].append(i)
+        }
+        return order.compactMap { members[$0] }
     }
 }

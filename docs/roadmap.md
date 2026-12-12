@@ -450,6 +450,18 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
   add a second request per page, Apple's voices follow emphasis marks only partly, and they can break the word
   highlighting while listening. Proposed instead: a small test on one chapter before deciding (0.16.0).
 
+## v0.16.0 Audiobooks in several files (approved by Graham 2026-12-12)
+
+- **Story.** As a listener, I want to add an audiobook that comes as a zip of MP3s, a folder of them, or several files
+  picked together, so it plays as one book with one chapter per file.
+  - Given a zip of MP3s, when I add it, then it becomes one book: unzipped on the phone a piece at a time (large zips
+    and ZIP64 included), files in track-number or natural file-name order, one chapter per file.
+  - Given a folder of audio files, when I pick it in Files, then it becomes one book.
+  - Given several audio files picked together, when they share an album tag (or, untagged, a folder), then they
+    become one book; files on their own stay separate books.
+  - Plays end to end like a single file (scrubbing, chapters, sleep timer, pairing, backup). Re-adding the same zip
+    is caught as a duplicate. Nothing leaves the phone.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.
