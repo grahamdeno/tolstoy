@@ -58,6 +58,7 @@ struct BookView: View {
             }
             .background(theme.paper.color.ignoresSafeArea())
             .onAppear {
+                library.markOpened(bookID)
                 proxy.scrollTo(scrollTarget(book.position, book: book), anchor: .top)
             }
             .onChange(of: player.position) { _, newValue in
@@ -85,8 +86,9 @@ struct BookView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    if !book.fullText.isEmpty {
-                        ShareLink(item: book.fullText, subject: Text(book.title)) {
+                    if book.convertedCount > 0 {
+                        ShareLink(item: BookTextExport(book: book), subject: Text(book.title),
+                                  preview: SharePreview(book.title)) {
                             Label("Share text", systemImage: "square.and.arrow.up")
                         }
                     }
@@ -96,7 +98,7 @@ struct BookView: View {
                     } label: {
                         Label("Rename", systemImage: "pencil")
                     }
-                    if book.convertedCount > 0 {
+                    if book.convertedCount > 0 && !library.isEPUB(bookID) {
                         Button {
                             confirmReconvert = true
                         } label: {
@@ -227,7 +229,7 @@ struct BookView: View {
 
     @ViewBuilder
     private func convertedPage(book: Book, page: PageText) -> some View {
-        Text("Page \(page.index + 1)")
+        Text("\(library.unitName(for: bookID)) \(page.index + 1)")
             .font(.system(.subheadline, design: .serif))
             .foregroundStyle(theme.secondary.color)
             .padding(.top, 22)
@@ -463,6 +465,7 @@ struct FigureViewer: View {
                     .accessibilityLabel("Zoom in")
                     .disabled(scale >= 4)
                 }
+                if FileManager.default.fileExists(atPath: pdfURL.path) {
                 Button(showWholePage ? "Show the picture" : "Show the whole page") {
                     showWholePage.toggle()
                     setZoom(1)
@@ -471,6 +474,7 @@ struct FigureViewer: View {
                 .buttonStyle(.bordered)
                 .frame(minHeight: 44)
                 .padding(.bottom, 8)
+                }
             }
             .navigationTitle(showWholePage ? "Page \(pageIndex + 1)" : "Picture")
             .navigationBarTitleDisplayMode(.inline)
@@ -494,5 +498,14 @@ struct FigureViewer: View {
     private func loadPage() {
         guard let document = PDFDocument(url: pdfURL), let page = document.page(at: pageIndex) else { return }
         pageImage = PDFPageRenderer.image(for: page, maxDimension: 2400)
+    }
+}
+
+/// The book's text for sharing, built only when the share sheet asks for it.
+struct BookTextExport: Transferable {
+    let book: Book
+
+    static var transferRepresentation: some TransferRepresentation {
+        ProxyRepresentation(exporting: { $0.book.fullText })
     }
 }

@@ -16,6 +16,7 @@ struct CollectionView: View {
     @State private var showImporter = false
     @State private var importNotice: ImportNotice?
     @State private var addingToShelf = false
+    @State private var openedBookID: UUID?
 
     private let columns = [GridItem(.adaptive(minimum: 104, maximum: 150), spacing: 14, alignment: .top)]
 
@@ -60,7 +61,7 @@ struct CollectionView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Add PDFs", systemImage: "doc.badge.plus") { showImporter = true }
+                    Button("Add PDFs or EPUBs", systemImage: "doc.badge.plus") { showImporter = true }
                     if shelfID != nil {
                         Button("Add books to this shelf", systemImage: "books.vertical") { addingToShelf = true }
                         Divider()
@@ -80,7 +81,7 @@ struct CollectionView: View {
                 .accessibilityLabel("Add")
             }
         }
-        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf], allowsMultipleSelection: true) { result in
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf, .epub], allowsMultipleSelection: true) { result in
             let outcome = ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
             for book in outcome.added {
                 switch filter {
@@ -89,10 +90,14 @@ struct CollectionView: View {
                 case .all: break
                 }
             }
+            if outcome.added.count == 1, let only = outcome.added.first { openedBookID = only.id }
             importNotice = outcome.notice
         }
         .sheet(isPresented: $addingToShelf) {
             if let shelfID { AddToShelfSheet(shelfID: shelfID) }
+        }
+        .navigationDestination(item: $openedBookID) { id in
+            BookView(bookID: id)
         }
         .importNoticeAlert($importNotice)
         .libraryDialogs($dialogs, onShelfDeleted: { dismiss() })
@@ -115,7 +120,7 @@ struct CollectionView: View {
                     .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
                     .frame(maxWidth: 280)
             } else {
-                Button("Add PDFs") { showImporter = true }
+                Button("Add books") { showImporter = true }
                     .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
                     .frame(maxWidth: 280)
             }
@@ -427,7 +432,7 @@ enum ImportRunner {
             var failures: [LibraryView.ImportSummary.Failure] = []
             for url in urls {
                 do {
-                    added.append(try library.importPDF(from: url))
+                    added.append(try library.importFile(from: url))
                 } catch {
                     failures.append(.init(fileName: url.lastPathComponent, reason: error.localizedDescription))
                 }

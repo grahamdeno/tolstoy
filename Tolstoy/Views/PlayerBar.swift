@@ -4,6 +4,7 @@ struct PlayerBar: View {
     let book: Book
 
     @Environment(SpeechPlayer.self) private var player
+    @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
     @Environment(\.colorScheme) private var colorScheme
 
@@ -30,7 +31,7 @@ struct PlayerBar: View {
 
             progressTrack
 
-            Text("Page \(shownPosition.page + 1) of \(book.pageCount)")
+            Text("\(library.unitName(for: book.id)) \(shownPosition.page + 1) of \(book.pageCount)")
                 .font(.subheadline)
                 .foregroundStyle(theme.secondary.color)
                 .frame(maxWidth: .infinity, alignment: .leading)

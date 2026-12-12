@@ -24,6 +24,11 @@ final class Library {
     private(set) var kindOverrides: [UUID: LibraryKind] = [:]
     /// Books being converted again with pictures, and the next page to redo.
     private(set) var reconvertProgress: [UUID: Int] = [:]
+    /// When each item was last opened or listened to.
+    private(set) var lastOpened: [UUID: Date] = [:]
+    /// Books whose reading position changed but hasn't been written yet (saved in batches).
+    private var unsavedPositions: Set<UUID> = []
+    private var positionSaveTask: Task<Void, Never>?
 
     init(store: BookStore = BookStore(root: BookStore.defaultRoot())) {
         self.store = store
@@ -31,6 +36,22 @@ final class Library {
         shelves = store.loadShelves()
         kindOverrides = store.loadKinds()
         reconvertProgress = store.loadReconvert()
+        lastOpened = store.loadRecents()
+    }
+
+    // MARK: Last opened
+
+    func markOpened(_ bookID: UUID, at date: Date = Date()) {
+        guard book(id: bookID) != nil else { return }
+        lastOpened[bookID] = date
+        try? store.saveRecents(lastOpened)
+    }
+
+    /// The item opened or listened to most recently, if any.
+    var mostRecentlyOpened: Book? {
+        books
+            .compactMap { book in lastOpened[book.id].map { (book, $0) } }
+            .max { $0.1 < $1.1 }?.0
     }
 
     // MARK: Conversion work
@@ -57,7 +78,8 @@ final class Library {
     // MARK: Kinds
 
     func kind(of book: Book) -> LibraryKind {
-        kindOverrides[book.id] ?? LibraryKind.guess(pageCount: book.pageCount)
+        if let set = kindOverrides[book.id] { return set }
+        return isEPUB(book.id) ? .book : LibraryKind.guess(pageCount: book.pageCount)
     }
 
     func setKind(_ kind: LibraryKind, for bookID: UUID) {
@@ -130,6 +152,40 @@ final class Library {
         books.first { $0.id == id }
     }
 
+    /// Imports a PDF or an EPUB picked from Files.
+    @discardableResult
+    func importFile(from url: URL) throws -> Book {
+        if url.pathExtension.lowercased() == "epub" { return try importEPUB(from: url) }
+        return try importPDF(from: url)
+    }
+
+    /// EPUBs already hold their text: every chapter is ready at once, and nothing goes to Claude.
+    @discardableResult
+    func importEPUB(from url: URL) throws -> Book {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let data = try Data(contentsOf: url)
+        let id = UUID()
+        do {
+            let content = try EPUBReader.read(data) { [store] image in try? store.saveFigure(image, bookID: id) }
+            let title = content.title ?? url.deletingPathExtension().lastPathComponent
+            var book = Book(id: id, title: title, pageCount: content.chapters.count)
+            for (i, text) in content.chapters.enumerated() { book.pages[i].text = text }
+            try store.storeEPUB(data, cover: content.cover, for: id)
+            try store.save(book)
+            books.insert(book, at: 0)
+            return book
+        } catch {
+            try? store.delete(id: id)
+            throw error
+        }
+    }
+
+    func isEPUB(_ bookID: UUID) -> Bool { store.isEPUB(bookID) }
+
+    /// "Chapter" for EPUBs, "Page" for PDFs.
+    func unitName(for bookID: UUID) -> String { isEPUB(bookID) ? "Chapter" : "Page" }
+
     /// Imports a PDF picked from Files. Handles security-scoped URLs.
     @discardableResult
     func importPDF(from url: URL) throws -> Book {
@@ -198,8 +254,29 @@ final class Library {
         }
     }
 
+    /// Updates the position at once and writes it to disk within a couple of seconds, so listening doesn't
+    /// rewrite the whole book file after every paragraph. `flushPositions()` writes immediately.
     func setPosition(bookID: UUID, position: ReadingPosition) {
-        mutate(bookID) { $0.position = position }
+        guard let i = books.firstIndex(where: { $0.id == bookID }) else { return }
+        books[i].position = position
+        unsavedPositions.insert(bookID)
+        positionSaveTask?.cancel()
+        positionSaveTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.flushPositions()
+        }
+    }
+
+    /// Writes any positions not yet saved. Called when the app goes to the background.
+    func flushPositions() {
+        positionSaveTask?.cancel()
+        positionSaveTask = nil
+        let pending = unsavedPositions
+        unsavedPositions.removeAll()
+        for id in pending {
+            if let book = book(id: id) { try? store.save(book) }
+        }
     }
 
     func rename(bookID: UUID, to title: String) {
@@ -216,6 +293,10 @@ final class Library {
         }
         if reconvertProgress.removeValue(forKey: bookID) != nil {
             try? store.saveReconvert(reconvertProgress)
+        }
+        unsavedPositions.remove(bookID)
+        if lastOpened.removeValue(forKey: bookID) != nil {
+            try? store.saveRecents(lastOpened)
         }
         if shelves.contains(where: { $0.bookIDs.contains(bookID) }) {
             for i in shelves.indices { shelves[i].bookIDs.removeAll { $0 == bookID } }

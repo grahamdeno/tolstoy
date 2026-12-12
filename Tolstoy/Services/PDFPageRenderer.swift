@@ -6,7 +6,11 @@ enum PDFPageRenderer {
     static let maxDimension: CGFloat = 1568
 
     static func image(for page: PDFPage, maxDimension: CGFloat = maxDimension) -> UIImage? {
-        let bounds = page.bounds(for: .mediaBox)
+        var bounds = page.bounds(for: .mediaBox)
+        // A page turned 90 or 270 degrees draws wider than tall: swap so the render isn't shrunk.
+        if page.rotation % 180 != 0 {
+            bounds.size = CGSize(width: bounds.height, height: bounds.width)
+        }
         let longEdge = max(bounds.width, bounds.height)
         guard longEdge > 0 else { return nil }
         let scale = maxDimension / longEdge

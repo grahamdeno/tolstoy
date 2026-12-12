@@ -85,7 +85,7 @@ struct ClaudeTranscriber {
 
         let body: [String: Any] = [
             "model": model.rawValue,
-            "max_tokens": 4096,
+            "max_tokens": Self.maxOutputTokens,
             "system": Self.systemPrompt,
             "messages": [[
                 "role": "user",
@@ -109,12 +109,17 @@ struct ClaudeTranscriber {
         return request
     }
 
+    /// Room for a dense page of small type. If even this runs out, the page is kept with a note.
+    static let maxOutputTokens = 8192
+    static let truncatedNote = "[The rest of this page was cut off.]"
+
     private struct MessageResponse: Decodable {
         struct Block: Decodable {
             let type: String
             let text: String?
         }
         let content: [Block]
+        let stop_reason: String?
     }
 
     private struct ErrorResponse: Decodable {
@@ -132,6 +137,9 @@ struct ClaudeTranscriber {
             .compactMap { $0.text }
             .joined(separator: "\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        if reply.stop_reason == "max_tokens" {
+            return text.isEmpty ? truncatedNote : text + "\n\n" + truncatedNote
+        }
         return text
     }
 

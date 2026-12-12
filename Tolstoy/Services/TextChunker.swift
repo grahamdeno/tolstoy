@@ -11,7 +11,8 @@ enum TextChunker {
             .map { $0.replacingOccurrences(of: "\n", with: " ") }
             .map { collapseSpaces($0).trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-        return paragraphs.flatMap { split($0) }
+        // A picture token is always one chunk, however long its caption.
+        return paragraphs.flatMap { FigureMarkup.token(in: $0) != nil ? [$0] : split($0) }
     }
 
     private static func collapseSpaces(_ s: String) -> String {

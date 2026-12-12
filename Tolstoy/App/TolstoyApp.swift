@@ -24,6 +24,7 @@ struct TolstoyApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     // If iOS ran out of background time mid-page, carry on converting now the app is back.
                     if phase == .active { conversion.resumeIfPaused() }
+                    if phase != .active { library.flushPositions() }
                 }
                 .environment(library)
                 .environment(settings)
