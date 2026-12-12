@@ -316,6 +316,29 @@ Not in this version: the Details, Listen log and More screens as their own sheet
 new bundle ID registered for a widget extension, a permanent step for Graham's go and Grok).
 Data: new sidecar files only (`notes.json`, `recap.json`, `Books/activity.json`); `Book` is unchanged, so no migration.
 
+## v0.11.0 Review fixes and real chapters (approved 2026-12-11)
+
+Graham chose: (1) independent review of everything since 0.5.2, then merge; (2) real chapters for scanned books; then
+items 3 to 6 (Details, Listen log and More sheets; Lock Screen widget; CarPlay; first-use audit before 1.0).
+
+**Review fixes (Fable, 2026-12-11):** story so far now stops at the reader's paragraph (no spoilers from the current
+chapter); word counts cached and word-by-word redraws limited to the sentence being spoken; highlights matched by text
+too; EPUB import off the main thread; reading time no longer counts listening; shake needs three strong movements in
+about a second; darker top of the cover backdrop (AA); 44 pt targets; the sleep timer stops with the player; pausing
+when headphones are unplugged; wording for the key, shelf sorting and privacy; shadow study offered only for books.
+
+**Real chapters for scanned books:** as a reader of a scanned book, I want to move by chapter, not by page.
+- Chapters are found on the phone from headings at the top of each converted page ("Chapter 5", "CHAPTER V",
+  "Book One", "Part II", a Roman numeral alone), skipping contents pages, and found again as more pages convert.
+  Nothing is sent for this.
+- If they look wrong or none are found, Contents offers "Find chapters with Claude": it sends only the first words of
+  each converted page, after a confirmation that says so. Claude's chapters are kept until asked again.
+- With chapters: Contents lists chapters with page ranges and times; the player shows the chapter title and
+  "Chapter 5 of 28 · page 412"; previous and next move by chapter; the scrubber spans the chapter; the sleep timer's
+  "end of this chapter" means the chapter; the book page and mini player show the chapter.
+- Without chapters everything works by page as before. EPUBs already come in chapters.
+- Data: new sidecar `chapters.json`; `Book` unchanged.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.
