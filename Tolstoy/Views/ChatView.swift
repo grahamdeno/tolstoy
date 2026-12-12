@@ -8,6 +8,8 @@ struct ChatView: View {
     var position: ReadingPosition?
     /// Set when opened from "Ask about this passage": shown above the input and sent with the next message.
     var quotedPassage: String?
+    /// Who to start talking with: the author, or Carl Jung.
+    var initialPersona: ChatPersona = .author
 
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
@@ -145,6 +147,7 @@ struct ChatView: View {
                 Text("Your messages and the replies about this book are deleted from this iPhone.")
             }
             .onAppear {
+                persona = initialPersona
                 chat = library.chat(for: bookID)
                 if quote == nil { quote = quotedPassage }
             }

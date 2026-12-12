@@ -569,4 +569,5 @@ struct ChatOpening: Identifiable {
     let id = UUID()
     let position: ReadingPosition
     let quote: String?
+    var persona: ChatPersona = .author
 }

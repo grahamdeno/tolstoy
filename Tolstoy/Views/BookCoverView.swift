@@ -66,7 +66,7 @@ private struct ClothCover: View {
 }
 
 @MainActor
-private enum ThumbnailCache {
+enum ThumbnailCache {
     private static let cache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 40
