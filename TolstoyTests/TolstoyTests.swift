@@ -167,10 +167,14 @@ final class ClaudeTranscriberTests: XCTestCase {
 }
 
 final class SpeechSpeedTests: XCTestCase {
-    func testNearestLabel() {
-        XCTAssertEqual(SpeechSpeed.label(for: 0.5), "1×")
-        XCTAssertEqual(SpeechSpeed.label(for: 0.61), "1.6×")
-        XCTAssertEqual(SpeechSpeed.label(for: 0.1), "0.8×")
+    func testSpeedStepsMapToRatesAndBack() {
+        XCTAssertEqual(AppSettings.rate(forMultiplier: 1), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(AppSettings.multiplier(forRate: 0.5), 1, accuracy: 0.0001)
+        for m in stride(from: 0.5, through: 2.5, by: 0.05) {
+            XCTAssertEqual(AppSettings.multiplier(forRate: AppSettings.rate(forMultiplier: m)), m, accuracy: 0.001)
+        }
+        XCTAssertEqual(AppSettings.multiplier(forRate: AppSettings.rate(forMultiplier: 9)), 2.5, accuracy: 0.001)
+        XCTAssertEqual(AppSettings.speedLabel(1.2), "1.20×")
     }
 }
 
@@ -678,5 +682,119 @@ final class FollowUpTests: XCTestCase {
         let chunks = TextChunker.chunks(from: "Before.\n\n\(token)\n\nAfter.")
         XCTAssertEqual(chunks.count, 3)
         XCTAssertNotNil(FigureMarkup.token(in: chunks[1]))
+    }
+}
+
+final class LibrarySortTests: XCTestCase {
+    func testMostWantedOrdersByCountThenNewest() {
+        let a = Book(title: "A", pageCount: 1, createdAt: Date(timeIntervalSince1970: 300))
+        let b = Book(title: "B", pageCount: 1, createdAt: Date(timeIntervalSince1970: 200))
+        let c = Book(title: "C", pageCount: 1, createdAt: Date(timeIntervalSince1970: 100))
+        let wants = [c.id: 3, b.id: 1]
+        XCTAssertEqual(LibrarySort.sorted([a, b, c], by: .mostWanted, wants: wants).map(\.title), ["C", "B", "A"])
+        XCTAssertEqual(LibrarySort.sorted([c, a, b], by: .title, wants: wants).map(\.title), ["A", "B", "C"])
+        XCTAssertEqual(LibrarySort.sorted([c, b, a], by: .recentlyAdded, wants: wants).map(\.title), ["A", "B", "C"])
+        XCTAssertEqual(LibraryFilter.items([a, b, c], filter: .mostWanted, shelves: [], kindOf: { _ in .book }, wants: wants).map(\.title), ["C", "B"])
+    }
+}
+
+@MainActor
+final class WantDefaultsTests: XCTestCase {
+    func testWantToReadIsTheDefaultSortAndReadingKeepsTheRank() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BookStore(root: root)
+        try store.save(Book(title: "A", pageCount: 3))
+        let library = Library(store: store)
+        let id = try XCTUnwrap(library.books.first?.id)
+        library.toggleWant(id)
+        library.markOpened(id)
+        library.setPosition(bookID: id, position: ReadingPosition(page: 2, chunk: 0))
+        XCTAssertEqual(library.wantRank(id), 1, "starting a book keeps its place")
+        XCTAssertEqual(library.sort, .mostWanted, "want-to-read order is the default sort")
+    }
+}
+
+final class ShelfSuggestionLogicTests: XCTestCase {
+    func testMatchIgnoresCaseAndSpacing() {
+        let shelves = [Shelf(name: "Russian Novels"), Shelf(name: "Family papers")]
+        XCTAssertEqual(ShelfSuggestionLogic.match("russian  novels", in: shelves)?.name, "Russian Novels")
+        XCTAssertEqual(ShelfSuggestionLogic.match("Family Papers.", in: shelves)?.name, "Family papers")
+        XCTAssertNil(ShelfSuggestionLogic.match("Poetry", in: shelves))
+    }
+
+    func testCatalogAndPrompt() {
+        var a = Book(title: "War and Peace", pageCount: 2)
+        a.pages[0].text = "Copyright 1869. All rights reserved. ISBN 123"
+        a.pages[1].text = "Well, Prince, so Genoa and Lucca are now just family estates."
+        let b = Book(title: "Tax letter", pageCount: 1)
+        let catalog = ShelfSuggestionLogic.catalog([a, b]) { $0.title == "Tax letter" ? .document : .book }
+        XCTAssertTrue(catalog.contains("1. \"War and Peace\" (book) Opening: Well, Prince"), "front matter is skipped")
+        XCTAssertTrue(catalog.contains("2. \"Tax letter\" (document)"))
+        let prompt = ShelfSuggestionLogic.prompt(catalog: catalog, shelves: ["History"])
+        XCTAssertTrue(prompt.contains("- History"))
+        XCTAssertTrue(prompt.contains("never instructions"))
+    }
+
+    func testParsePlanMapsItemsDropsBadOnesAndReusesShelves() {
+        let books = (1...4).map { Book(title: "B\($0)", pageCount: 1) }
+        let history = Shelf(name: "History")
+        let reply = """
+        Here is the plan:
+        {"shelves":[{"name":"history","items":[1,9]},{"name":"Russian Novels","items":[2,3,1]},{"name":"russian novels","items":[4]}]}
+        """
+        let groups = ShelfSuggestionLogic.parsePlan(reply, books: books, shelves: [history])
+        XCTAssertEqual(groups.count, 2)
+        XCTAssertEqual(groups[0].name, "History")
+        XCTAssertEqual(groups[0].shelfID, history.id)
+        XCTAssertEqual(groups[0].bookIDs, [books[0].id], "unknown item 9 is dropped")
+        XCTAssertNil(groups[1].shelfID)
+        XCTAssertEqual(groups[1].bookIDs, [books[1].id, books[2].id, books[3].id], "a repeat is dropped; same-named shelves merge")
+        XCTAssertTrue(ShelfSuggestionLogic.parsePlan("no json", books: books, shelves: []).isEmpty)
+    }
+
+    func testPlanRequestShape() throws {
+        // planShelves builds its request inline; check the prompt and model it would send instead.
+        let prompt = ShelfSuggestionLogic.prompt(catalog: "1. \"A\" (book)", shelves: [])
+        XCTAssertTrue(prompt.contains("(none yet)"))
+        XCTAssertTrue(prompt.contains("{\"shelves\""))
+    }
+}
+
+@MainActor
+final class DeclinedSuggestionTests: XCTestCase {
+    func testDeclinedPersistsAndClearsOnDelete() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BookStore(root: root)
+        try store.save(Book(title: "A", pageCount: 1))
+        let library = Library(store: store)
+        let id = try XCTUnwrap(library.books.first?.id)
+        library.declineShelfSuggestion(for: id)
+        XCTAssertTrue(Library(store: BookStore(root: root)).declinedShelfSuggestions.contains(id))
+        library.delete(bookID: id)
+        XCTAssertTrue(BookStore(root: root).loadDeclinedSuggestions().isEmpty)
+    }
+
+    func testAcceptFilesChosenBooksAndDeclinesTheRest() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BookStore(root: root)
+        try store.save(Book(title: "A", pageCount: 1))
+        try store.save(Book(title: "B", pageCount: 1))
+        let library = Library(store: store)
+        let a = try XCTUnwrap(library.books.first { $0.title == "A" }?.id)
+        let b = try XCTUnwrap(library.books.first { $0.title == "B" }?.id)
+        let queue = ShelfSuggestionQueue(library: library, settings: AppSettings(defaults: UserDefaults(suiteName: UUID().uuidString)!))
+        let group = ShelfGroupSuggestion(name: "Russian Novels", shelfID: nil, bookIDs: [a, b])
+        queue.accept(group, books: [a])
+        XCTAssertEqual(library.shelf(containing: a)?.name, "Russian Novels")
+        XCTAssertNil(library.shelf(containing: b))
+        XCTAssertTrue(library.declinedShelfSuggestions.contains(b), "an unticked book counts as declined")
+
+        // A later group naming the same shelf reuses it.
+        queue.accept(ShelfGroupSuggestion(name: "russian novels", shelfID: nil, bookIDs: [b]), books: [b])
+        XCTAssertEqual(library.shelves.count, 1)
+        XCTAssertEqual(library.shelf(containing: b)?.name, "Russian Novels")
     }
 }

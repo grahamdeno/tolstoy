@@ -1,22 +1,106 @@
 import AVFoundation
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
 
-    @State private var keyInput = ""
     @State private var voices: [AVSpeechSynthesisVoice] = []
     @State private var personalVoiceStatus = AVSpeechSynthesizer.personalVoiceAuthorizationStatus
     @State private var previewSynth = AVSpeechSynthesizer()
     @State private var showReading = false
     @State private var keyCheck: KeyCheckState = .idle
-    @State private var keySaveFailed = false
+    @State private var settingUp: ClaudeSetupStep?
+    @Environment(ConversionQueue.self) private var conversion
+    @Environment(BackupRunner.self) private var backup
+    @Environment(Library.self) private var library
+    @Environment(SpeechPlayer.self) private var player
+    @State private var pickingFolder = false
+    @State private var pickPurpose: FolderPick = .backup
+    @State private var foundBackup: FoundBackup?
+
+    /// One folder picker, for either choosing where backups go or restoring from one.
+    enum FolderPick { case backup, restore }
+
+    /// The chosen backup folder already holds a backup: restore from it, or replace it.
+    struct FoundBackup: Identifiable {
+        let id = UUID()
+        let folder: URL
+        let marker: Backup.Marker?
+    }
+    @State private var restoreCandidate: RestoreCandidate?
+    @State private var restoreMessage: String?
+
+    struct RestoreCandidate: Identifiable {
+        let id = UUID()
+        let folder: URL
+        let marker: Backup.Marker
+        /// Restoring from the folder just picked for backups makes it the backup folder afterwards.
+        var adoptAfterwards = false
+    }
 
     enum KeyCheckState: Equatable {
         case idle
         case checking
         case done(ClaudeTranscriber.KeyCheckResult)
+    }
+
+    private var backupFooter: String {
+        var text = "Tolstoy keeps a copy of your books, notes, conversations, shelves and places in a \"Tolstoy Backup\" folder where you choose, such as iCloud Drive. Only changed files are copied each time. Your Claude key isn't included."
+        if let last = backup.lastBackup {
+            text = "Last backup: \(last.formatted(date: .abbreviated, time: .shortened))\(backup.folderName.map { ", in \($0)" } ?? ""). " + text
+        }
+        return text
+    }
+
+    private func pick(_ purpose: FolderPick) {
+        pickPurpose = purpose
+        pickingFolder = true
+    }
+
+    private func restore(_ candidate: RestoreCandidate) {
+        player.stop()
+        conversion.stop()
+        Task {
+            if let error = await backup.restore(from: candidate.folder, library: library) {
+                restoreMessage = "The restore didn't finish: \(error) Your library wasn't changed."
+            } else {
+                if candidate.adoptAfterwards { backup.adopt(folder: candidate.folder) }
+                settings.refreshKeyState()
+                restoreMessage = "Your library is restored."
+            }
+        }
+    }
+
+    private var backupSection: some View {
+        Section {
+            if backup.hasFolder {
+                Button(backup.isWorking && !backup.isRestoring ? "Backing up…" : "Back up now") { backup.backUpNow(library: library) }
+                    .disabled(backup.isWorking)
+                    .frame(minHeight: 44)
+                Toggle("Back up every week", isOn: Binding(get: { backup.weekly }, set: { backup.weekly = $0 }))
+                    .frame(minHeight: 44)
+                Button("Choose a different folder") { pick(.backup) }
+                    .frame(minHeight: 44)
+            } else {
+                Button("Choose a backup folder") { pick(.backup) }
+                    .frame(minHeight: 44)
+            }
+            Button("Restore from a backup") { pick(.restore) }
+                .frame(minHeight: 44)
+                .disabled(backup.isWorking)
+            if let error = backup.lastError {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Theme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } header: {
+            Text("Backup")
+        } footer: {
+            Text(backupFooter)
+        }
+
     }
 
     var body: some View {
@@ -52,30 +136,34 @@ struct SettingsView: View {
                             settings.refreshKeyState()
                         }
                     } else {
-                        SecureField("sk-ant-…", text: $keyInput)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        Button("Save key") {
-                            if Keychain.saveAPIKey(keyInput) {
-                                keyInput = ""
-                                keySaveFailed = false
-                                settings.refreshKeyState()
-                                testKey()
-                            } else {
-                                keySaveFailed = true
-                            }
-                        }
-                        .disabled(keyInput.trimmingCharacters(in: .whitespaces).isEmpty)
-                        if keySaveFailed {
-                            Label("The key couldn't be saved. Try again, or restart your iPhone if it keeps failing.", systemImage: "exclamationmark.triangle.fill")
-                                .foregroundStyle(Theme.warning)
-                        }
-                        Link("Get a key from the Claude Console", destination: URL(string: "https://console.anthropic.com/settings/keys")!)
+                        Button("Add your Claude key") { settingUp = .key }
+                            .frame(minHeight: 44)
                     }
                 } header: {
-                    Text("Claude API key")
+                    Text("Claude key")
                 } footer: {
-                    Text("Stored in this iPhone's Keychain. Only used to send page images to Anthropic for conversion. Usage is billed to your Anthropic account.")
+                    Text("Your own key, kept in this iPhone's Keychain. You pay Anthropic directly for what you use; Tolstoy adds nothing. Reading, listening and EPUB books never need it.")
+                }
+
+                Section {
+                    Toggle("Send to Anthropic", isOn: Binding(
+                        get: { settings.sendsToAnthropic },
+                        set: { allow in
+                            if allow {
+                                settingUp = .permission
+                            } else {
+                                settings.sendsToAnthropic = false
+                                conversion.stop()
+                            }
+                        }
+                    ))
+                    .frame(minHeight: 44)
+                } header: {
+                    Text("Permission")
+                } footer: {
+                    Text(settings.sendsToAnthropic
+                         ? "Claude features send what each needs to Anthropic, only when you use them. Turn this off to stop all of it; converting stops and nothing more is sent."
+                         : "Off: nothing is sent to Anthropic. You'll be asked again the next time you use a Claude feature.")
                 }
 
                 Section {
@@ -113,7 +201,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Listening")
                 } footer: {
-                    Text("Voices run on your iPhone; nothing you listen to leaves it. For the most natural sound, download a Premium or Enhanced voice in Settings > Accessibility > Read & Speak > Voices.")
+                    Text("Voices run on your iPhone; nothing you listen to leaves it. For the most natural sound, download a Premium or Enhanced voice in your iPhone's Settings: Accessibility, then Spoken Content (Read & Speak on newer iPhones), then Voices.")
                 }
 
                 Section {
@@ -141,8 +229,9 @@ struct SettingsView: View {
                     Text("Text size follows your iPhone's text size as well. These choices adjust it further.")
                 }
 
+                backupSection
                 Section {
-                    Text("Page images go to Anthropic only to be turned into text. Your books, their text and your listening stay on this iPhone, and in your iPhone's own backup if iCloud Backup is on. Tolstoy has no account, no tracking and no analytics.")
+                    Text("Page images go to Anthropic only to be turned into text. When you talk with an author or Carl Jung, or do a shadow study, the book text and your messages go to Anthropic to answer you. Sorting shelves, when you add books or tap Sort onto shelves, sends titles and short openings. Nothing is sent until you allow it, and you can turn it off above. Story so far sends only the pages you have reached. Finding chapters with Claude, if you ask, sends the first words of each page. Your books, their text, your highlights, the widget (which shows the title and chapter on your Lock Screen if you add it), your listening and your reading time stay on this iPhone, and in your iPhone's own backup if iCloud Backup is on. Backups go only to the folder you choose. There's no account, no tracking and no analytics.")
                         .font(.footnote)
                 } header: {
                     Text("Privacy")
@@ -161,9 +250,12 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        .disabled(backup.isRestoring)
                 }
             }
             .sheet(isPresented: $showReading) { ReadingControls() }
+            .sheet(item: $settingUp, onDismiss: { settings.refreshKeyState() }) { ClaudeSetupView(start: $0) }
+            .backupDialogs(self)
             .onAppear { voices = VoiceList.available() }
         }
     }
@@ -182,6 +274,11 @@ struct SettingsView: View {
     }
 
     private func testKey() {
+        // Testing sends the key to Anthropic, so it needs permission like everything else.
+        guard settings.sendsToAnthropic else {
+            settingUp = .permission
+            return
+        }
         guard let key = Keychain.readAPIKey() else {
             keyCheck = .done(.failed(ClaudeTranscriber.keyCheckReason(for: .missingKey)))
             return
@@ -226,6 +323,91 @@ enum VoiceList {
         case .premium: return "\(voice.name) (Premium)"
         case .enhanced: return "\(voice.name) (Enhanced)"
         default: return voice.name
+        }
+    }
+}
+
+extension View {
+    /// The backup folder picker, its alerts and the restore overlay, kept apart so Settings type-checks quickly.
+    @MainActor
+    func backupDialogs(_ settingsView: SettingsView) -> some View {
+        settingsView.attachBackupDialogs(to: self)
+    }
+}
+
+extension SettingsView {
+    @MainActor
+    func attachBackupDialogs<Content: View>(to content: Content) -> some View {
+        content
+        .fileImporter(isPresented: $pickingFolder, allowedContentTypes: [.folder]) { result in
+            guard case .success(let folder) = result else { return }
+            switch pickPurpose {
+            case .backup:
+                if case .backup(let marker) = backup.choose(folder: folder, library: library) {
+                    foundBackup = FoundBackup(folder: folder, marker: marker)
+                }
+            case .restore:
+                let scoped = folder.startAccessingSecurityScopedResource()
+                defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+                if let found = Backup.marker(in: folder) {
+                    restoreCandidate = RestoreCandidate(folder: folder, marker: found.marker)
+                } else {
+                    restoreMessage = Backup.BackupError.notABackup.localizedDescription
+                }
+            }
+        }
+        .alert(
+            "This folder already has a backup",
+            isPresented: Binding(get: { foundBackup != nil }, set: { if !$0 { foundBackup = nil } }),
+            presenting: foundBackup
+        ) { found in
+            if let marker = found.marker {
+                Button("Restore from it") {
+                    restoreCandidate = RestoreCandidate(folder: found.folder, marker: marker, adoptAfterwards: true)
+                }
+            }
+            if !library.books.isEmpty && !backup.isWorking {
+                Button("Replace it with this library", role: .destructive) {
+                    if backup.adopt(folder: found.folder) { backup.backUpNow(library: library) }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { found in
+            if let marker = found.marker {
+                Text("It's from \(marker.date.formatted(date: .abbreviated, time: .shortened)) and has \(marker.books) items. Nothing has been changed, and this folder isn't used for backups until you choose.")
+            } else {
+                Text("It holds backed-up books, but its details aren't available yet. If it's in iCloud Drive, open it in Files to download it first. Nothing has been changed.")
+            }
+        }
+        .overlay {
+            if backup.isRestoring {
+                ZStack {
+                    Color.black.opacity(0.55).ignoresSafeArea()
+                    VStack(spacing: 12) {
+                        ProgressView().controlSize(.large)
+                        Text("Restoring your library…").foregroundStyle(Theme.ink)
+                    }
+                    .padding(24)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .interactiveDismissDisabled(backup.isRestoring)
+        .alert(
+            "Replace your library with this backup?",
+            isPresented: Binding(get: { restoreCandidate != nil }, set: { if !$0 { restoreCandidate = nil } }),
+            presenting: restoreCandidate
+        ) { candidate in
+            Button("Restore") { restore(candidate) }
+            Button("Cancel", role: .cancel) {}
+        } message: { candidate in
+            Text("The backup from \(candidate.marker.date.formatted(date: .abbreviated, time: .shortened)) has \(candidate.marker.books) items. Your current library is set aside on this iPhone, not deleted. Your Claude key isn't in backups, so you may need to paste it again.")
+        }
+        .alert("Restore", isPresented: Binding(get: { restoreMessage != nil }, set: { if !$0 { restoreMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(restoreMessage ?? "")
         }
     }
 }

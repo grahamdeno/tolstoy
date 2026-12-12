@@ -193,6 +193,277 @@ Out of scope: fixed-layout EPUBs, comics, tables of contents, chapter titles in 
 
 Approved by Graham 2026-12-11.
 
+## v0.9.0 Talk with the author, Carl Jung, and shadow study (approved 2026-12-11)
+
+### 20. Talk with the author
+
+As a reader, I want to talk with the author of the book I'm reading, from any page or while listening, so that I
+can ask what they meant and why.
+
+- Talk is in the book's toolbar, on the listening bar, and on every paragraph as "Ask about this passage".
+- Claude plays the author, grounded in the book and the known record; it says when it's imagining, never presents
+  invented quotes as real, and says it's an AI portrayal if sincerely asked. Every reply is labeled "(imagined)".
+- The reader's page or chapter, and the passage in front of them, go with each message.
+- The author's name can be set; otherwise Claude works it out. Conversations are kept with the book and can be cleared.
+
+### 21. Switch to Carl Jung
+
+As a reader, I want to switch the conversation to Carl Jung, so that I get his reading of the book, its author and
+my conversation with the author.
+
+- Same conversation, switchable at any time. Jung sees the author's earlier replies, marked as the author's.
+- Grounded in analytical psychology and the book; literary reflection, not therapy.
+
+### 22. Shadow study
+
+As a reader, I want to preview a book chapter by chapter before reading, guessing each chapter from its title,
+so that I read with questions in mind.
+
+- Offered the first time a book is opened (EPUB at once; scanned books after the first five pages convert), and
+  available any time from the book's menu.
+- One title at a time: type a guess, get three to six sentences of feedback, next chapter; skip allowed; a summary at
+  the end. Progress is kept with the book.
+- Titles: EPUB chapter headings, or Claude reads them from a scanned book's table of contents.
+
+Cost and privacy: these send book text and the reader's messages to Anthropic on the reader's key. The book text is
+prompt-cached, so follow-ups cost less. Settings and CLAUDE.md say so.
+
+Approved by Graham 2026-12-11.
+
+## v0.9.1 Want to read (approved 2026-12-11)
+
+### 23. Want-to-read counter
+
+As a reader, I want to plus up a book every time I feel like reading it, so that my library sorts with the books I
+want most at the top.
+
+- A "+" on every cover in the home rows and grids; each tap adds one and shows the count ("+3").
+- Most wanted is the default sort everywhere (highest count first, ties newest first); Recently added and Title
+  are in each grid's Sort menu. A Most wanted row leads the home screen once anything is plussed.
+- Counts stay when a book is started. "Want this less" and "Reset want count" are in each cover's menu and as
+  VoiceOver actions.
+- Stored data: `Books/wants.json` (damaged file set aside). Book files don't change.
+
+Approved by Graham 2026-12-11 (count stays; Most wanted is the default).
+
+## v0.9.2 Shelf suggestions with Apple Intelligence (approved 2026-12-11)
+
+### 24. Suggested shelves
+
+As a reader, I want Apple Intelligence to suggest which shelf a book belongs on, creating a shelf when none fits,
+so that my library sorts itself with my say-so.
+
+- Runs on the phone with Apple's on-device model (iOS 26, Apple Intelligence on). Nothing leaves the phone and nothing
+  is charged. On other phones the feature is hidden; there is no Claude fallback.
+- Sorts the whole library: every book on no shelf gets a suggestion, one card at a time (books with no text yet are
+  judged by title). Runs after adding books, on opening the library, and with the Suggest button (which also retries
+  books declined before).
+- A card on the home screen: "Put <book> on <shelf> (new shelf)?" with Accept and Decline, one at a time.
+  Accept files the book, creating the shelf if needed (reusing a shelf with the same name). Decline is remembered.
+- Stored data: `Books/shelf-suggestions-declined.json` (damaged file set aside). Book files don't change.
+
+Approved by Graham 2026-12-11.
+
+## v0.9.4 Shelf sorting with Claude (approved 2026-12-11)
+
+Graham found the Apple Intelligence suggestions put books on the wrong shelves. Item 24 now uses Claude:
+
+- One request plans shelves for the whole library (books on no shelf), using what Claude knows about each title and a
+  short opening (front matter skipped). It reuses existing shelves and aims for a small set, about 5 to 10.
+- The home screen shows one shelf at a time: its name, "new shelf" or "your shelf", and its books, all ticked.
+  Untick any, then Accept (files the ticked ones, creating the shelf if new) or Decline. Unticked books count as declined.
+- Runs from the Sort button (includes books declined before) and for newly added books. It no longer runs on every
+  library open, since each run costs a little on the reader's key.
+- Privacy: titles and short openings go to Anthropic for this. Apple Intelligence is no longer used.
+
+## v0.9.5 Long press on any cover (approved 2026-12-11)
+
+As a reader, I want to long-press any cover, wherever it appears, to delete the item or move it to a shelf or a new
+shelf, so I can tidy the library without opening a grid first.
+
+- The same menu on every cover: Now reading, the home screen rows, and every grid. It holds Want this less (when
+  counted), Move to shelf (each shelf, Take off shelf, New shelf…), Mark as book or document, and Delete (asks first).
+- Rename shelf and Delete shelf move to a long press on the shelf's heading, so covers keep their own menu.
+- VoiceOver: Move to shelf, Move to a new shelf, Mark as…, and Delete on every cover; Rename and Delete shelf on the heading.
+- "Remove" is now "Delete" in the menu and its confirmation.
+
+## v0.10.0 Book page and player (approved 2026-12-11)
+
+**Epic:** as a reader, I want each book to open on a page and player modeled on the best audiobook apps, so listening
+and reading feel as good as Audible, Apple Books and Kindle, built around my own scanned books. Graham picked mockup
+screens 1 to 4 and every finding from the review of book and audiobook apps.
+
+1. **Book page:** opens from any cover. The book's own cover, blurred, fills the background. Title, author when known,
+   type, length, shelf; conversion status; progress with time left; Resume listening; Read from the current page or
+   chapter; tiles for Talk with the author, Talk with Jung and Shadow study; Story so far; contents near you; mini player.
+2. **Player:** full screen over the blurred cover. The sentence being spoken, with the current word lit and a Read along
+   link; Contents, Notes and Story so far; a scrubber across the page or chapter with time heard and left, and time left
+   in the book; previous and next page or chapter, back and forward one paragraph (spoken text has no seconds to skip);
+   Speed, Voice, Talk, Timer and Save; AirPlay; Mark as finished.
+3. **Read along:** the reader lights the word being spoken. Each paragraph's menu adds Highlight and Share as a quote card.
+   Time on the page counts as reading.
+4. **Sleep timer and speed:** off, 15 to 60 minutes, or the end of this page or chapter; counts only while playing;
+   shake to add 10 minutes (works with the screen locked while listening); fade the voice out. Speed in 0.05 steps from
+   0.50× to 2.50×. Smart rewind: after a pause of two minutes or more, the paragraph starts again.
+5. **Story so far and people so far:** a spoiler-free recap and the people met, from Claude. Only pages up to the
+   reader's place are sent. Saved with the book; refreshed when asked.
+6. **Highlights and saved moments:** a Notes sheet with Play, Ask about it and Quote card; "Revisit three passages" from
+   finished books, whenever the reader likes.
+7. **Your reading:** this week's listening and reading, books finished and time this year, an optional daily goal (off by
+   default, no streaks), and a shareable "year in books" card.
+
+Not in this version: the Details, Listen log and More screens as their own sheets; the Lock Screen widget (it needs a
+new bundle ID registered for a widget extension, a permanent step for Graham's go and Grok).
+Data: new sidecar files only (`notes.json`, `recap.json`, `Books/activity.json`); `Book` is unchanged, so no migration.
+
+## v0.11.0 Review fixes and real chapters (approved 2026-12-11)
+
+Graham chose: (1) independent review of everything since 0.5.2, then merge; (2) real chapters for scanned books; then
+items 3 to 6 (Details, Listen log and More sheets; Lock Screen widget; CarPlay; first-use audit before 1.0).
+
+**Review fixes (Fable, 2026-12-11):** story so far now stops at the reader's paragraph (no spoilers from the current
+chapter); word counts cached and word-by-word redraws limited to the sentence being spoken; highlights matched by text
+too; EPUB import off the main thread; reading time no longer counts listening; shake needs three strong movements in
+about a second; darker top of the cover backdrop (AA); 44 pt targets; the sleep timer stops with the player; pausing
+when headphones are unplugged; wording for the key, shelf sorting and privacy; shadow study offered only for books.
+
+**Decision 2026-12-11:** shelf sorting stays automatic when books are added (Graham), as well as on Sort.
+
+**CarPlay:** requested from Apple 2026-12-11 (request 59C5A42YKL). No build with CarPlay goes to App Store Connect,
+TestFlight included, until Apple approves in writing.
+
+**Real chapters for scanned books:** as a reader of a scanned book, I want to move by chapter, not by page.
+- Chapters are found on the phone from headings at the top of each converted page ("Chapter 5", "CHAPTER V",
+  "Book One", "Part II", a Roman numeral alone), skipping contents pages, and found again as more pages convert.
+  Nothing is sent for this.
+- If they look wrong or none are found, Contents offers "Find chapters with Claude": it sends only the first words of
+  each converted page, after a confirmation that says so. Claude's chapters are kept until asked again.
+- With chapters: Contents lists chapters with page ranges and times; the player shows the chapter title and
+  "Chapter 5 of 28 · page 412"; previous and next move by chapter; the scrubber spans the chapter; the sleep timer's
+  "end of this chapter" means the chapter; the book page and mini player show the chapter.
+- Without chapters everything works by page as before. EPUBs already come in chapters.
+- Data: new sidecar `chapters.json`; `Book` unchanged.
+
+## v0.12.0 Details, Listen log and More (approved 2026-12-11, item 3)
+
+As a reader, I want the details, listen log and full menu from the mockups (screens 7 to 9).
+- **Details:** story so far and every person met so far, then the facts: pages or chapters, pages turned into text,
+  chapters found, listening time at the current speed, type, shelf, added, source, want-to-read count, finished, notes.
+- **Listen log:** every play, pause, move (with where it came from), sleep timer stop and finish, by day, newest first.
+  Tap a line to go back to that spot. Clear asks first. Kept per book in `log.json` (last 300), only on the phone.
+- **More menu (player and book page):** mark finished, move to shelf, want to read more, mark as book or document,
+  find in book, details, listen log, share a quote card, convert again with pictures (asks first), shadow study, voice,
+  text size and theme, delete (asks first; closes the book).
+- **Find in book:** searches the converted text on the phone, ignoring case and accents; tap a match to go there.
+- The player's buttons under the cover are now Contents, Notes, Details and Listen log (story so far is in Details and
+  on the book page).
+
+## v0.13.0 Lock Screen widget and Keep listening control (approved 2026-12-11, item 4)
+
+As a listener, I want my book on the Lock Screen and a button to keep listening without opening the app.
+- **Now reading widget:** Lock Screen (line, ring with percent, or title, chapter and progress) and Home Screen small
+  (cover, title, chapter, progress, play or pause button). Tapping it opens the book's page.
+- **Keep listening control:** for Control Center and the Lock Screen's control buttons; plays or pauses the book you
+  were listening to, without opening the app.
+- Graham approved the new IDs `com.grahamdeno.tolstoy.widgets` and `group.com.grahamdeno.tolstoy` (registered by Grok).
+- Data: the app writes the widget's title, place, progress and cover to the App Group, only on the phone; a deleted
+  book is removed from it. New Info.plist key: the `tolstoy://` link. TestFlight workflow signs the archive's
+  contents ad hoc with their entitlements so the App Group survives export.
+
+## v0.13.1 Book page fits the screen (bug, found by Graham on 0.13.0, 2026-12-12)
+
+Now: on some books the book page and player are wider than the screen (title, conversion card and tiles cut off at
+both sides). Expected: everything fits the screen's width. Cause: the blurred cover behind the page could size the page.
+Fix: the backdrop is drawn behind the content and clipped, so it can never change the page's width.
+
+## v0.14.0 First use, Want to read ranking, shelf order (approved by Graham 2026-12-12)
+
+From Fable's first-use audit (all four decisions approved 2026-12-12) and Graham's requests the same morning.
+
+- **Permission before anything is sent (requirement).** Nothing goes to Anthropic until the reader taps Allow on a
+  screen that names Anthropic and lists what each feature sends. Off by default; turned off in Settings, which stops
+  converting. Every request goes through one gate (`ClaudeAccessGate`), and each sender checks permission again; automatic shelf sorting is skipped until permission is given. Testing the key in Settings asks for permission too.
+  Test: `PermissionAndTipTests`.
+- **Price before converting (story).** As a reader, I want to see the page count and a rough price before pages are
+  sent, so that I'm never charged by surprise. Importing no longer converts on its own; one question per import
+  ("Convert 312 pages? Costs about $3.40 ... Tolstoy adds nothing"). Prices from Anthropic's list prices, December 2026,
+  rounded up. Convert again uses the same check. Test: `ConvertCostTests`.
+- **Key setup page (story).** What a key is, that reading, listening and EPUBs don't need one, three steps to get one,
+  then the permission screen. Every "add your key" dead end is now a button that opens it.
+- **Listening waits for the next page (bug).** Now: listening stopped at an unconverted page and promised to pick up,
+  which it didn't. Expected: when the book is converting it waits and carries on when the page arrives (a pause cancels
+  the wait); when it isn't, it says to tap Continue converting; converting keeps going while a book plays;
+  the message says converting pauses when the phone locks.
+- **Shadow study pop-up removed.** The study opens on an explanation and Start; nothing is sent by opening it.
+- **Clear errors:** no credit, no connection. **Pause converting** pauses only that book.
+- **Want to read (story).** As a reader, I want to put my want-to-read books in order by deciding only whether I want
+  this book more than the one just above it, so that ranking never means scanning the whole list. A bookmark on each
+  cover adds a book to the bottom of the list and asks about the book above; Yes swaps them and asks about the next
+  one up; No leaves it. Also in the long-press and More menus ("Rank in Want to read") and as VoiceOver Move up and
+  Move down. The row is renamed "Want to read". Stored in `Books/want-order.json`, seeded once from the old "+" counts;
+  `wants.json` is left in place. Test: `WantListTests`.
+- **Reorder shelves (story).** As a reader, I want to put my shelves in the order I use them. Move shelf up or down
+  from a shelf's long-press menu, or drag in Reorder shelves. Test: `ShelfOrderTests`.
+- **Home screen actions as rows:** Everything, Sort onto shelves, New shelf, Reorder shelves (fixes the wrapped
+  "New shelf" pill and the clash between the two Sorts).
+- **Three one-time tips** in Graham's approved wording (player, reader, book page on a later visit).
+- Voice download path names both iOS 18 and newer Settings wording.
+
+Not in this version: privacy policy and contact links (they need a published page; Stage 6), audiobook files read by
+their own narrator, sheet redesign, more home screen changes (proposed to Graham, not approved).
+
+## v0.15.0 Audiobooks, pairing, duplicates, backup, home screen, glass sheets (approved by Graham 2026-12-12; scope frozen)
+
+- **Audiobook import (story).** As a reader, I want to add DRM-free audiobooks (.m4b, .mp3) from Files and hear
+  them in their narrator's voice, with the same player (chapters, speed, sleep timer, widget, Lock Screen).
+  Nothing about audiobooks leaves the phone (they're left out of shelf sorting). Torrents are not supported.
+  Approved 2026-12-12.
+- **Pair an audiobook with its ebook or PDF (story).** As a reader who has a book both ways, I want them joined as
+  one book, so I can switch between the narrator and the text without losing my place.
+  - Given an audiobook and an ebook with the same title, when I import the second, then I'm offered pairing, not
+    the duplicate screen.
+  - Given a paired book, when I stop listening in chapter 12 and tap Read, then the text opens in chapter 12 near
+    where I stopped (place estimated within the chapter).
+  - Given a paired book, when I unpair it, then both books are back as they were, nothing deleted.
+  - Pairing is stored in its own file; neither book's data changes. Word-level sync is a later release.
+  Approved 2026-12-12.
+- **Compare duplicates (story).** As a reader, when I add something I may already have, I want to see both copies
+  side by side and choose which to keep, so I keep the better copy and lose nothing by accident.
+  - Applies to identical files (matched by contents, any name) and same-title files, across EPUB, PDF and audio.
+  - Each side shows cover, type and length, converted amount and the price to finish, my progress, notes and chats,
+    and a first-page preview or short audio sample. Identical files say "These are the same file."
+  - Keep the one I have / Keep the new one (deleting the old one only after a confirmation that names what goes
+    with it) / Keep both (only when the files differ). Several files: non-duplicates are added, then one comparison
+    per duplicate, with Skip the rest.
+  - Checked on the phone only; fingerprints in their own file. Approved 2026-12-12.
+- **Backup and restore (story).** As a reader, I want to back up my whole library to a place I choose and restore it
+  after a reinstall or on a new phone, so I never lose books, notes or conversations. A copy of `Books/` in a
+  "Tolstoy Backup" folder (such as iCloud Drive), by hand or weekly when Tolstoy opens; only changed files copied.
+  Restore sets the current library aside, never deleted. The Claude key is never included. Approved 2026-12-12
+  ("do all your best suggestions").
+- **Home screen (stories).** A large Continue card for the book opened last, with Resume; "Up next" (the Want to read
+  row) right below it; a converting line while a book converts; search across titles and chapter titles; a Finished
+  row at the bottom, finished books out of Now reading, and empty rows hidden. Approved 2026-12-12.
+- **Book sheets on frosted glass (story).** Every sheet a book opens sits on frosted glass over that book's blurred
+  cover; short sheets open at half height. Approved 2026-12-12.
+- **Not in this version: Claude's reading marks.** On review, marks would either change how page text is stored or
+  add a second request per page, Apple's voices follow emphasis marks only partly, and they can break the word
+  highlighting while listening. Proposed instead: a small test on one chapter before deciding (0.16.0).
+
+## v0.16.0 Audiobooks in several files (approved by Graham 2026-12-12)
+
+- **Story.** As a listener, I want to add an audiobook that comes as a zip of MP3s, a folder of them, or several files
+  picked together, so it plays as one book with one chapter per file.
+  - Given a zip of MP3s, when I add it, then it becomes one book: unzipped on the phone a piece at a time (large zips
+    and ZIP64 included), files in track-number or natural file-name order, one chapter per file.
+  - Given a folder of audio files, when I pick it in Files, then it becomes one book.
+  - Given several audio files picked together, when they share an album tag that names a book, then they become one
+    book; untagged files, generic tags ("Audiobook") and whole audiobooks with their own chapters stay separate.
+  - Order: folder by folder ("Disc 1" before "Disc 2"), then track number when every file has a different one,
+    otherwise natural file-name order. Lengths measured precisely so chapter times match playback.
+  - Plays end to end like a single file (scrubbing, chapters, sleep timer, pairing, backup). Re-adding the same zip
+    is caught as a duplicate. Nothing leaves the phone.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.

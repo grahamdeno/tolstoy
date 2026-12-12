@@ -8,8 +8,22 @@ struct CollectionView: View {
 
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
+    @Environment(\.claudeAccess) private var claudeAccess
+
+    /// One question for the new scanned items, with pages and price. Asked only when a key is already saved;
+    /// otherwise each item's page offers to set one up. Skipped when there's an import problem to read first.
+    private func askToConvert(_ outcome: ImportRunner.Outcome) {
+        let ids = ImportRunner.needsConverting(outcome, library: library)
+        if !outcome.decisions.isEmpty {
+            dialogs.importDecisions = ImportDecisionList(items: outcome.decisions)
+            return
+        }
+        guard !ids.isEmpty, settings.hasAPIKey, outcome.notice == nil else { return }
+        claudeAccess(.convert(ids, now: false))
+    }
     @Environment(ConversionQueue.self) private var conversion
     @Environment(SpeechPlayer.self) private var player
+    @Environment(ShelfSuggestionQueue.self) private var shelfSuggestions
     @Environment(\.dismiss) private var dismiss
 
     @State private var dialogs = LibraryDialogState()
@@ -34,31 +48,30 @@ struct CollectionView: View {
             } else {
                 LazyVGrid(columns: columns, spacing: 18) {
                     ForEach(items) { book in
-                        NavigationLink(value: LibraryRoute.book(book.id)) {
-                            CoverTile(
-                                book: book,
-                                pdfURL: library.pdfURL(for: book.id),
-                                converting: conversion.isConverting(book.id),
-                                waiting: conversion.isWaiting(book.id),
-                                playing: player.isActive(for: book.id) && player.isPlaying
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu { itemMenu(book) }
-                        .accessibilityAction(named: "Move to shelf") { dialogs.movingBook = book }
-                        .accessibilityAction(named: library.kind(of: book) == .book ? "Mark as document" : "Mark as book") {
-                            toggleKind(book)
-                        }
-                        .accessibilityAction(named: "Remove") { dialogs.pendingDelete = book }
+                        WantableCover(book: book) { dialogs.rankingBook = $0 }
+                            .coverActions(book, dialogs: $dialogs)
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.top, 20)
+                .padding(.bottom, 12)
             }
         }
         .background(Theme.ground.ignoresSafeArea())
         .navigationTitle(library.title(for: filter))
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if filter != .mostWanted {
+                    Menu {
+                        Picker("Sort", selection: Binding(get: { library.sort }, set: { library.sort = $0 })) {
+                            ForEach(LibrarySort.allCases) { Text($0.label).tag($0) }
+                        }
+                    } label: {
+                        Label("Sort", systemImage: "arrow.up.arrow.down")
+                    }
+                    .accessibilityLabel("Sort, \(library.sort.label)")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Add PDFs or EPUBs", systemImage: "doc.badge.plus") { showImporter = true }
@@ -81,23 +94,27 @@ struct CollectionView: View {
                 .accessibilityLabel("Add")
             }
         }
-        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf, .epub], allowsMultipleSelection: true) { result in
-            let outcome = ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
-            for book in outcome.added {
-                switch filter {
-                case .shelf(let id): library.move(bookID: book.id, toShelf: id)
-                case .kind(let kind): library.setKind(kind, for: book.id)
-                case .all: break
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: ImportRunner.contentTypes, allowsMultipleSelection: true) { result in
+            Task { @MainActor in
+                let outcome = await ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
+                for book in outcome.added {
+                    switch filter {
+                    case .shelf(let id): library.move(bookID: book.id, toShelf: id)
+                    case .kind(let kind): library.setKind(kind, for: book.id)
+                    case .all, .mostWanted, .finished: break
+                    }
                 }
+                if outcome.added.count == 1, outcome.decisions.isEmpty, let only = outcome.added.first { openedBookID = only.id }
+                shelfSuggestions.suggest(for: outcome.added.map(\.id))
+                importNotice = outcome.notice
+                askToConvert(outcome)
             }
-            if outcome.added.count == 1, let only = outcome.added.first { openedBookID = only.id }
-            importNotice = outcome.notice
         }
         .sheet(isPresented: $addingToShelf) {
             if let shelfID { AddToShelfSheet(shelfID: shelfID) }
         }
         .navigationDestination(item: $openedBookID) { id in
-            BookView(bookID: id)
+            BookPageView(bookID: id)
         }
         .importNoticeAlert($importNotice)
         .libraryDialogs($dialogs, onShelfDeleted: { dismiss() })
@@ -133,25 +150,11 @@ struct CollectionView: View {
     private var emptyMessage: String {
         switch filter {
         case .all: return "No items yet."
+        case .mostWanted: return "Nothing here yet. Tap the bookmark on any cover to add it, then rank it against the book above."
         case .kind(let kind): return "No \(kind.pluralTitle.lowercased()) yet. Anything you add here is filed as a \(kind.title.lowercased())."
         case .shelf: return "Nothing on this shelf yet."
+        case .finished: return "Nothing finished yet. Books you finish, or mark finished from their menu, show here."
         }
-    }
-
-    @ViewBuilder
-    private func itemMenu(_ book: Book) -> some View {
-        ShelfMenu(book: book, dialogs: $dialogs)
-        Button {
-            toggleKind(book)
-        } label: {
-            let other: LibraryKind = library.kind(of: book) == .book ? .document : .book
-            Label("Mark as \(other.title.lowercased())", systemImage: other.systemImage)
-        }
-        Button("Remove", systemImage: "trash", role: .destructive) { dialogs.pendingDelete = book }
-    }
-
-    private func toggleKind(_ book: Book) {
-        library.setKind(library.kind(of: book) == .book ? .document : .book, for: book.id)
     }
 }
 
@@ -220,7 +223,7 @@ struct AddToShelfSheet: View {
 
     var body: some View {
         NavigationStack {
-            List(library.books.filter { library.shelf(containing: $0.id)?.id != shelfID }) { book in
+            List(library.shelfBooks.filter { library.shelf(containing: $0.id)?.id != shelfID }) { book in
                 Button {
                     if chosen.contains(book.id) { chosen.remove(book.id) } else { chosen.insert(book.id) }
                 } label: {
@@ -294,6 +297,47 @@ struct ShelfMenu: View {
     }
 }
 
+// MARK: Long press on any cover
+
+/// The same long-press menu wherever a cover appears: want to read, move to a shelf (or a new one),
+/// mark as book or document, and delete. Each is also a VoiceOver action.
+private struct CoverActions: ViewModifier {
+    let book: Book
+    @Binding var dialogs: LibraryDialogState
+    @Environment(Library.self) private var library
+
+    private var otherKind: LibraryKind { library.kind(of: book) == .book ? .document : .book }
+
+    func body(content: Content) -> some View {
+        content
+            .contextMenu {
+                WantMenu(bookID: book.id) { dialogs.rankingBook = book }
+                ShelfMenu(book: book, dialogs: $dialogs)
+                Button("Mark as \(otherKind.title.lowercased())", systemImage: otherKind.systemImage) {
+                    library.setKind(otherKind, for: book.id)
+                }
+                Divider()
+                Button("Delete", systemImage: "trash", role: .destructive) { dialogs.pendingDelete = book }
+            }
+            .accessibilityAction(named: "Move to shelf") { dialogs.movingBook = book }
+            .accessibilityAction(named: "Move to a new shelf") {
+                dialogs.newShelfName = ""
+                dialogs.shelfForNewBook = book
+                dialogs.creatingShelf = true
+            }
+            .accessibilityAction(named: "Mark as \(otherKind.title.lowercased())") {
+                library.setKind(otherKind, for: book.id)
+            }
+            .accessibilityAction(named: "Delete") { dialogs.pendingDelete = book }
+    }
+}
+
+extension View {
+    func coverActions(_ book: Book, dialogs: Binding<LibraryDialogState>) -> some View {
+        modifier(CoverActions(book: book, dialogs: dialogs))
+    }
+}
+
 // MARK: Shared dialogs
 
 struct LibraryDialogState {
@@ -305,6 +349,9 @@ struct LibraryDialogState {
     var renamingShelfID: UUID?
     var renameShelfName = ""
     var pendingShelfDelete: Shelf?
+    var rankingBook: Book?
+    var reorderingShelves = false
+    var importDecisions: ImportDecisionList?
 }
 
 private struct LibraryDialogs: ViewModifier {
@@ -317,12 +364,15 @@ private struct LibraryDialogs: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .sheet(item: $state.rankingBook) { WantRankView(bookID: $0.id) }
+            .sheet(isPresented: $state.reorderingShelves) { ShelfOrderView() }
+            .sheet(item: $state.importDecisions) { ImportDecisionsView(list: $0) }
             .alert(
-                "Remove this item?",
+                "Delete this item?",
                 isPresented: Binding(get: { state.pendingDelete != nil }, set: { if !$0 { state.pendingDelete = nil } }),
                 presenting: state.pendingDelete
             ) { book in
-                Button("Remove", role: .destructive) {
+                Button("Delete", role: .destructive) {
                     conversion.remove(bookID: book.id)
                     if player.isActive(for: book.id) { player.stop() }
                     library.delete(bookID: book.id)
@@ -422,28 +472,68 @@ enum ImportRunner {
     struct Outcome {
         var added: [Book]
         var notice: ImportNotice?
+        /// New books that match one already in the library: a duplicate to compare, or an audiobook and ebook to pair.
+        var decisions: [ImportDecision] = []
     }
 
-    /// Imports the picked PDFs, queues them for conversion in the order picked, and reports any failures.
-    static func run(_ result: Result<[URL], Error>, library: Library, conversion: ConversionQueue, settings: AppSettings) -> Outcome {
+    /// PDFs, EPUBs and DRM-free audiobooks.
+    static var contentTypes: [UTType] {
+        [.pdf, .epub, .mpeg4Audio, .mp3, UTType("com.apple.m4a-audio"), UTType("com.apple.protected-mpeg-4-audio"),
+         UTType(filenameExtension: "m4b"), .zip, .folder].compactMap { $0 }
+    }
+
+    /// Imports the picked files and reports any failures. Nothing converts until the reader agrees to the price.
+    @MainActor
+    static func run(_ result: Result<[URL], Error>, library: Library, conversion: ConversionQueue, settings: AppSettings) async -> Outcome {
         switch result {
         case .success(let urls):
             var added: [Book] = []
             var failures: [LibraryView.ImportSummary.Failure] = []
-            for url in urls {
+            // Several audio files picked together may be one book in parts (an album of chapters).
+            let audio = urls.filter(AudiobookReader.isAudio)
+            let others = audio.count > 1 ? urls.filter { !AudiobookReader.isAudio($0) } : urls
+            for url in others {
                 do {
-                    added.append(try library.importFile(from: url))
+                    added.append(try await library.importFile(from: url))
                 } catch {
                     failures.append(.init(fileName: url.lastPathComponent, reason: error.localizedDescription))
                 }
             }
-            if settings.hasAPIKey { conversion.enqueue(added.map(\.id)) }
+            if audio.count > 1 {
+                let result = await library.importAudioFiles(audio)
+                added.append(contentsOf: result.books)
+                failures.append(contentsOf: result.failures.map { .init(fileName: $0.0.lastPathComponent, reason: $0.1.localizedDescription) })
+            }
             let notice = LibraryView.ImportSummary.message(failures: failures, total: urls.count).map {
                 ImportNotice(title: urls.count > 1 ? "Some files weren't added" : "Couldn't add that file", message: $0)
             }
-            return Outcome(added: added, notice: notice)
+            var decisions: [ImportDecision] = []
+            var paired = Set<UUID>()
+            for (i, book) in added.enumerated() {
+                // Each new book is compared with the library and the books added before it, never after it,
+                // so two copies in one batch make one decision, not two.
+                let later = Set(added[(i + 1)...].map(\.id))
+                let match = library.duplicate(of: book.id, ignoring: later)
+                if let match, match.identical {
+                    decisions.append(.duplicate(new: book.id, existing: match.existing, identical: true))
+                } else if !paired.contains(book.id), let other = library.pairCandidate(for: book.id, ignoring: later.union(paired)) {
+                    let audio = library.isAudio(book.id) ? book.id : other
+                    paired.formUnion([book.id, other])
+                    decisions.append(.pair(audio: audio, text: audio == book.id ? other : book.id))
+                } else if let match {
+                    decisions.append(.duplicate(new: book.id, existing: match.existing, identical: false))
+                }
+            }
+            return Outcome(added: added, notice: notice, decisions: decisions)
         case .failure(let error):
             return Outcome(added: [], notice: ImportNotice(title: "Couldn't add that file", message: error.localizedDescription))
         }
+    }
+}
+
+extension ImportRunner {
+    /// Scanned items that still need converting, in the order picked.
+    static func needsConverting(_ outcome: Outcome, library: Library) -> [UUID] {
+        outcome.added.filter { !library.isEPUB($0.id) && !$0.isFullyConverted }.map(\.id)
     }
 }

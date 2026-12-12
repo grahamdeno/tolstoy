@@ -168,7 +168,7 @@ final class EPUBReaderTests: XCTestCase {
 
 @MainActor
 final class EPUBImportTests: XCTestCase {
-    func testImportMakesAReadyBookWithChapters() throws {
+    func testImportMakesAReadyBookWithChapters() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("anna.epub")
@@ -176,7 +176,7 @@ final class EPUBImportTests: XCTestCase {
         try SampleEPUB.make().write(to: file)
 
         let library = Library(store: BookStore(root: root.appendingPathComponent("Books")))
-        let book = try library.importFile(from: file)
+        let book = try await library.importFile(from: file)
         XCTAssertEqual(book.title, "Anna Karenina")
         XCTAssertTrue(book.isFullyConverted)
         XCTAssertTrue(library.isEPUB(book.id))
@@ -190,7 +190,7 @@ final class EPUBImportTests: XCTestCase {
         XCTAssertEqual(reloaded.book(id: book.id)?.pages.count, 2)
     }
 
-    func testFailedImportLeavesNothingBehind() throws {
+    func testFailedImportLeavesNothingBehind() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("locked.epub")
@@ -198,7 +198,10 @@ final class EPUBImportTests: XCTestCase {
         try SampleEPUB.make(drm: true).write(to: file)
         let books = root.appendingPathComponent("Books")
         let library = Library(store: BookStore(root: books))
-        XCTAssertThrowsError(try library.importFile(from: file))
+        do {
+            _ = try await library.importFile(from: file)
+            XCTFail("a locked EPUB should not import")
+        } catch {}
         XCTAssertTrue(library.books.isEmpty)
         let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: books.path)) ?? []
         XCTAssertTrue(leftovers.isEmpty)

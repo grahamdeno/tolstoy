@@ -3,23 +3,29 @@ import SwiftUI
 
 struct BookView: View {
     let bookID: UUID
+    /// Closes the screens behind the reader after the book is deleted from the player.
+    var onDeleted: (() -> Void)?
 
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
     @Environment(ConversionQueue.self) private var conversion
     @Environment(SpeechPlayer.self) private var player
+    @Environment(\.claudeAccess) private var claudeAccess
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.legibilityWeight) private var legibilityWeight
 
     @ScaledMetric(relativeTo: .body) private var baseSize: CGFloat = 19
 
-    @State private var showSettings = false
     @State private var showReading = false
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var viewing: FigureViewing?
-    @State private var confirmReconvert = false
+    @State private var chatOpen: ChatOpening?
+    @State private var showShadowStudy = false
+    @State private var showPlayer = false
+    @State private var readingSince: Date?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         if let book = library.book(id: bookID) {
@@ -49,6 +55,9 @@ struct BookView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     conversionSection(book)
+                    if book.convertedCount > 0 {
+                        OneTimeTip(tip: .readerHold).padding(.vertical, 10)
+                    }
                     ForEach(runs, id: \.self) { run in
                         runView(book: book, run: run)
                     }
@@ -79,6 +88,13 @@ struct BookView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
+                    chatOpen = ChatOpening(position: currentPosition(book), quote: nil)
+                } label: {
+                    Label("Talk", systemImage: "bubble.left.and.bubble.right")
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
                     showReading = true
                 } label: {
                     Label("Reading", systemImage: "textformat.size")
@@ -98,9 +114,14 @@ struct BookView: View {
                     } label: {
                         Label("Rename", systemImage: "pencil")
                     }
+                    Button {
+                        showShadowStudy = true
+                    } label: {
+                        Label("Shadow study", systemImage: "list.number")
+                    }
                     if book.convertedCount > 0 && !library.isEPUB(bookID) {
                         Button {
-                            confirmReconvert = true
+                            claudeAccess(.convert([bookID], now: true, again: true))
                         } label: {
                             Label("Convert again with pictures", systemImage: "photo.on.rectangle")
                         }
@@ -112,9 +133,28 @@ struct BookView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            PlayerBar(book: book)
+            if book.convertedCount > 0 {
+                MiniPlayer(book: book, openPlayer: { showPlayer = true }, talk: {
+                    chatOpen = ChatOpening(position: currentPosition(book), quote: nil)
+                })
+                .environment(\.colorScheme, .dark)
+            }
         }
-        .sheet(isPresented: $showSettings) { SettingsView() }
+        .fullScreenCover(isPresented: $showPlayer) { PlayerView(bookID: bookID, onDeleted: onDeleted).claudeAccessGate() }
+        .onAppear { startReadingClock() }
+        .onDisappear { logReading() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { startReadingClock() } else { logReading() }
+        }
+        .onChange(of: player.isPlaying) { _, _ in
+            // Time spent listening counts as listening; restart the reading clock whenever playback starts or stops.
+            logReading()
+            startReadingClock()
+        }
+        .sheet(item: $chatOpen) { opening in
+            ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote).claudeAccessGate()
+        }
+        .sheet(isPresented: $showShadowStudy) { ShadowStudyView(bookID: bookID).claudeAccessGate() }
         .sheet(isPresented: $showReading) { ReadingControls() }
         .sheet(item: $viewing) { item in
             FigureViewer(
@@ -123,16 +163,6 @@ struct BookView: View {
                 pageIndex: item.pageIndex,
                 caption: item.caption
             )
-        }
-        .alert("Convert again with pictures?", isPresented: $confirmReconvert) {
-            Button("Convert again") {
-                if player.isActive(for: bookID) { player.stop() }
-                library.startReconvert(bookID: bookID)
-                conversion.start(bookID: bookID)
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Every page is sent to Claude again, at about the same cost as the first time. Nothing is erased: each page keeps its current text until its new version is ready. Your place in the book is kept.")
         }
         .alert("Rename book", isPresented: $renaming) {
             TextField("Title", text: $newTitle)
@@ -164,16 +194,13 @@ struct BookView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                if !settings.hasAPIKey {
-                    Button("Add your Claude API key") { showSettings = true }
-                        .buttonStyle(FilledButtonStyle(fill: theme.accent.color, label: theme.paper.color))
-                } else if conversion.isConverting(bookID) {
-                    Button("Pause converting") { conversion.stop() }
+                if conversion.isConverting(bookID) {
+                    Button("Pause converting") { conversion.remove(bookID: bookID) }
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                         .tint(theme.accent.color)
                         .frame(minHeight: 44)
-                    Text("Keep Tolstoy open while it converts. You can start reading or listening to finished pages now.")
+                    Text("Keep Tolstoy open, or keep listening, while it converts. You can read or listen to finished pages now.")
                         .font(.footnote)
                         .foregroundStyle(theme.secondary.color)
                         .fixedSize(horizontal: false, vertical: true)
@@ -184,7 +211,7 @@ struct BookView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 } else if conversion.isRunning && (!book.isFullyConverted || library.isReconverting(bookID)) {
                     Button("Convert after the current book") {
-                        conversion.enqueue([bookID])
+                        claudeAccess(.convert([bookID], now: false))
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
@@ -192,7 +219,7 @@ struct BookView: View {
                     .frame(minHeight: 44)
                 } else if !book.isFullyConverted || library.isReconverting(bookID) {
                     Button(book.convertedCount == 0 ? "Convert pages" : "Continue converting") {
-                        conversion.start(bookID: bookID)
+                        claudeAccess(.convert([bookID], now: true))
                     }
                     .buttonStyle(FilledButtonStyle(fill: theme.accent.color, label: theme.paper.color))
                 }
@@ -259,9 +286,16 @@ struct BookView: View {
                         }
                         .id(anchorID(here))
                     } else {
-                        ParagraphRow(text: chunk, isCurrent: isCurrent(here), style: style) {
-                            player.play(bookID: bookID, from: here)
-                        }
+                        ParagraphRow(
+                            text: chunk,
+                            isCurrent: isCurrent(here),
+                            isHighlighted: library.highlight(bookID: bookID, at: here, text: chunk) != nil,
+                            bookTitle: book.title,
+                            style: style,
+                            listen: { player.play(bookID: bookID, from: here) },
+                            ask: { chatOpen = ChatOpening(position: here, quote: chunk) },
+                            highlight: { library.toggleHighlight(bookID: bookID, at: here, text: chunk) }
+                        )
                         .id(anchorID(here))
                     }
                 }
@@ -278,6 +312,22 @@ struct BookView: View {
 
     private func progressCount(_ book: Book) -> Int {
         library.reconvertProgress[bookID] ?? book.convertedCount
+    }
+
+    /// Time on the page counts as reading only when the book isn't also playing (that counts as listening).
+    private func logReading() {
+        defer { readingSince = nil }
+        guard let since = readingSince else { return }
+        library.logReading(seconds: min(Date().timeIntervalSince(since), 2 * 3600))
+    }
+
+    private func startReadingClock() {
+        readingSince = (player.isActive(for: bookID) && player.isPlaying) ? nil : Date()
+    }
+
+    /// The spot being listened to, or the saved reading position.
+    private func currentPosition(_ book: Book) -> ReadingPosition {
+        player.isActive(for: bookID) ? player.position : book.position
     }
 
     private func waitingLabel(_ range: ClosedRange<Int>) -> String {
@@ -324,11 +374,23 @@ private struct ReaderStyle {
 private struct ParagraphRow: View {
     let text: String
     let isCurrent: Bool
+    var isHighlighted = false
+    var bookTitle = ""
     let style: ReaderStyle
     let listen: () -> Void
+    var ask: () -> Void = {}
+    var highlight: () -> Void = {}
+
+    @Environment(SpeechPlayer.self) private var player
+
+    /// The word being spoken, for read-along. Read here, not by the page, so only this row redraws word by word.
+    private var spokenRange: NSRange? {
+        guard isCurrent, player.spokenText == text else { return nil }
+        return player.spokenRange
+    }
 
     var body: some View {
-        Text(text)
+        Text(ReadAlong.attributed(text, current: spokenRange, mark: style.theme.accent.color, ink: style.theme.paper.color))
             .font(.system(size: style.fontSize, weight: style.weight, design: .serif))
             .lineSpacing(style.lineSpacing)
             .foregroundStyle(style.theme.ink.color)
@@ -340,6 +402,17 @@ private struct ParagraphRow: View {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(isCurrent ? style.theme.highlight.color : .clear)
             )
+            .overlay(alignment: .trailing) {
+                if isHighlighted {
+                    Image(systemName: "highlighter")
+                        .font(.caption)
+                        .foregroundStyle(style.theme.accent.color)
+                        .padding(.trailing, 2)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 6)
+                        .accessibilityHidden(true)
+                }
+            }
             .overlay(alignment: .leading) {
                 if isCurrent {
                     RoundedRectangle(cornerRadius: 2)
@@ -355,8 +428,20 @@ private struct ParagraphRow: View {
                 Button(action: listen) {
                     Label("Listen from here", systemImage: "play.fill")
                 }
+                Button(action: highlight) {
+                    Label(isHighlighted ? "Remove highlight" : "Highlight", systemImage: "highlighter")
+                }
+                Button(action: ask) {
+                    Label("Ask about this passage", systemImage: "bubble.left.and.bubble.right")
+                }
+                ShareLink(item: QuoteCardImage(text: text, bookTitle: bookTitle),
+                          preview: SharePreview("Quote card", image: Image(systemName: "quote.opening"))) {
+                    Label("Share as a quote card", systemImage: "square.and.arrow.up")
+                }
             }
-            .accessibilityLabel(isCurrent ? "Listening. \(text)" : text)
+            .accessibilityAction(named: "Ask about this passage", ask)
+            .accessibilityAction(named: isHighlighted ? "Remove highlight" : "Highlight", highlight)
+            .accessibilityLabel((isCurrent ? "Listening. " : "") + (isHighlighted ? "Highlighted. " : "") + text)
             .accessibilityAction(named: "Listen from here", listen)
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
@@ -508,4 +593,12 @@ struct BookTextExport: Transferable {
     static var transferRepresentation: some TransferRepresentation {
         ProxyRepresentation(exporting: { $0.book.fullText })
     }
+}
+
+/// How the conversation was opened: where the reader is, and the passage they asked about, if any.
+struct ChatOpening: Identifiable {
+    let id = UUID()
+    let position: ReadingPosition
+    let quote: String?
+    var persona: ChatPersona = .author
 }

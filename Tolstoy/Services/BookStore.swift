@@ -33,6 +33,99 @@ struct BookStore {
         FileManager.default.fileExists(atPath: epubURL(for: id).path)
     }
 
+    // MARK: Audiobooks
+
+    /// audio.json: the sound file's name, length, chapters and where the listener is.
+    func audioInfoURL(for id: UUID) -> URL {
+        folder(for: id).appendingPathComponent("audio.json")
+    }
+
+    func isAudio(_ id: UUID) -> Bool {
+        FileManager.default.fileExists(atPath: audioInfoURL(for: id).path)
+    }
+
+    /// The sound file: source.m4b, source.mp3 and so on.
+    func audioFileURL(for id: UUID, info: AudioInfo) -> URL {
+        folder(for: id).appendingPathComponent(info.fileName)
+    }
+
+    func storeAudio(from source: URL, for id: UUID) throws -> String {
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        let ext = source.pathExtension.lowercased()
+        let name = "source.\(ext.isEmpty ? "m4a" : ext)"
+        let dest = folder(for: id).appendingPathComponent(name)
+        if FileManager.default.fileExists(atPath: dest.path) { try FileManager.default.removeItem(at: dest) }
+        try FileManager.default.copyItem(at: source, to: dest)
+        return name
+    }
+
+    /// Nil when there's no audio.json. A damaged one is set aside (never deleted) and reads as none.
+    func loadAudioInfo(for id: UUID) -> AudioInfo? {
+        let url = audioInfoURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        guard let info = try? decoder.decode(AudioInfo.self, from: data) else {
+            let aside = folder(for: id).appendingPathComponent("audio.damaged-\(UUID().uuidString.prefix(8)).json")
+            try? FileManager.default.moveItem(at: url, to: aside)
+            return nil
+        }
+        return info
+    }
+
+    func saveAudioInfo(_ info: AudioInfo, for id: UUID) throws {
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        try encoder.encode(info).write(to: audioInfoURL(for: id), options: [.atomic])
+    }
+
+    // MARK: Pairs and fingerprints
+
+    /// pairs.json: audiobook id to the ebook or PDF it's paired with.
+    var pairsURL: URL { root.appendingPathComponent("pairs.json") }
+
+    func loadPairs() -> [UUID: UUID] {
+        guard let data = try? Data(contentsOf: pairsURL) else { return [:] }
+        guard let raw = try? decoder.decode([String: String].self, from: data) else {
+            setAside(pairsURL)
+            return [:]
+        }
+        var result: [UUID: UUID] = [:]
+        for (k, v) in raw { if let a = UUID(uuidString: k), let t = UUID(uuidString: v) { result[a] = t } }
+        return result
+    }
+
+    func savePairs(_ pairs: [UUID: UUID]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let raw = Dictionary(uniqueKeysWithValues: pairs.map { ($0.key.uuidString, $0.value.uuidString) })
+        try encoder.encode(raw).write(to: pairsURL, options: [.atomic])
+    }
+
+    /// fingerprints.json: each book's source file fingerprint (SHA-256), for spotting duplicates.
+    var fingerprintsURL: URL { root.appendingPathComponent("fingerprints.json") }
+
+    func loadFingerprints() -> [UUID: String] {
+        guard let data = try? Data(contentsOf: fingerprintsURL) else { return [:] }
+        guard let raw = try? decoder.decode([String: String].self, from: data) else {
+            setAside(fingerprintsURL)
+            return [:]
+        }
+        var result: [UUID: String] = [:]
+        for (k, v) in raw { if let id = UUID(uuidString: k) { result[id] = v } }
+        return result
+    }
+
+    func saveFingerprints(_ prints: [UUID: String]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let raw = Dictionary(uniqueKeysWithValues: prints.map { ($0.key.uuidString, $0.value) })
+        try encoder.encode(raw).write(to: fingerprintsURL, options: [.atomic])
+    }
+
+    /// The file a book came from: its PDF, EPUB or sound file.
+    func sourceURL(for id: UUID) -> URL? {
+        if let info = loadAudioInfo(for: id) { return audioFileURL(for: id, info: info) }
+        if isEPUB(id) { return epubURL(for: id) }
+        let pdf = pdfURL(for: id)
+        return FileManager.default.fileExists(atPath: pdf.path) ? pdf : nil
+    }
+
     func jsonURL(for id: UUID) -> URL {
         folder(for: id).appendingPathComponent("book.json")
     }
@@ -145,6 +238,192 @@ struct BookStore {
     }
 
     // MARK: Last opened
+
+    // MARK: Conversations
+
+    func chatURL(for id: UUID) -> URL {
+        folder(for: id).appendingPathComponent("chat.json")
+    }
+
+    /// Loads a book's conversation. A damaged file is set aside (never deleted) and the chat starts empty.
+    func loadChat(for id: UUID) -> BookChat {
+        let url = chatURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return BookChat() }
+        if let chat = try? decoder.decode(BookChat.self, from: data) { return chat }
+        let aside = folder(for: id).appendingPathComponent("chat.damaged-\(UUID().uuidString.prefix(8)).json")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        return BookChat()
+    }
+
+    func saveChat(_ chat: BookChat, for id: UUID) throws {
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        try encoder.encode(chat).write(to: chatURL(for: id), options: [.atomic])
+    }
+
+    func previewURL(for id: UUID) -> URL {
+        folder(for: id).appendingPathComponent("preview.json")
+    }
+
+    /// Loads a book's shadow study, or nil if it has never been offered. A damaged file is set aside.
+    func loadShadowStudy(for id: UUID) -> ShadowStudy? {
+        let url = previewURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        if let study = try? decoder.decode(ShadowStudy.self, from: data) { return study }
+        let aside = folder(for: id).appendingPathComponent("preview.damaged-\(UUID().uuidString.prefix(8)).json")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        return nil
+    }
+
+    func saveShadowStudy(_ study: ShadowStudy, for id: UUID) throws {
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        try encoder.encode(study).write(to: previewURL(for: id), options: [.atomic])
+    }
+
+    // MARK: Listen log
+
+    func logURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("log.json") }
+
+    /// A book's listen log. A damaged file is set aside (never deleted) and the log starts empty.
+    func loadLog(for id: UUID) -> [ListenEvent] {
+        let url = logURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        if let log = try? decoder.decode([ListenEvent].self, from: data) { return log }
+        let aside = folder(for: id).appendingPathComponent("log.damaged-\(UUID().uuidString.prefix(8)).json")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        return []
+    }
+
+    func saveLog(_ log: [ListenEvent], for id: UUID) throws {
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        try encoder.encode(log).write(to: logURL(for: id), options: [.atomic])
+    }
+
+    // MARK: Chapters
+
+    func chaptersURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("chapters.json") }
+
+    /// A scanned book's chapters, or nil if none have been looked for. A damaged file is set aside (never deleted).
+    func loadChapters(for id: UUID) -> ChapterMap? {
+        let url = chaptersURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        if let map = try? decoder.decode(ChapterMap.self, from: data) { return map }
+        let aside = folder(for: id).appendingPathComponent("chapters.damaged-\(UUID().uuidString.prefix(8)).json")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        return nil
+    }
+
+    func saveChapters(_ map: ChapterMap, for id: UUID) throws {
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        try encoder.encode(map).write(to: chaptersURL(for: id), options: [.atomic])
+    }
+
+    // MARK: Notes, recap and reading activity
+
+    func notesURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("notes.json") }
+    func recapURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("recap.json") }
+    var activityURL: URL { root.appendingPathComponent("activity.json") }
+
+    /// A book's highlights and saved moments. A damaged file is set aside (never deleted) and the list starts empty.
+    func loadNotes(for id: UUID) -> [ReadingNote] {
+        let url = notesURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        if let notes = try? decoder.decode([ReadingNote].self, from: data) { return notes }
+        let aside = folder(for: id).appendingPathComponent("notes.damaged-\(UUID().uuidString.prefix(8)).json")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        return []
+    }
+
+    func saveNotes(_ notes: [ReadingNote], for id: UUID) throws {
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        try encoder.encode(notes).write(to: notesURL(for: id), options: [.atomic])
+    }
+
+    /// The saved "story so far", or nil. A damaged file is set aside (never deleted).
+    func loadStorySoFar(for id: UUID) -> StorySoFar? {
+        let url = recapURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        if let recap = try? decoder.decode(StorySoFar.self, from: data) { return recap }
+        let aside = folder(for: id).appendingPathComponent("recap.damaged-\(UUID().uuidString.prefix(8)).json")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        return nil
+    }
+
+    func saveStorySoFar(_ recap: StorySoFar, for id: UUID) throws {
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        try encoder.encode(recap).write(to: recapURL(for: id), options: [.atomic])
+    }
+
+    /// Listening and reading time. A damaged file is set aside under a dated name (never deleted).
+    func loadActivity() -> ReadingActivity {
+        guard let data = try? Data(contentsOf: activityURL) else { return ReadingActivity() }
+        if let activity = try? decoder.decode(ReadingActivity.self, from: data) { return activity }
+        setAside(activityURL)
+        return ReadingActivity()
+    }
+
+    func saveActivity(_ activity: ReadingActivity) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(activity).write(to: activityURL, options: [.atomic])
+    }
+
+    // MARK: Want-to-read counts
+
+    var wantsURL: URL { root.appendingPathComponent("wants.json") }
+
+    func loadWants() -> [UUID: Int] {
+        guard let data = try? Data(contentsOf: wantsURL) else { return [:] }
+        guard let raw = try? decoder.decode([String: Int].self, from: data) else {
+            setAside(wantsURL)
+            return [:]
+        }
+        var result: [UUID: Int] = [:]
+        for (key, count) in raw { if let id = UUID(uuidString: key), count > 0 { result[id] = count } }
+        return result
+    }
+
+    func saveWants(_ wants: [UUID: Int]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let raw = Dictionary(uniqueKeysWithValues: wants.map { ($0.key.uuidString, $0.value) })
+        try encoder.encode(raw).write(to: wantsURL, options: [.atomic])
+    }
+
+    // MARK: Want-to-read order
+
+    /// The want-to-read list in the reader's order, first is wanted most. Replaces the old counts in wants.json,
+    /// which is read once to seed the order and then left as it is.
+    var wantOrderURL: URL { root.appendingPathComponent("want-order.json") }
+
+    /// Nil when there's no order file yet (seed it from the old counts). A damaged file is set aside, never deleted.
+    func loadWantOrder() -> [UUID]? {
+        guard let data = try? Data(contentsOf: wantOrderURL) else { return nil }
+        guard let raw = try? decoder.decode([String].self, from: data) else {
+            setAside(wantOrderURL)
+            return nil
+        }
+        var seen = Set<UUID>()
+        return raw.compactMap(UUID.init(uuidString:)).filter { seen.insert($0).inserted }
+    }
+
+    func saveWantOrder(_ order: [UUID]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(order.map(\.uuidString)).write(to: wantOrderURL, options: [.atomic])
+    }
+
+    var declinedSuggestionsURL: URL { root.appendingPathComponent("shelf-suggestions-declined.json") }
+
+    func loadDeclinedSuggestions() -> Set<UUID> {
+        guard let data = try? Data(contentsOf: declinedSuggestionsURL) else { return [] }
+        guard let raw = try? decoder.decode([String].self, from: data) else {
+            setAside(declinedSuggestionsURL)
+            return []
+        }
+        return Set(raw.compactMap(UUID.init(uuidString:)))
+    }
+
+    func saveDeclinedSuggestions(_ ids: Set<UUID>) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(ids.map(\.uuidString).sorted()).write(to: declinedSuggestionsURL, options: [.atomic])
+    }
 
     var recentsURL: URL { root.appendingPathComponent("recents.json") }
 

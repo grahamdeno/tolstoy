@@ -9,3 +9,15 @@
 | 2026-12-11 | v0.6.0 review follow-ups | Opus (Graham: build all remaining) | Pending | #5 | 4 new tests; CI pending | |
 | 2026-12-11 | v0.7.0 colors from the icon and home carousels (items 17, 18) | Opus | Pending | #5 | Contrast checked by script; DesignTests cover reader themes; CI pending | |
 | 2026-12-11 | v0.8.0 EPUB import (item 19) | Opus | Pending | #5 | 9 new tests (ZIP, EPUB reading, DRM, import); CI pending | |
+| 2026-12-11 | v0.9.0 talk with the author, Carl Jung, shadow study (items 20 to 22) | Opus | Pending | #6 | 10 new tests; CI pending | |
+| 2026-12-11 | v0.9.1 want-to-read counter (item 23) | Opus | Pending | #7 | 3 new tests; CI pending | |
+| 2026-12-11 | v0.9.2 shelf suggestions with Apple Intelligence (item 24) | Opus | Pending | #8 | 5 new tests (logic, persistence, accept); the on-device model itself needs a phone check; CI pending | |
+| 2026-12-11 | v0.9.4 shelf sorting with Claude (item 24 reworked) | Opus | Pending | #10 | 6 shelf tests rewritten; CI pending | |
+| 2026-12-11 | v0.9.5 long press on any cover | Opus | Pending | #11 | UI only; existing tests; CI pending | |
+| 2026-12-11 | v0.10.0 book page and player | Opus | Pending | #12 | 13 new tests; CI pending | |
+| 2026-12-11 | v0.11.0 review fixes and real chapters | Opus | Fable (review of 0.6 to 0.10) | #13 | 11 new tests; CI pending | |
+| 2026-12-11 | v0.12.0 details, listen log, more menu | Opus | Pending | #14 | 4 new tests; CI pending | |
+| 2026-12-11 | v0.13.0 Lock Screen widget and Keep listening control | Opus | Pending | #15 | 2 new tests; CI pending | |
+| 2026-12-12 | v0.14.0 first use, Want to read ranking, shelf order | Opus | Fable | #17 | 21 new tests; CI pending | Fable review: 5 must-fix, 7 should-fix, fixed |
+| 2026-12-12 | v0.15.0 audiobooks, pairing, duplicates, backup, home, glass sheets | Opus | Fable | #18 | 22 new tests; CI pending | Fable review: 5 must-fix and most should-fix fixed |
+| 2026-12-12 | v0.16.0 audiobooks in several files (zip, folder, picked together) | Opus | Fable | #19 | 9 new tests; CI pending | Fable review: 1 must-fix (disc order), 8 should-fix, fixed |

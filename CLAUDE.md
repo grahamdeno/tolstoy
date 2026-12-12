@@ -5,6 +5,12 @@ it or listen to it with Apple's on-device voices.
 
 Follows Graham's product playbook, version 1.5.0 (grahamdeno/playbook). Read `rules.md` there before any work.
 
+## Targets
+
+- **Tolstoy** (`com.grahamdeno.tolstoy`) and **TolstoyWidgets** (`com.grahamdeno.tolstoy.widgets`: Now reading widget
+  for the Lock Screen and Home Screen, and a Keep listening control), sharing `Shared/` and the App Group
+  `group.com.grahamdeno.tolstoy`. Widget links use `tolstoy://book/<id>`.
+
 ## Uploads and deploys (check before every merge, push or workflow run)
 
 | Branch, workflow or path | Effect |
@@ -30,13 +36,22 @@ Nothing deploys anything. Merging to `main` uploads nothing.
 
 ## Product rules
 
-- **Privacy promise:** page images go to Anthropic only to be turned into text. Books, text, reading position and
-  listening stay on the phone. No account, no analytics. Enforced by `scripts/privacy-guard.sh` (with `--self-test`)
+- **Privacy promise:** page images go to Anthropic only to be turned into text. When the reader talks with an author
+  or Jung, or does a shadow study, book text and their messages go to Anthropic to answer them (prompt-cached).
+  Shelf sorting (when books are added or Sort onto shelves is tapped) sends book titles and short openings to Anthropic. Story so far sends only the pages up to the reader's
+  place (never later pages). Finding chapters with Claude (only when asked) sends the first words of each page. Books, text, conversations, reading position and
+  listening are stored only on the phone. Nothing goes to Anthropic until the reader taps Allow on the permission screen (`AppSettings.sendsToAnthropic`, off by default, withdrawn in Settings); every request goes through `ClaudeAccessGate`. Audiobooks, pairing and duplicate checks happen on the phone only. Backups are a copy of `Books/` in a "Tolstoy Backup" folder the reader chooses (security-scoped bookmark, weekly or on demand), never the Claude key; restoring sets the current library aside as "Books before restore <date>", never deleted. No account, no analytics. Enforced by `scripts/privacy-guard.sh` (with `--self-test`)
   in CI. Only `ClaudeTranscriber.swift` may touch the network.
 - **API key:** the user's own key, in the Keychain (`ThisDeviceOnly`). Never in code, logs, UserDefaults or files.
 - **Stored data:** `Application Support/Books/<id>/book.json`, `source.pdf` (or `source.epub` and `cover.jpg` for EPUBs; one page per chapter),
-  and `figures/<figure id>.jpg`. Shelves are
-  in `Books/shelves.json` and reader-set types (book or document) in `Books/kinds.json`, last-opened times in `Books/recents.json`, and convert-again
+  `figures/<figure id>.jpg`, `chat.json` (conversation), for audiobooks `source.m4b` (or .mp3, .m4a, .aac; or `part-001.mp3`, `part-002.m4a` and so on, the extension following each file, for a book that came as a zip, folder or several files), `cover.jpg` and `audio.json` (length, chapters, place in seconds; one page per chapter holding its title),
+  `preview.json` (shadow study), `notes.json` (highlights and saved moments), `recap.json` (story so far), `log.json` (listen log, last 300 events) and `chapters.json`
+  (where a scanned book's chapters start: found on the phone from headings, or by Claude when asked).
+  Listening and reading time and finished books are in `Books/activity.json` (no streaks). The widgets read
+  `widget.json` (title, place, progress, playing) and `widget-cover.jpg` from the App Group
+  `group.com.grahamdeno.tolstoy`, written by the app; deleted with the book they show. Shelves are
+  in `Books/shelves.json` and reader-set types (book or document) in `Books/kinds.json`, last-opened times in `Books/recents.json`, the want-to-read list in the reader's order in `Books/want-order.json` (seeded once from the old counts in `Books/wants.json`, which is left in place), audiobook-to-ebook pairs in `Books/pairs.json`, file fingerprints (SHA-256, for duplicates) in `Books/fingerprints.json`, declined shelf suggestions in
+  `Books/shelf-suggestions-declined.json`, and convert-again
   progress in `Books/reconvert.json` (damaged files set aside,
   never deleted). Pictures
   appear in page text as `[[figure:<id>|caption]]` tokens (see `FigureMarkup.swift`). `Book.schemaVersion` is 1. Any change
