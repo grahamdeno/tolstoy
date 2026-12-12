@@ -127,24 +127,31 @@ enum ListeningTime {
 
     /// Seconds already heard and still to come on the current page or chapter, and left in the whole book.
     /// Pages not converted yet are counted at the average length of the converted ones.
-    static func estimate(book: Book, at position: ReadingPosition, speed: Double)
+    /// `section` is the chapter's pages; nil means just the current page.
+    static func estimate(book: Book, at position: ReadingPosition, speed: Double, section: ClosedRange<Int>? = nil)
         -> (unitDone: Double, unitLeft: Double, bookLeft: Double) {
         var converted = 0, convertedWords = 0
         for page in book.pages { if let t = page.text { converted += 1; convertedWords += cachedWords(in: t) } }
         let average = converted > 0 ? Double(convertedWords) / Double(converted) : 0
+        func pageWords(_ i: Int) -> Double { book.pages[safe: i]?.text.map { Double(cachedWords(in: $0)) } ?? average }
 
-        var unitDone = 0, unitLeft = 0
+        let span = section ?? position.page...position.page
+        var unitDone = 0.0, unitLeft = 0.0
+        for i in span where i < position.page { unitDone += pageWords(i) }
         if let text = book.pages[safe: position.page]?.text {
             for (i, chunk) in TextChunker.chunks(from: text).enumerated() {
-                if i < position.chunk { unitDone += words(in: chunk) } else { unitLeft += words(in: chunk) }
+                if i < position.chunk { unitDone += Double(words(in: chunk)) } else { unitLeft += Double(words(in: chunk)) }
             }
         }
+        for i in span where i > position.page { unitLeft += pageWords(i) }
         var laterWords = 0.0
-        for page in book.pages where page.index > position.page {
-            laterWords += page.text.map { Double(cachedWords(in: $0)) } ?? average
-        }
+        for page in book.pages where page.index > position.page { laterWords += pageWords(page.index) }
+        let currentLeft: Double = {
+            guard let text = book.pages[safe: position.page]?.text else { return 0 }
+            return TextChunker.chunks(from: text).enumerated().reduce(0) { $0 + ($1.offset >= position.chunk ? Double(words(in: $1.element)) : 0) }
+        }()
         let rate = wordsPerMinute * max(speed, 0.1) / 60
-        return (Double(unitDone) / rate, Double(unitLeft) / rate, (Double(unitLeft) + laterWords) / rate)
+        return (unitDone / rate, unitLeft / rate, (currentLeft + laterWords) / rate)
     }
 
     /// "8:40" under an hour, "1 h 5 m" or "38 h" over it.

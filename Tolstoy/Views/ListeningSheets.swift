@@ -95,8 +95,8 @@ struct ListeningSheet: View {
     }
 
     private var unitWord: String {
-        guard let id = player.bookID else { return "page" }
-        return library.unitName(for: id).lowercased()
+        guard let id = player.bookID else { return "chapter" }
+        return library.sectionWord(for: id)
     }
 
     private var remaining: String? {
@@ -181,7 +181,8 @@ struct VoiceSheet: View {
     }
 }
 
-/// Every page or chapter, with what's been heard, where listening is, and about how long each takes.
+/// Every chapter (or page, when no chapters are known), with what's been heard, where listening is, and about how
+/// long each takes. Scanned books can ask Claude to find their chapters from each page's first words.
 struct ContentsSheet: View {
     let bookID: UUID
 
@@ -190,26 +191,97 @@ struct ContentsSheet: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
 
+    @State private var finding = false
+    @State private var error: String?
+    @State private var confirmFind = false
+    @State private var task: Task<Void, Never>?
+
     var body: some View {
         NavigationStack {
             if let book = library.book(id: bookID) {
                 let here = player.isActive(for: bookID) ? player.position : book.position
+                let sections = library.sections(for: bookID)
+                let now = BookSections.index(of: here.page, in: sections)
                 ScrollViewReader { proxy in
-                    List(book.pages, id: \.index) { page in
-                        ContentsRow(book: book, page: page, here: here, unit: library.unitName(for: bookID),
-                                    speed: settings.speedMultiplier) {
-                            go(to: page.index)
+                    List {
+                        if !library.isEPUB(bookID) {
+                            Section { findRow(book) }
                         }
-                        .id(page.index)
+                        Section {
+                            ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
+                                ContentsRow(book: book, section: section, index: index, now: now, here: here,
+                                            chaptered: library.hasChapters(bookID), speed: settings.speedMultiplier) {
+                                    go(to: section.pages.lowerBound)
+                                }
+                                .id(index)
+                            }
+                        }
                     }
-                    .listStyle(.plain)
-                    .onAppear { proxy.scrollTo(here.page, anchor: .center) }
+                    .listStyle(.insetGrouped)
+                    .onAppear { if let now { proxy.scrollTo(now, anchor: .center) } }
                 }
                 .navigationTitle("Contents")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 }
+                .alert("Find chapters with Claude?", isPresented: $confirmFind) {
+                    Button("Find chapters") { find(book) }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Sends the first words of each converted page to Claude on your API key, usually a few cents. Nothing else from the book is sent.")
+                }
+                .onDisappear { task?.cancel() }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func findRow(_ book: Book) -> some View {
+        let has = library.hasChapters(bookID)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(has ? "\(library.sections(for: bookID).count) chapters, found from the headings on each page."
+                     : "No chapter headings found yet, so this lists pages.")
+                .font(.subheadline)
+                .foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if finding {
+                HStack(spacing: 8) { ProgressView(); Text("Claude is finding the chapters…").font(.subheadline) }
+            } else if settings.hasAPIKey && book.convertedCount > 0 {
+                Button { confirmFind = true } label: {
+                    Text(has ? "Chapters look wrong? Ask Claude" : "Find chapters with Claude")
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+            }
+            if let error {
+                Label(error, systemImage: "exclamationmark.circle")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func find(_ book: Book) {
+        guard let key = Keychain.readAPIKey() else { return }
+        finding = true
+        error = nil
+        let client = ClaudeChat(apiKey: key, model: settings.model)
+        task = Task { @MainActor in
+            defer { finding = false }
+            do {
+                let chapters = try await client.findChapters(book: book)
+                if chapters.count >= 2 {
+                    library.setClaudeChapters(chapters, for: bookID)
+                } else {
+                    error = "Claude didn't find chapters in this book. It may not have any, or they may be on pages not converted yet."
+                }
+            } catch is CancellationError {
+            } catch let e as TranscribeError {
+                error = e.errorDescription
+            } catch {
+                self.error = error.localizedDescription
             }
         }
     }
@@ -227,22 +299,35 @@ struct ContentsSheet: View {
 
 private struct ContentsRow: View {
     let book: Book
-    let page: PageText
+    let section: BookSection
+    let index: Int
+    let now: Int?
     let here: ReadingPosition
-    let unit: String
+    let chaptered: Bool
     let speed: Double
     let go: () -> Void
 
+    private var converted: Bool { section.pages.contains { book.pages[safe: $0]?.text != nil } }
+
     var body: some View {
-        let isNow = page.index == here.page
+        let isNow = index == now
         Button(action: go) {
             HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: 2)
                     .fill(isNow ? Theme.accent : .clear)
                     .frame(width: 4, height: 22)
                     .accessibilityHidden(true)
-                Text("\(unit) \(page.index + 1)")
-                    .foregroundStyle(page.index < here.page ? Theme.secondary : Theme.ink)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(section.title)
+                        .foregroundStyle((now.map { index < $0 } ?? false) ? Theme.secondary : Theme.ink)
+                        .multilineTextAlignment(.leading)
+                    if chaptered {
+                        Text(section.pages.count == 1 ? "Page \(section.pages.lowerBound + 1)"
+                             : "Pages \(section.pages.lowerBound + 1)–\(section.pages.upperBound + 1)")
+                            .font(.caption)
+                            .foregroundStyle(Theme.secondary)
+                    }
+                }
                 Spacer()
                 Text(detail)
                     .font(.subheadline.monospacedDigit())
@@ -251,15 +336,16 @@ private struct ContentsRow: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
-        .disabled(page.text == nil)
-        .accessibilityLabel("\(unit) \(page.index + 1), \(detail)")
+        .disabled(!converted)
+        .accessibilityLabel("\(section.title), \(detail)")
         .accessibilityAddTraits(isNow ? .isSelected : [])
     }
 
     private var detail: String {
-        guard let text = page.text else { return "Not converted yet" }
-        if page.index < here.page { return "Heard" }
-        if page.index == here.page { return "Now" }
-        return ListeningTime.label(ListeningTime.seconds(words: ListeningTime.words(in: text), speed: speed))
+        guard converted else { return "Not converted yet" }
+        if let now, index < now { return "Heard" }
+        if index == now { return "Now" }
+        let words = section.pages.reduce(0) { $0 + (book.pages[safe: $1]?.text.map(ListeningTime.cachedWords) ?? 0) }
+        return ListeningTime.label(ListeningTime.seconds(words: words, speed: speed))
     }
 }

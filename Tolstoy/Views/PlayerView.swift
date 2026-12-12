@@ -49,13 +49,20 @@ struct MiniPlayer: View {
     private var playing: Bool { active && player.isPlaying }
     private var position: ReadingPosition { active ? player.position : book.position }
 
+    private var placeLabel: String {
+        if library.hasChapters(book.id), let found = library.section(for: book.id, page: position.page) {
+            return found.section.title
+        }
+        return "\(library.unitName(for: book.id)) \(position.page + 1)"
+    }
+
     var body: some View {
         HStack(spacing: 10) {
             Button(action: openPlayer) {
                 HStack(spacing: 12) {
                     BookCover(title: book.title, pdfURL: library.pdfURL(for: book.id), width: 36)
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("\(book.title) · \(library.unitName(for: book.id)) \(position.page + 1)")
+                        Text("\(book.title) · \(placeLabel)")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.ink)
                             .lineLimit(1)
@@ -67,7 +74,7 @@ struct MiniPlayer: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Open the player. \(book.title), \(library.unitName(for: book.id)) \(position.page + 1)")
+            .accessibilityLabel("Open the player. \(book.title), \(placeLabel)")
 
             Button {
                 if active { player.skipParagraphs(-1) }
@@ -141,12 +148,15 @@ struct PlayerView: View {
 
     private var active: Bool { player.isActive(for: bookID) }
     private func position(_ book: Book) -> ReadingPosition { active ? player.position : book.position }
-    private func unit(_ book: Book) -> String { library.unitName(for: bookID) }
+    private func unit(_ book: Book) -> String { library.sectionWord(for: bookID).capitalized }
 
     private func content(_ book: Book) -> some View {
         let here = position(book)
-        let times = ListeningTime.estimate(book: book, at: here, speed: settings.speedMultiplier)
-        let chunkCount = book.pages[safe: here.page]?.text.map { TextChunker.chunks(from: $0).count } ?? 0
+        let found = library.section(for: bookID, page: here.page)
+        let span = found?.section.pages ?? here.page...here.page
+        let times = ListeningTime.estimate(book: book, at: here, speed: settings.speedMultiplier, section: span)
+        let layout = SectionScrub.layout(book: book, pages: span)
+        let chaptered = library.hasChapters(bookID)
 
         return ZStack {
             CoverBackdrop(bookID: bookID, title: book.title)
@@ -158,10 +168,16 @@ struct PlayerView: View {
                         .padding(.top, 4)
 
                     VStack(spacing: 8) {
-                        Text("\(unit(book)) \(here.page + 1) of \(book.pageCount)")
+                        Text(chaptered ? (found?.section.title ?? "") : "\(library.unitName(for: bookID)) \(here.page + 1) of \(book.pageCount)")
                             .font(.title3.weight(.bold))
                             .foregroundStyle(Theme.ink)
+                            .multilineTextAlignment(.center)
                             .accessibilityAddTraits(.isHeader)
+                        if chaptered, let found {
+                            Text("Chapter \(found.index + 1) of \(library.sections(for: bookID).count) · page \(here.page + 1) of \(book.pageCount)")
+                                .font(.footnote)
+                                .foregroundStyle(Theme.secondary)
+                        }
                         LiveSentence(bookID: bookID, here: here) {
                             dismiss()
                             onReadAlong?()
@@ -175,7 +191,7 @@ struct PlayerView: View {
                     }
 
                     pills
-                    scrubber(book, here: here, count: chunkCount, times: times)
+                    scrubber(book, here: here, layout: layout, times: times)
                     controls(book)
                     bottomRow(book)
                 }
@@ -273,23 +289,25 @@ struct PlayerView: View {
         .accessibilityLabel(label ?? text ?? "")
     }
 
-    private func scrubber(_ book: Book, here: ReadingPosition, count: Int,
+    private func scrubber(_ book: Book, here: ReadingPosition, layout: [(page: Int, count: Int)],
                           times: (unitDone: Double, unitLeft: Double, bookLeft: Double)) -> some View {
-        VStack(spacing: 6) {
+        let count = layout.reduce(0) { $0 + $1.count }
+        let current = SectionScrub.offset(of: here, in: layout)
+        return VStack(spacing: 6) {
             if count > 1 {
                 Slider(
-                    value: Binding(get: { scrub ?? Double(min(here.chunk, count - 1)) }, set: { scrub = $0 }),
+                    value: Binding(get: { scrub ?? Double(min(current, count - 1)) }, set: { scrub = $0 }),
                     in: 0...Double(count - 1), step: 1,
                     onEditingChanged: { editing in
                         if !editing, let value = scrub {
-                            player.go(to: ReadingPosition(page: here.page, chunk: Int(value)), in: bookID)
+                            player.go(to: SectionScrub.position(at: Int(value), in: layout), in: bookID)
                             scrub = nil
                         }
                     }
                 )
                 .tint(Theme.accent)
                 .accessibilityLabel("Place in this \(unit(book).lowercased())")
-                .accessibilityValue("Paragraph \(Int(scrub ?? Double(here.chunk)) + 1) of \(count)")
+                .accessibilityValue("Paragraph \(Int(scrub ?? Double(current)) + 1) of \(count)")
             } else {
                 ProgressView(value: 0).tint(Theme.accent).accessibilityHidden(true)
             }
@@ -388,8 +406,10 @@ struct PlayerView: View {
         let target: ReadingPosition
         if paragraphs != 0 {
             target = SpeechPlayer.position(book: book, from: here, movingParagraphs: paragraphs)
+        } else if pages > 0 {
+            target = SpeechPlayer.nextSectionStart(in: library.sections(for: bookID), from: here) ?? here
         } else {
-            target = ReadingPosition(page: min(max(here.page + pages, 0), max(book.pageCount - 1, 0)), chunk: 0)
+            target = SpeechPlayer.previousSectionStart(in: library.sections(for: bookID), from: here)
         }
         library.setPosition(bookID: bookID, position: target)
     }
@@ -469,4 +489,34 @@ struct AirPlayButton: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+}
+
+/// Maps the scrubber across a whole chapter: every paragraph of every converted page in it, in order.
+enum SectionScrub {
+    static func layout(book: Book, pages: ClosedRange<Int>) -> [(page: Int, count: Int)] {
+        pages.compactMap { i in
+            guard let text = book.pages[safe: i]?.text else { return nil }
+            return (i, max(TextChunker.chunks(from: text).count, 1))
+        }
+    }
+
+    static func offset(of position: ReadingPosition, in layout: [(page: Int, count: Int)]) -> Int {
+        var offset = 0
+        for entry in layout {
+            if entry.page == position.page { return offset + min(position.chunk, entry.count - 1) }
+            if entry.page > position.page { return offset }
+            offset += entry.count
+        }
+        return max(offset - 1, 0)
+    }
+
+    static func position(at offset: Int, in layout: [(page: Int, count: Int)]) -> ReadingPosition {
+        var left = max(offset, 0)
+        for entry in layout {
+            if left < entry.count { return ReadingPosition(page: entry.page, chunk: left) }
+            left -= entry.count
+        }
+        guard let last = layout.last else { return .start }
+        return ReadingPosition(page: last.page, chunk: last.count - 1)
+    }
 }

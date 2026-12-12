@@ -120,6 +120,63 @@ final class Library {
         return Array(pool.shuffled().prefix(count)).map { RevisitPick(bookID: $0.0, note: $0.1) }
     }
 
+    // MARK: Chapters and sections
+
+    @ObservationIgnored private var chapterMaps: [UUID: ChapterMap] = [:]
+    @ObservationIgnored private var sectionCache: [UUID: (signature: String, sections: [BookSection])] = [:]
+    /// Changes when chapters are found or replaced, so views redraw.
+    private(set) var chaptersVersion = 0
+
+    /// A scanned book's chapters. Headings are looked for on the phone, and looked for again as more pages convert,
+    /// unless Claude found them (those are kept until the reader asks again). EPUBs already come in chapters.
+    func chapterMap(for bookID: UUID) -> ChapterMap? {
+        guard let book = book(id: bookID), !isEPUB(bookID) else { return nil }
+        let current = chapterMaps[bookID] ?? store.loadChapters(for: bookID)
+        if let current, current.source == .claude || current.convertedCount == book.convertedCount {
+            chapterMaps[bookID] = current
+            return current
+        }
+        let map = ChapterMap(chapters: ChapterFinder.find(in: book), source: .found, convertedCount: book.convertedCount)
+        chapterMaps[bookID] = map
+        try? store.saveChapters(map, for: bookID)
+        return map
+    }
+
+    func hasChapters(_ bookID: UUID) -> Bool { (chapterMap(for: bookID)?.chapters.count ?? 0) >= 2 }
+
+    /// "chapter" when the book has chapters (found, or an EPUB), otherwise "page".
+    func sectionWord(for bookID: UUID) -> String {
+        isEPUB(bookID) || hasChapters(bookID) ? "chapter" : "page"
+    }
+
+    /// The book's chapters, or one section per page when none are known.
+    func sections(for bookID: UUID) -> [BookSection] {
+        _ = chaptersVersion
+        guard let book = book(id: bookID) else { return [] }
+        let map = chapterMap(for: bookID)
+        let signature = "\(book.pageCount)|\(map?.convertedCount ?? -1)|\(map?.chapters.count ?? 0)|\(map?.source.rawValue ?? "")|\(chaptersVersion)"
+        if let cached = sectionCache[bookID], cached.signature == signature { return cached.sections }
+        let made = BookSections.make(pageCount: book.pageCount, chapters: map?.chapters ?? [], unit: unitName(for: bookID))
+        sectionCache[bookID] = (signature, made)
+        return made
+    }
+
+    /// The section holding a page, and its place in the list.
+    func section(for bookID: UUID, page: Int) -> (index: Int, section: BookSection)? {
+        let list = sections(for: bookID)
+        guard let i = BookSections.index(of: page, in: list) else { return nil }
+        return (i, list[i])
+    }
+
+    /// Saves chapters Claude found. An empty list leaves the current chapters alone.
+    func setClaudeChapters(_ chapters: [BookChapter], for bookID: UUID) {
+        guard let book = book(id: bookID), chapters.count >= 2 else { return }
+        let map = ChapterMap(chapters: chapters, source: .claude, convertedCount: book.convertedCount)
+        chapterMaps[bookID] = map
+        try? store.saveChapters(map, for: bookID)
+        chaptersVersion += 1
+    }
+
     // MARK: Story so far
 
     func storySoFar(for bookID: UUID) -> StorySoFar? { store.loadStorySoFar(for: bookID) }

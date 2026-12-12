@@ -185,7 +185,8 @@ final class SpeechPlayer: NSObject {
             if left <= 0 { sleepTimerFired() }
         case .endOfUnit:
             if let bookID, let book = library.book(id: bookID) {
-                sleepRemaining = ListeningTime.estimate(book: book, at: position, speed: settings.speedMultiplier).unitLeft
+                let span = library.section(for: bookID, page: position.page)?.section.pages
+                sleepRemaining = ListeningTime.estimate(book: book, at: position, speed: settings.speedMultiplier, section: span).unitLeft
             }
         }
     }
@@ -229,16 +230,28 @@ final class SpeechPlayer: NSObject {
         }
     }
 
+    /// Next chapter (or page, when the book has no chapters).
     func nextPage() {
-        guard let bookID, let book = library.book(id: bookID) else { return }
-        let next = min(position.page + 1, book.pageCount - 1)
-        jump(to: ReadingPosition(page: next, chunk: 0))
+        guard let bookID else { return }
+        if let target = Self.nextSectionStart(in: library.sections(for: bookID), from: position) { jump(to: target) }
     }
 
+    /// Back to the start of this chapter, or to the previous one if already at the start.
     func previousPage() {
-        guard bookID != nil else { return }
-        let target = position.chunk > 0 ? position.page : max(position.page - 1, 0)
-        jump(to: ReadingPosition(page: target, chunk: 0))
+        guard let bookID else { return }
+        jump(to: Self.previousSectionStart(in: library.sections(for: bookID), from: position))
+    }
+
+    nonisolated static func nextSectionStart(in sections: [BookSection], from position: ReadingPosition) -> ReadingPosition? {
+        guard let i = BookSections.index(of: position.page, in: sections), i + 1 < sections.count else { return nil }
+        return ReadingPosition(page: sections[i + 1].pages.lowerBound, chunk: 0)
+    }
+
+    nonisolated static func previousSectionStart(in sections: [BookSection], from position: ReadingPosition) -> ReadingPosition {
+        guard let i = BookSections.index(of: position.page, in: sections) else { return .start }
+        let start = sections[i].pages.lowerBound
+        if position.page > start || position.chunk > 0 { return ReadingPosition(page: start, chunk: 0) }
+        return ReadingPosition(page: i > 0 ? sections[i - 1].pages.lowerBound : 0, chunk: 0)
     }
 
     func stop() {
@@ -350,7 +363,8 @@ final class SpeechPlayer: NSObject {
         accountListening()
         if case .endOfUnit = sleepTimer, let bookID, let book = library.book(id: bookID) {
             let count = book.pages[safe: position.page]?.text.map { TextChunker.chunks(from: $0).count } ?? 0
-            if position.chunk + 1 >= count {
+            let sectionEnd = library.section(for: bookID, page: position.page)?.section.pages.upperBound ?? position.page
+            if position.chunk + 1 >= count && position.page >= sectionEnd {
                 if position.page + 1 >= book.pageCount {
                     // The timer ran to the very end: finish the book as usual.
                     sleepTimerFired()
