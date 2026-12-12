@@ -3,83 +3,129 @@ import UIKit
 
 /// Tolstoy in the car: lists to choose a book (Continue, Up next, Audiobooks, Library) and Apple's Now Playing screen.
 /// Only books that can be listened to are shown: converted pages, EPUBs and audiobooks. Nothing to read on the
-/// car's screen, and nothing goes anywhere: it drives the same player as the phone.
+/// car's screen, nothing asks the driver to use the phone, and nothing goes anywhere: it drives the same player.
 final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     private var interface: CPInterfaceController?
+    /// The four tabs, kept so their rows can be updated in place (the chosen tab stays chosen).
+    private var tabs: [CPListTemplate] = []
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene,
                                   didConnect interfaceController: CPInterfaceController) {
         interface = interfaceController
-        MainActor.assumeIsolated {
-            interfaceController.setRootTemplate(rootTemplate(), animated: false, completion: nil)
-        }
+        interfaceController.setRootTemplate(rootTemplate(), animated: false, completion: nil)
     }
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene,
                                   didDisconnectInterfaceController interfaceController: CPInterfaceController) {
         interface = nil
+        tabs = []
     }
 
     /// Each time the car shows Tolstoy, the lists are brought up to date (books added or finished on the phone).
     func sceneWillEnterForeground(_ scene: UIScene) {
-        MainActor.assumeIsolated {
-            guard let tabs = interface?.rootTemplate as? CPTabBarTemplate, let library = PlayerHub.library else { return }
-            tabs.updateTemplates(tabTemplates(library: library))
-        }
+        refresh()
     }
 
     // MARK: Templates
 
-    @MainActor
     private func rootTemplate() -> CPTemplate {
         guard let library = PlayerHub.library else {
-            return CPListTemplate(title: "Tolstoy", sections: [CPListSection(items: [CPListItem(text: "Open Tolstoy on your iPhone once to start.", detailText: nil)])])
+            return CPListTemplate(title: "Tolstoy", sections: [CPListSection(items: [CPListItem(text: "No books yet.", detailText: nil)])])
         }
-        return CPTabBarTemplate(templates: tabTemplates(library: library))
-    }
-
-    @MainActor
-    private func tabTemplates(library: Library) -> [CPListTemplate] {
-        CarPlayLists.make(library: library).map { list -> CPListTemplate in
-            let items = list.books.prefix(CPListTemplate.maximumItemCount).map { item(for: $0, library: library) }
-            let template = CPListTemplate(title: list.title, sections: [CPListSection(items: Array(items))])
+        let lists = CarPlayLists.make(library: library)
+        tabs = lists.map { list in
+            let template = CPListTemplate(title: list.title, sections: [section(for: list, library: library)])
             template.tabTitle = list.title
             template.tabImage = UIImage(systemName: list.systemImage)
             template.emptyViewTitleVariants = [list.emptyText]
             return template
         }
+        return CPTabBarTemplate(templates: tabs)
     }
 
-    @MainActor
+    /// Updates every tab's rows in place.
+    private func refresh() {
+        guard let library = PlayerHub.library, !tabs.isEmpty else { return }
+        for (template, list) in zip(tabs, CarPlayLists.make(library: library)) {
+            template.updateSections([section(for: list, library: library)])
+        }
+    }
+
+    private func section(for list: CarPlayLists.List, library: Library) -> CPListSection {
+        let items = list.books.prefix(CPListTemplate.maximumItemCount).map { item(for: $0, library: library) }
+        return CPListSection(items: Array(items))
+    }
+
     private func item(for book: Book, library: Library) -> CPListItem {
-        let item = CPListItem(text: book.title, detailText: CarPlayLists.detail(for: book, library: library),
-                              image: ThumbnailCache.image(for: library.pdfURL(for: book.id)))
-        item.accessoryType = .none
-        item.isPlaying = PlayerHub.player?.isActive(for: book.id) == true && PlayerHub.player?.isPlaying == true
+        // Covers load after the row appears, off the main thread, so the car's screen never waits on them.
+        let item = CPListItem(text: book.title, detailText: CarPlayLists.detail(for: book, library: library))
+        item.isPlaying = isPlaying(book.id, library: library)
         item.handler = { [weak self] _, completion in
-            MainActor.assumeIsolated {
-                self?.play(book.id)
-            }
+            self?.play(book.id)
             completion()
+        }
+        let url = library.pdfURL(for: book.id)
+        let size = CPListItem.maximumImageSize
+        Task.detached(priority: .utility) {
+            guard let image = CarPlayCover.image(for: url, size: size) else { return }
+            await MainActor.run { item.setImage(image) }
         }
         return item
     }
 
-    @MainActor
+    /// Playing now: the book itself, or the narrator of a paired ebook.
+    private func isPlaying(_ bookID: UUID, library: Library) -> Bool {
+        guard let player = PlayerHub.player, player.isPlaying else { return false }
+        if player.isActive(for: bookID) { return true }
+        return library.pairedAudio(forText: bookID).map { player.isActive(for: $0) } ?? false
+    }
+
     private func play(_ bookID: UUID) {
         guard let player = PlayerHub.player, let library = PlayerHub.library else { return }
-        // A paired ebook plays its narrator; otherwise the book itself (narrator or Apple voice).
-        if let start = library.narratorStart(forText: bookID) {
-            if !(player.isActive(for: start.audioID) && player.isPlaying) {
-                player.playNarrator(bookID: start.audioID, atSeconds: start.seconds)
-            }
-        } else if !(player.isActive(for: bookID) && player.isPlaying) {
+        let listeningID = library.pairedAudio(forText: bookID) ?? bookID
+        if player.isActive(for: listeningID) {
+            // Already loaded: carry on from where it paused (with smart rewind), rather than starting again.
+            if !player.isPlaying { player.resume() }
+        } else if let start = library.narratorStart(forText: bookID) {
+            player.playNarrator(bookID: start.audioID, atSeconds: start.seconds)
+        } else {
             player.play(bookID: bookID)
         }
+        refresh()
+        // Show Now Playing only when something is playing or loading; otherwise stay on the list.
+        guard player.isActive(for: listeningID) else { return }
         let nowPlaying = CPNowPlayingTemplate.shared
         if interface?.topTemplate !== nowPlaying {
             interface?.pushTemplate(nowPlaying, animated: true, completion: nil)
         }
+    }
+}
+
+/// Covers for the car: the EPUB or audiobook cover picture, or the PDF's first page, scaled to fit a row.
+enum CarPlayCover {
+    static func image(for pdfURL: URL, size: CGSize) -> UIImage? {
+        let cover = pdfURL.deletingLastPathComponent().appendingPathComponent("cover.jpg")
+        let source: UIImage?
+        if let picture = UIImage(contentsOfFile: cover.path) {
+            source = picture
+        } else if let document = CGPDFDocument(pdfURL as CFURL), let page = document.page(at: 1) {
+            let box = page.getBoxRect(.mediaBox)
+            let scale = min(size.width / max(box.width, 1), size.height / max(box.height, 1)) * 2
+            let target = CGSize(width: box.width * scale, height: box.height * scale)
+            source = UIGraphicsImageRenderer(size: target).image { context in
+                UIColor.white.setFill()
+                context.fill(CGRect(origin: .zero, size: target))
+                context.cgContext.translateBy(x: 0, y: target.height)
+                context.cgContext.scaleBy(x: scale, y: -scale)
+                context.cgContext.drawPDFPage(page)
+            }
+        } else {
+            source = nil
+        }
+        guard let source else { return nil }
+        let fit = min(size.width / source.size.width, size.height / source.size.height, 1)
+        let target = CGSize(width: source.size.width * fit, height: source.size.height * fit)
+        return UIGraphicsImageRenderer(size: target).image { _ in source.draw(in: CGRect(origin: .zero, size: target)) }
     }
 }
 
@@ -102,10 +148,10 @@ enum CarPlayLists {
         let audiobooks = listenable.filter { library.isAudio($0.id) || library.pairedAudio(forText: $0.id) != nil }
         let all = listenable.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
         return [
-            List(title: "Continue", systemImage: "play.circle", emptyText: "Books you've started show here.", books: inProgress),
-            List(title: "Up next", systemImage: "bookmark", emptyText: "Your Want to read list shows here.", books: upNext),
-            List(title: "Audiobooks", systemImage: "headphones", emptyText: "Audiobooks you've added show here.", books: audiobooks),
-            List(title: "Library", systemImage: "books.vertical", emptyText: "Add books on your iPhone.", books: all),
+            List(title: "Continue", systemImage: "play.circle", emptyText: "Nothing in progress.", books: inProgress),
+            List(title: "Up next", systemImage: "bookmark", emptyText: "Your Want to read list is empty.", books: upNext),
+            List(title: "Audiobooks", systemImage: "headphones", emptyText: "No audiobooks yet.", books: audiobooks),
+            List(title: "Library", systemImage: "books.vertical", emptyText: "Your library is empty.", books: all),
         ]
     }
 
@@ -115,7 +161,7 @@ enum CarPlayLists {
         library.isAudio(book.id) || book.convertedCount > 0
     }
 
-    /// "Chapter 4 of 30 · audiobook", "Page 12 of 300".
+    /// "Chapter 4 · narrated", "Page 12 of 300".
     @MainActor
     static func detail(for book: Book, library: Library) -> String {
         let place = library.section(for: book.id, page: book.position.page).map { found in
