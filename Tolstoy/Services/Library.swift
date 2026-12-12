@@ -96,11 +96,17 @@ final class Library {
     }
 
     /// Up to `count` highlights from finished books (or any book, if none are finished), picked at random.
-    func revisitPicks(count: Int = 3) -> [(bookID: UUID, note: ReadingNote)] {
+    struct RevisitPick: Identifiable, Hashable {
+        var bookID: UUID
+        var note: ReadingNote
+        var id: UUID { note.id }
+    }
+
+    func revisitPicks(count: Int = 3) -> [RevisitPick] {
         let finishedIDs = Set(books.map(\.id).filter { isFinished($0) })
         let pool = books.filter { finishedIDs.isEmpty || finishedIDs.contains($0.id) }
             .flatMap { book in notes(for: book.id).filter { $0.kind == .highlight }.map { (book.id, $0) } }
-        return Array(pool.shuffled().prefix(count)).map { (bookID: $0.0, note: $0.1) }
+        return Array(pool.shuffled().prefix(count)).map { RevisitPick(bookID: $0.0, note: $0.1) }
     }
 
     // MARK: Story so far

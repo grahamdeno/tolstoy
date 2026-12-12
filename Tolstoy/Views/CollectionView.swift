@@ -98,7 +98,7 @@ struct CollectionView: View {
             if let shelfID { AddToShelfSheet(shelfID: shelfID) }
         }
         .navigationDestination(item: $openedBookID) { id in
-            BookView(bookID: id)
+            BookPageView(bookID: id)
         }
         .importNoticeAlert($importNotice)
         .libraryDialogs($dialogs, onShelfDeleted: { dismiss() })

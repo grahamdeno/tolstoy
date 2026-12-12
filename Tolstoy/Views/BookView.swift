@@ -23,6 +23,9 @@ struct BookView: View {
     @State private var showShadowStudy = false
     @State private var offerShadowStudy = false
     @State private var confirmReconvert = false
+    @State private var showPlayer = false
+    @State private var readingSince: Date?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         if let book = library.book(id: bookID) {
@@ -128,9 +131,18 @@ struct BookView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            PlayerBar(book: book) {
-                chatOpen = ChatOpening(position: currentPosition(book), quote: nil)
+            if book.convertedCount > 0 {
+                MiniPlayer(book: book, openPlayer: { showPlayer = true }, talk: {
+                    chatOpen = ChatOpening(position: currentPosition(book), quote: nil)
+                })
+                .environment(\.colorScheme, .dark)
             }
+        }
+        .fullScreenCover(isPresented: $showPlayer) { PlayerView(bookID: bookID) }
+        .onAppear { readingSince = Date() }
+        .onDisappear { logReading() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { readingSince = Date() } else { logReading() }
         }
         .sheet(item: $chatOpen) { opening in
             ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote)
@@ -291,11 +303,17 @@ struct BookView: View {
                         }
                         .id(anchorID(here))
                     } else {
-                        ParagraphRow(text: chunk, isCurrent: isCurrent(here), style: style, listen: {
-                            player.play(bookID: bookID, from: here)
-                        }, ask: {
-                            chatOpen = ChatOpening(position: here, quote: chunk)
-                        })
+                        ParagraphRow(
+                            text: chunk,
+                            isCurrent: isCurrent(here),
+                            spokenRange: isCurrent(here) && player.spokenText == chunk ? player.spokenRange : nil,
+                            isHighlighted: library.highlight(bookID: bookID, at: here) != nil,
+                            bookTitle: book.title,
+                            style: style,
+                            listen: { player.play(bookID: bookID, from: here) },
+                            ask: { chatOpen = ChatOpening(position: here, quote: chunk) },
+                            highlight: { library.toggleHighlight(bookID: bookID, at: here, text: chunk) }
+                        )
                         .id(anchorID(here))
                     }
                 }
@@ -312,6 +330,13 @@ struct BookView: View {
 
     private func progressCount(_ book: Book) -> Int {
         library.reconvertProgress[bookID] ?? book.convertedCount
+    }
+
+    /// Time on the page counts as reading only when the book isn't also playing (that counts as listening).
+    private func logReading() {
+        defer { readingSince = nil }
+        guard let since = readingSince, !(player.isActive(for: bookID) && player.isPlaying) else { return }
+        library.logReading(seconds: min(Date().timeIntervalSince(since), 2 * 3600))
     }
 
     /// The spot being listened to, or the saved reading position.
@@ -373,12 +398,17 @@ private struct ReaderStyle {
 private struct ParagraphRow: View {
     let text: String
     let isCurrent: Bool
+    /// The word being spoken, for read-along.
+    var spokenRange: NSRange?
+    var isHighlighted = false
+    var bookTitle = ""
     let style: ReaderStyle
     let listen: () -> Void
     var ask: () -> Void = {}
+    var highlight: () -> Void = {}
 
     var body: some View {
-        Text(text)
+        Text(ReadAlong.attributed(text, current: spokenRange, mark: style.theme.accent.color, ink: style.theme.paper.color))
             .font(.system(size: style.fontSize, weight: style.weight, design: .serif))
             .lineSpacing(style.lineSpacing)
             .foregroundStyle(style.theme.ink.color)
@@ -390,6 +420,17 @@ private struct ParagraphRow: View {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(isCurrent ? style.theme.highlight.color : .clear)
             )
+            .overlay(alignment: .trailing) {
+                if isHighlighted {
+                    Image(systemName: "highlighter")
+                        .font(.caption)
+                        .foregroundStyle(style.theme.accent.color)
+                        .padding(.trailing, 2)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 6)
+                        .accessibilityHidden(true)
+                }
+            }
             .overlay(alignment: .leading) {
                 if isCurrent {
                     RoundedRectangle(cornerRadius: 2)
@@ -405,12 +446,20 @@ private struct ParagraphRow: View {
                 Button(action: listen) {
                     Label("Listen from here", systemImage: "play.fill")
                 }
+                Button(action: highlight) {
+                    Label(isHighlighted ? "Remove highlight" : "Highlight", systemImage: "highlighter")
+                }
                 Button(action: ask) {
                     Label("Ask about this passage", systemImage: "bubble.left.and.bubble.right")
                 }
+                ShareLink(item: QuoteCardImage(text: text, bookTitle: bookTitle),
+                          preview: SharePreview("Quote card", image: Image(systemName: "quote.opening"))) {
+                    Label("Share as a quote card", systemImage: "square.and.arrow.up")
+                }
             }
             .accessibilityAction(named: "Ask about this passage", ask)
-            .accessibilityLabel(isCurrent ? "Listening. \(text)" : text)
+            .accessibilityAction(named: isHighlighted ? "Remove highlight" : "Highlight", highlight)
+            .accessibilityLabel((isCurrent ? "Listening. " : "") + (isHighlighted ? "Highlighted. " : "") + text)
             .accessibilityAction(named: "Listen from here", listen)
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }

@@ -77,11 +77,17 @@ struct ReadingActivity: Codable, Hashable {
         days[k] = day
     }
 
+    struct DayEntry: Identifiable, Hashable {
+        var date: Date
+        var day: Day
+        var id: Date { date }
+    }
+
     /// The seven days ending on `date`, oldest first.
-    func week(endingOn date: Date = Date(), calendar: Calendar = .current) -> [(date: Date, day: Day)] {
+    func week(endingOn date: Date = Date(), calendar: Calendar = .current) -> [DayEntry] {
         (0..<7).reversed().compactMap { back in
             guard let d = calendar.date(byAdding: .day, value: -back, to: date) else { return nil }
-            return (d, days[Self.key(for: d, calendar: calendar)] ?? Day())
+            return DayEntry(date: d, day: days[Self.key(for: d, calendar: calendar)] ?? Day())
         }
     }
 

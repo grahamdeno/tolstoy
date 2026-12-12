@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// A book's highlights and saved moments, with a gentle "revisit three passages" from books you've finished.
 struct NotesView: View {
@@ -146,13 +147,13 @@ private struct NoteRow: View {
 struct RevisitView: View {
     @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
-    @State private var picks: [(bookID: UUID, note: ReadingNote)] = []
+    @State private var picks: [Library.RevisitPick] = []
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    ForEach(picks, id: \.note.id) { pick in
+                    ForEach(picks) { pick in
                         VStack(alignment: .leading, spacing: 8) {
                             Text(library.book(id: pick.bookID)?.title ?? "")
                                 .font(.caption.weight(.semibold))

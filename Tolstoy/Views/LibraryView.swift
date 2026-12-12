@@ -12,6 +12,7 @@ struct LibraryView: View {
 
     @State private var showImporter = false
     @State private var showSettings = false
+    @State private var showInsights = false
     @State private var importNotice: ImportNotice?
     @State private var dialogs = LibraryDialogState()
     @State private var path: [LibraryRoute] = []
@@ -31,7 +32,7 @@ struct LibraryView: View {
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: LibraryRoute.self) { route in
                 switch route {
-                case .book(let id): BookView(bookID: id)
+                case .book(let id): BookPageView(bookID: id)
                 case .collection(let filter): CollectionView(filter: filter)
                 }
             }
@@ -44,6 +45,15 @@ struct LibraryView: View {
                         showSettings = true
                     } label: {
                         Label("Settings", systemImage: "gearshape")
+                    }
+                }
+                ToolbarItem(placement: .topBarLeading) {
+                    if !library.books.isEmpty {
+                        Button {
+                            showInsights = true
+                        } label: {
+                            Label("Your reading", systemImage: "chart.bar")
+                        }
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -69,6 +79,7 @@ struct LibraryView: View {
             .sheet(isPresented: $showSettings) {
                 SettingsView()
             }
+            .sheet(isPresented: $showInsights) { ReadingInsightsView() }
             .importNoticeAlert($importNotice)
             .libraryDialogs($dialogs)
         }

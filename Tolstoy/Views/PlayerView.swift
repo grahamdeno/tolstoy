@@ -305,13 +305,14 @@ struct PlayerView: View {
             if count > 1 {
                 Slider(
                     value: Binding(get: { scrub ?? Double(min(here.chunk, count - 1)) }, set: { scrub = $0 }),
-                    in: 0...Double(count - 1), step: 1
-                ) { editing in
-                    if !editing, let value = scrub {
-                        player.go(to: ReadingPosition(page: here.page, chunk: Int(value)), in: bookID)
-                        scrub = nil
+                    in: 0...Double(count - 1), step: 1,
+                    onEditingChanged: { editing in
+                        if !editing, let value = scrub {
+                            player.go(to: ReadingPosition(page: here.page, chunk: Int(value)), in: bookID)
+                            scrub = nil
+                        }
                     }
-                }
+                )
                 .tint(Theme.accent)
                 .accessibilityLabel("Place in this \(unit(book).lowercased())")
                 .accessibilityValue("Paragraph \(Int(scrub ?? Double(here.chunk)) + 1) of \(count)")
