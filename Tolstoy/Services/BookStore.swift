@@ -207,6 +207,22 @@ struct BookStore {
         try encoder.encode(raw).write(to: wantsURL, options: [.atomic])
     }
 
+    var declinedSuggestionsURL: URL { root.appendingPathComponent("shelf-suggestions-declined.json") }
+
+    func loadDeclinedSuggestions() -> Set<UUID> {
+        guard let data = try? Data(contentsOf: declinedSuggestionsURL) else { return [] }
+        guard let raw = try? decoder.decode([String].self, from: data) else {
+            setAside(declinedSuggestionsURL)
+            return []
+        }
+        return Set(raw.compactMap(UUID.init(uuidString:)))
+    }
+
+    func saveDeclinedSuggestions(_ ids: Set<UUID>) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(ids.map(\.uuidString).sorted()).write(to: declinedSuggestionsURL, options: [.atomic])
+    }
+
     var recentsURL: URL { root.appendingPathComponent("recents.json") }
 
     func loadRecents() -> [UUID: Date] {

@@ -8,6 +8,7 @@ struct LibraryView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(ConversionQueue.self) private var conversion
     @Environment(SpeechPlayer.self) private var player
+    @Environment(ShelfSuggestionQueue.self) private var shelfSuggestions
 
     @State private var showImporter = false
     @State private var showSettings = false
@@ -25,7 +26,9 @@ struct LibraryView: View {
                 }
             }
             .background(Theme.ground.ignoresSafeArea())
-            .navigationTitle("Tolstoy")
+            // No word shown at the top; "Library" still names the screen for VoiceOver and the back button.
+            .navigationTitle("Library")
+            .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: LibraryRoute.self) { route in
                 switch route {
                 case .book(let id): BookView(bookID: id)
@@ -33,6 +36,9 @@ struct LibraryView: View {
                 }
             }
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
                         showSettings = true
@@ -55,6 +61,7 @@ struct LibraryView: View {
             }
             .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf, .epub], allowsMultipleSelection: true) { result in
                 let outcome = ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
+                shelfSuggestions.suggest(for: outcome.added.map(\.id))
                 // One item opens straight away; several stay on the library so you can see them all.
                 if outcome.added.count == 1, let only = outcome.added.first { path.append(.book(only.id)) }
                 importNotice = outcome.notice
@@ -80,6 +87,11 @@ struct LibraryView: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.horizontal, 16)
+                }
+
+                if let suggestion = shelfSuggestions.pending.first {
+                    ShelfSuggestionCard(suggestion: suggestion, remaining: shelfSuggestions.pending.count)
+                        .padding(.horizontal, 16)
                 }
 
                 if !nowReading.isEmpty {
@@ -119,6 +131,18 @@ struct LibraryView: View {
                     }
                     .buttonStyle(.bordered)
                     .tint(Theme.accent)
+                    if ShelfSuggestionQueue.isAvailable {
+                        Button {
+                            shelfSuggestions.suggest(includeDeclined: true)
+                        } label: {
+                            Label(shelfSuggestions.isWorking ? "Sorting…" : "Suggest", systemImage: "sparkles")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(Theme.accent)
+                        .disabled(shelfSuggestions.isWorking)
+                        .accessibilityLabel("Suggest shelves with Apple Intelligence")
+                    }
                     NavigationLink(value: LibraryRoute.collection(.all)) {
                         Label("All \(library.books.count)", systemImage: "square.grid.2x2")
                             .frame(maxWidth: .infinity, minHeight: 44)
@@ -131,6 +155,7 @@ struct LibraryView: View {
             }
             .padding(.vertical, 12)
         }
+        .onAppear { shelfSuggestions.suggest() }
     }
 
     /// Items for the carousel: most recently opened first, then anything else with converted pages.
@@ -175,7 +200,7 @@ struct LibraryView: View {
                 .font(.system(.title2, design: .serif))
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
-            Text("Add a scanned PDF or an EPUB. Tolstoy turns it into text you can read or listen to.")
+            Text("Add a scanned PDF or an EPUB. It becomes text you can read or listen to.")
                 .font(.body)
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)

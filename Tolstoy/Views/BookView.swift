@@ -205,7 +205,7 @@ struct BookView: View {
                         .controlSize(.large)
                         .tint(theme.accent.color)
                         .frame(minHeight: 44)
-                    Text("Keep Tolstoy open while it converts. You can start reading or listening to finished pages now.")
+                    Text("Keep the app open while it converts. You can start reading or listening to finished pages now.")
                         .font(.footnote)
                         .foregroundStyle(theme.secondary.color)
                         .fixedSize(horizontal: false, vertical: true)

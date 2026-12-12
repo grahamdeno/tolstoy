@@ -142,7 +142,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Page images go to Anthropic only to be turned into text. When you talk with an author or Carl Jung, or do a shadow study, the book text and your messages go to Anthropic to answer you. Your books, their text and your listening stay on this iPhone, and in your iPhone's own backup if iCloud Backup is on. Tolstoy has no account, no tracking and no analytics.")
+                    Text("Page images go to Anthropic only to be turned into text. When you talk with an author or Carl Jung, or do a shadow study, the book text and your messages go to Anthropic to answer you. Your books, their text and your listening stay on this iPhone, and in your iPhone's own backup if iCloud Backup is on. There's no account, no tracking and no analytics.")
                         .font(.footnote)
                 } header: {
                     Text("Privacy")
