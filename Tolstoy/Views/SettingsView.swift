@@ -73,6 +73,36 @@ struct SettingsView: View {
         }
     }
 
+    private var backupSection: some View {
+        Section {
+            if backup.hasFolder {
+                Button(backup.isWorking && !backup.isRestoring ? "Backing up…" : "Back up now") { backup.backUpNow(library: library) }
+                    .disabled(backup.isWorking)
+                    .frame(minHeight: 44)
+                Toggle("Back up every week", isOn: Binding(get: { backup.weekly }, set: { backup.weekly = $0 }))
+                    .frame(minHeight: 44)
+                Button("Choose a different folder") { pick(.backup) }
+                    .frame(minHeight: 44)
+            } else {
+                Button("Choose a backup folder") { pick(.backup) }
+                    .frame(minHeight: 44)
+            }
+            Button("Restore from a backup") { pick(.restore) }
+                .frame(minHeight: 44)
+                .disabled(backup.isWorking)
+            if let error = backup.lastError {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Theme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } header: {
+            Text("Backup")
+        } footer: {
+            Text(backupFooter)
+        }
+
+    }
+
     var body: some View {
         @Bindable var settings = settings
 
@@ -199,33 +229,7 @@ struct SettingsView: View {
                     Text("Text size follows your iPhone's text size as well. These choices adjust it further.")
                 }
 
-                Section {
-                    if backup.hasFolder {
-                        Button(backup.isWorking && !backup.isRestoring ? "Backing up…" : "Back up now") { backup.backUpNow(library: library) }
-                            .disabled(backup.isWorking)
-                            .frame(minHeight: 44)
-                        Toggle("Back up every week", isOn: Binding(get: { backup.weekly }, set: { backup.weekly = $0 }))
-                            .frame(minHeight: 44)
-                        Button("Choose a different folder") { pick(.backup) }
-                            .frame(minHeight: 44)
-                    } else {
-                        Button("Choose a backup folder") { pick(.backup) }
-                            .frame(minHeight: 44)
-                    }
-                    Button("Restore from a backup") { pick(.restore) }
-                        .frame(minHeight: 44)
-                        .disabled(backup.isWorking)
-                    if let error = backup.lastError {
-                        Label(error, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(Theme.warning)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                } header: {
-                    Text("Backup")
-                } footer: {
-                    Text(backupFooter)
-                }
-
+                backupSection
                 Section {
                     Text("Page images go to Anthropic only to be turned into text. When you talk with an author or Carl Jung, or do a shadow study, the book text and your messages go to Anthropic to answer you. Sorting shelves, when you add books or tap Sort onto shelves, sends titles and short openings. Nothing is sent until you allow it, and you can turn it off above. Story so far sends only the pages you have reached. Finding chapters with Claude, if you ask, sends the first words of each page. Your books, their text, your highlights, the widget (which shows the title and chapter on your Lock Screen if you add it), your listening and your reading time stay on this iPhone, and in your iPhone's own backup if iCloud Backup is on. Backups go only to the folder you choose. There's no account, no tracking and no analytics.")
                         .font(.footnote)
@@ -251,76 +255,7 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $showReading) { ReadingControls() }
             .sheet(item: $settingUp, onDismiss: { settings.refreshKeyState() }) { ClaudeSetupView(start: $0) }
-            .fileImporter(isPresented: $pickingFolder, allowedContentTypes: [.folder]) { result in
-                guard case .success(let folder) = result else { return }
-                switch pickPurpose {
-                case .backup:
-                    if case .backup(let marker) = backup.choose(folder: folder, library: library) {
-                        foundBackup = FoundBackup(folder: folder, marker: marker)
-                    }
-                case .restore:
-                    let scoped = folder.startAccessingSecurityScopedResource()
-                    defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
-                    if let found = Backup.marker(in: folder) {
-                        restoreCandidate = RestoreCandidate(folder: folder, marker: found.marker)
-                    } else {
-                        restoreMessage = Backup.BackupError.notABackup.localizedDescription
-                    }
-                }
-            }
-            .alert(
-                "This folder already has a backup",
-                isPresented: Binding(get: { foundBackup != nil }, set: { if !$0 { foundBackup = nil } }),
-                presenting: foundBackup
-            ) { found in
-                if let marker = found.marker {
-                    Button("Restore from it") {
-                        restoreCandidate = RestoreCandidate(folder: found.folder, marker: marker, adoptAfterwards: true)
-                    }
-                }
-                if !library.books.isEmpty && !backup.isWorking {
-                    Button("Replace it with this library", role: .destructive) {
-                        if backup.adopt(folder: found.folder) { backup.backUpNow(library: library) }
-                    }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: { found in
-                if let marker = found.marker {
-                    Text("It's from \(marker.date.formatted(date: .abbreviated, time: .shortened)) and has \(marker.books) items. Nothing has been changed, and this folder isn't used for backups until you choose.")
-                } else {
-                    Text("It holds backed-up books, but its details aren't available yet. If it's in iCloud Drive, open it in Files to download it first. Nothing has been changed.")
-                }
-            }
-            .overlay {
-                if backup.isRestoring {
-                    ZStack {
-                        Color.black.opacity(0.55).ignoresSafeArea()
-                        VStack(spacing: 12) {
-                            ProgressView().controlSize(.large)
-                            Text("Restoring your library…").foregroundStyle(Theme.ink)
-                        }
-                        .padding(24)
-                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
-            .interactiveDismissDisabled(backup.isRestoring)
-            .alert(
-                "Replace your library with this backup?",
-                isPresented: Binding(get: { restoreCandidate != nil }, set: { if !$0 { restoreCandidate = nil } }),
-                presenting: restoreCandidate
-            ) { candidate in
-                Button("Restore") { restore(candidate) }
-                Button("Cancel", role: .cancel) {}
-            } message: { candidate in
-                Text("The backup from \(candidate.marker.date.formatted(date: .abbreviated, time: .shortened)) has \(candidate.marker.books) items. Your current library is set aside on this iPhone, not deleted. Your Claude key isn't in backups, so you may need to paste it again.")
-            }
-            .alert("Restore", isPresented: Binding(get: { restoreMessage != nil }, set: { if !$0 { restoreMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(restoreMessage ?? "")
-            }
+            .backupDialogs(self)
             .onAppear { voices = VoiceList.available() }
         }
     }
@@ -388,6 +323,91 @@ enum VoiceList {
         case .premium: return "\(voice.name) (Premium)"
         case .enhanced: return "\(voice.name) (Enhanced)"
         default: return voice.name
+        }
+    }
+}
+
+extension View {
+    /// The backup folder picker, its alerts and the restore overlay, kept apart so Settings type-checks quickly.
+    @MainActor
+    func backupDialogs(_ settingsView: SettingsView) -> some View {
+        settingsView.attachBackupDialogs(to: self)
+    }
+}
+
+extension SettingsView {
+    @MainActor
+    func attachBackupDialogs<Content: View>(to content: Content) -> some View {
+        content
+        .fileImporter(isPresented: $pickingFolder, allowedContentTypes: [.folder]) { result in
+            guard case .success(let folder) = result else { return }
+            switch pickPurpose {
+            case .backup:
+                if case .backup(let marker) = backup.choose(folder: folder, library: library) {
+                    foundBackup = FoundBackup(folder: folder, marker: marker)
+                }
+            case .restore:
+                let scoped = folder.startAccessingSecurityScopedResource()
+                defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+                if let found = Backup.marker(in: folder) {
+                    restoreCandidate = RestoreCandidate(folder: folder, marker: found.marker)
+                } else {
+                    restoreMessage = Backup.BackupError.notABackup.localizedDescription
+                }
+            }
+        }
+        .alert(
+            "This folder already has a backup",
+            isPresented: Binding(get: { foundBackup != nil }, set: { if !$0 { foundBackup = nil } }),
+            presenting: foundBackup
+        ) { found in
+            if let marker = found.marker {
+                Button("Restore from it") {
+                    restoreCandidate = RestoreCandidate(folder: found.folder, marker: marker, adoptAfterwards: true)
+                }
+            }
+            if !library.books.isEmpty && !backup.isWorking {
+                Button("Replace it with this library", role: .destructive) {
+                    if backup.adopt(folder: found.folder) { backup.backUpNow(library: library) }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { found in
+            if let marker = found.marker {
+                Text("It's from \(marker.date.formatted(date: .abbreviated, time: .shortened)) and has \(marker.books) items. Nothing has been changed, and this folder isn't used for backups until you choose.")
+            } else {
+                Text("It holds backed-up books, but its details aren't available yet. If it's in iCloud Drive, open it in Files to download it first. Nothing has been changed.")
+            }
+        }
+        .overlay {
+            if backup.isRestoring {
+                ZStack {
+                    Color.black.opacity(0.55).ignoresSafeArea()
+                    VStack(spacing: 12) {
+                        ProgressView().controlSize(.large)
+                        Text("Restoring your library…").foregroundStyle(Theme.ink)
+                    }
+                    .padding(24)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .interactiveDismissDisabled(backup.isRestoring)
+        .alert(
+            "Replace your library with this backup?",
+            isPresented: Binding(get: { restoreCandidate != nil }, set: { if !$0 { restoreCandidate = nil } }),
+            presenting: restoreCandidate
+        ) { candidate in
+            Button("Restore") { restore(candidate) }
+            Button("Cancel", role: .cancel) {}
+        } message: { candidate in
+            Text("The backup from \(candidate.marker.date.formatted(date: .abbreviated, time: .shortened)) has \(candidate.marker.books) items. Your current library is set aside on this iPhone, not deleted. Your Claude key isn't in backups, so you may need to paste it again.")
+        }
+        .alert("Restore", isPresented: Binding(get: { restoreMessage != nil }, set: { if !$0 { restoreMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(restoreMessage ?? "")
         }
     }
 }
