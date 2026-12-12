@@ -35,6 +35,7 @@ struct ShadowStudyView: View {
                         if book.map({ !library.isEPUB($0.id) }) ?? false, settings.hasAPIKey {
                             Button("Try again") { loadTitles() }
                                 .buttonStyle(.bordered)
+                                .controlSize(.large)
                                 .tint(Theme.accent)
                         }
                     } else if current >= study.chapters.count {
@@ -128,9 +129,10 @@ struct ShadowStudyView: View {
                     Button("Check my guess") { check() }
                         .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
                         .disabled(guess.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !settings.hasAPIKey)
-                    Button("Skip this chapter") { skip() }
-                        .frame(minHeight: 44)
-                        .tint(Theme.accent)
+                    Button { skip() } label: {
+                        Text("Skip this chapter").frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .tint(Theme.accent)
                 }
             }
         }
@@ -161,13 +163,14 @@ struct ShadowStudyView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        Button("Start over") {
+        Button {
             study.entries.removeAll()
             study.status = .inProgress
             current = 0
             save()
+        } label: {
+            Text("Start over").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }
-        .frame(minHeight: 44)
         .tint(Theme.accent)
     }
 

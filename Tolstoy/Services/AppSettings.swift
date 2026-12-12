@@ -46,6 +46,49 @@ final class AppSettings {
         didSet { defaults.set(readsCaptions, forKey: Keys.captions) }
     }
 
+    /// After a pause of two minutes or more, start the paragraph again rather than mid-sentence.
+    var smartRewind: Bool {
+        didSet { defaults.set(smartRewind, forKey: Keys.smartRewind) }
+    }
+
+    /// Shaking the phone adds ten minutes to the sleep timer.
+    var shakeToExtend: Bool {
+        didSet { defaults.set(shakeToExtend, forKey: Keys.shake) }
+    }
+
+    /// The voice gets quieter in the sleep timer's last half minute.
+    var fadeOut: Bool {
+        didSet { defaults.set(fadeOut, forKey: Keys.fade) }
+    }
+
+    /// Optional minutes a day. Zero means off, which is the default. There are no streaks.
+    var dailyGoalMinutes: Int {
+        didSet { defaults.set(dailyGoalMinutes, forKey: Keys.goal) }
+    }
+
+    /// Speed as people say it (1.20×), mapped onto AVSpeechUtterance's rate. 1× is Apple's default rate.
+    var speedMultiplier: Double {
+        get { Self.multiplier(forRate: speechRate) }
+        set { speechRate = Self.rate(forMultiplier: newValue) }
+    }
+
+    nonisolated static let speedRange: ClosedRange<Double> = 0.5...2.5
+    nonisolated static let speedStep = 0.05
+
+    nonisolated static func rate(forMultiplier m: Double) -> Float {
+        let clamped = min(max(m, speedRange.lowerBound), speedRange.upperBound)
+        let rate = 0.5 + (clamped - 1) * 0.2
+        return Float(min(max(rate, Double(AVSpeechUtteranceMinimumSpeechRate)), Double(AVSpeechUtteranceMaximumSpeechRate)))
+    }
+
+    nonisolated static func multiplier(forRate rate: Float) -> Double {
+        let m = 1 + (Double(rate) - 0.5) / 0.2
+        let stepped = (m / speedStep).rounded() * speedStep
+        return min(max(stepped, speedRange.lowerBound), speedRange.upperBound)
+    }
+
+    nonisolated static func speedLabel(_ m: Double) -> String { String(format: "%.2f×", m) }
+
     var hasAPIKey: Bool
 
     init(defaults: UserDefaults = .standard) {
@@ -62,6 +105,10 @@ final class AppSettings {
             readerTheme = nil
         }
         readsCaptions = defaults.object(forKey: Keys.captions) as? Bool ?? true
+        smartRewind = defaults.object(forKey: Keys.smartRewind) as? Bool ?? true
+        shakeToExtend = defaults.object(forKey: Keys.shake) as? Bool ?? true
+        fadeOut = defaults.object(forKey: Keys.fade) as? Bool ?? true
+        dailyGoalMinutes = defaults.integer(forKey: Keys.goal)
         hasAPIKey = Keychain.readAPIKey() != nil
     }
 
@@ -81,5 +128,9 @@ final class AppSettings {
         static let leading = "readerLeading"
         static let theme = "readerTheme"
         static let captions = "readsCaptions"
+        static let smartRewind = "smartRewind"
+        static let shake = "shakeToExtend"
+        static let fade = "sleepFadeOut"
+        static let goal = "dailyGoalMinutes"
     }
 }

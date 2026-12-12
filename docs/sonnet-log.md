@@ -14,3 +14,5 @@
 | 2026-12-11 | v0.9.2 shelf suggestions with Apple Intelligence (item 24) | Opus | Pending | #8 | 5 new tests (logic, persistence, accept); the on-device model itself needs a phone check; CI pending | |
 | 2026-12-11 | v0.9.4 shelf sorting with Claude (item 24 reworked) | Opus | Pending | #10 | 6 shelf tests rewritten; CI pending | |
 | 2026-12-11 | v0.9.5 long press on any cover | Opus | Pending | #11 | UI only; existing tests; CI pending | |
+| 2026-12-11 | v0.10.0 book page and player | Opus | Pending | #12 | 13 new tests; CI pending | |
+| 2026-12-11 | v0.11.0 review fixes and real chapters | Opus | Fable (review of 0.6 to 0.10) | #13 | 11 new tests; CI pending | |

@@ -12,6 +12,7 @@ struct LibraryView: View {
 
     @State private var showImporter = false
     @State private var showSettings = false
+    @State private var showInsights = false
     @State private var importNotice: ImportNotice?
     @State private var dialogs = LibraryDialogState()
     @State private var path: [LibraryRoute] = []
@@ -31,7 +32,7 @@ struct LibraryView: View {
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: LibraryRoute.self) { route in
                 switch route {
-                case .book(let id): BookView(bookID: id)
+                case .book(let id): BookPageView(bookID: id)
                 case .collection(let filter): CollectionView(filter: filter)
                 }
             }
@@ -44,6 +45,15 @@ struct LibraryView: View {
                         showSettings = true
                     } label: {
                         Label("Settings", systemImage: "gearshape")
+                    }
+                }
+                ToolbarItem(placement: .topBarLeading) {
+                    if !library.books.isEmpty {
+                        Button {
+                            showInsights = true
+                        } label: {
+                            Label("Your reading", systemImage: "chart.bar")
+                        }
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -60,15 +70,18 @@ struct LibraryView: View {
                 }
             }
             .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf, .epub], allowsMultipleSelection: true) { result in
-                let outcome = ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
-                shelfSuggestions.suggest(for: outcome.added.map(\.id))
-                // One item opens straight away; several stay on the library so you can see them all.
-                if outcome.added.count == 1, let only = outcome.added.first { path.append(.book(only.id)) }
-                importNotice = outcome.notice
+                Task { @MainActor in
+                    let outcome = await ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
+                    shelfSuggestions.suggest(for: outcome.added.map(\.id))
+                    // One item opens straight away; several stay on the library so you can see them all.
+                    if outcome.added.count == 1, let only = outcome.added.first { path.append(.book(only.id)) }
+                    importNotice = outcome.notice
+                }
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
             }
+            .sheet(isPresented: $showInsights) { ReadingInsightsView() }
             .importNoticeAlert($importNotice)
             .libraryDialogs($dialogs)
         }
@@ -100,10 +113,18 @@ struct LibraryView: View {
                     }
                     .padding(.horizontal, 16)
                 } else if let error = shelfSuggestions.lastError {
-                    Label(error, systemImage: "exclamationmark.circle")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.warning)
-                        .padding(.horizontal, 16)
+                    HStack(alignment: .top) {
+                        Label(error, systemImage: "exclamationmark.circle")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.warning)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button { shelfSuggestions.clearError() } label: {
+                            Image(systemName: "xmark").frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Dismiss")
+                    }
+                    .padding(.horizontal, 16)
                 }
 
                 if !nowReading.isEmpty {

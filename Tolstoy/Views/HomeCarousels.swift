@@ -61,7 +61,7 @@ private struct NowReadingCard: View {
                     }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(book.title), page \(book.position.page + 1) of \(book.pageCount)")
+            .accessibilityLabel("\(book.title), \(library.unitName(for: book.id).lowercased()) \(book.position.page + 1) of \(book.pageCount)")
             .accessibilityHint("Opens the book")
 
             HStack(spacing: 10) {

@@ -287,6 +287,63 @@ shelf, so I can tidy the library without opening a grid first.
 - VoiceOver: Move to shelf, Move to a new shelf, Mark as…, and Delete on every cover; Rename and Delete shelf on the heading.
 - "Remove" is now "Delete" in the menu and its confirmation.
 
+## v0.10.0 Book page and player (approved 2026-12-11)
+
+**Epic:** as a reader, I want each book to open on a page and player modeled on the best audiobook apps, so listening
+and reading feel as good as Audible, Apple Books and Kindle, built around my own scanned books. Graham picked mockup
+screens 1 to 4 and every finding from the review of book and audiobook apps.
+
+1. **Book page:** opens from any cover. The book's own cover, blurred, fills the background. Title, author when known,
+   type, length, shelf; conversion status; progress with time left; Resume listening; Read from the current page or
+   chapter; tiles for Talk with the author, Talk with Jung and Shadow study; Story so far; contents near you; mini player.
+2. **Player:** full screen over the blurred cover. The sentence being spoken, with the current word lit and a Read along
+   link; Contents, Notes and Story so far; a scrubber across the page or chapter with time heard and left, and time left
+   in the book; previous and next page or chapter, back and forward one paragraph (spoken text has no seconds to skip);
+   Speed, Voice, Talk, Timer and Save; AirPlay; Mark as finished.
+3. **Read along:** the reader lights the word being spoken. Each paragraph's menu adds Highlight and Share as a quote card.
+   Time on the page counts as reading.
+4. **Sleep timer and speed:** off, 15 to 60 minutes, or the end of this page or chapter; counts only while playing;
+   shake to add 10 minutes (works with the screen locked while listening); fade the voice out. Speed in 0.05 steps from
+   0.50× to 2.50×. Smart rewind: after a pause of two minutes or more, the paragraph starts again.
+5. **Story so far and people so far:** a spoiler-free recap and the people met, from Claude. Only pages up to the
+   reader's place are sent. Saved with the book; refreshed when asked.
+6. **Highlights and saved moments:** a Notes sheet with Play, Ask about it and Quote card; "Revisit three passages" from
+   finished books, whenever the reader likes.
+7. **Your reading:** this week's listening and reading, books finished and time this year, an optional daily goal (off by
+   default, no streaks), and a shareable "year in books" card.
+
+Not in this version: the Details, Listen log and More screens as their own sheets; the Lock Screen widget (it needs a
+new bundle ID registered for a widget extension, a permanent step for Graham's go and Grok).
+Data: new sidecar files only (`notes.json`, `recap.json`, `Books/activity.json`); `Book` is unchanged, so no migration.
+
+## v0.11.0 Review fixes and real chapters (approved 2026-12-11)
+
+Graham chose: (1) independent review of everything since 0.5.2, then merge; (2) real chapters for scanned books; then
+items 3 to 6 (Details, Listen log and More sheets; Lock Screen widget; CarPlay; first-use audit before 1.0).
+
+**Review fixes (Fable, 2026-12-11):** story so far now stops at the reader's paragraph (no spoilers from the current
+chapter); word counts cached and word-by-word redraws limited to the sentence being spoken; highlights matched by text
+too; EPUB import off the main thread; reading time no longer counts listening; shake needs three strong movements in
+about a second; darker top of the cover backdrop (AA); 44 pt targets; the sleep timer stops with the player; pausing
+when headphones are unplugged; wording for the key, shelf sorting and privacy; shadow study offered only for books.
+
+**Decision 2026-12-11:** shelf sorting stays automatic when books are added (Graham), as well as on Sort.
+
+**CarPlay:** requested from Apple 2026-12-11 (request 59C5A42YKL). No build with CarPlay goes to App Store Connect,
+TestFlight included, until Apple approves in writing.
+
+**Real chapters for scanned books:** as a reader of a scanned book, I want to move by chapter, not by page.
+- Chapters are found on the phone from headings at the top of each converted page ("Chapter 5", "CHAPTER V",
+  "Book One", "Part II", a Roman numeral alone), skipping contents pages, and found again as more pages convert.
+  Nothing is sent for this.
+- If they look wrong or none are found, Contents offers "Find chapters with Claude": it sends only the first words of
+  each converted page, after a confirmation that says so. Claude's chapters are kept until asked again.
+- With chapters: Contents lists chapters with page ranges and times; the player shows the chapter title and
+  "Chapter 5 of 28 · page 412"; previous and next move by chapter; the scrubber spans the chapter; the sleep timer's
+  "end of this chapter" means the chapter; the book page and mini player show the chapter.
+- Without chapters everything works by page as before. EPUBs already come in chapters.
+- Data: new sidecar `chapters.json`; `Book` unchanged.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.
