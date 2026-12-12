@@ -186,6 +186,25 @@ struct BookStore {
         try encoder.encode(study).write(to: previewURL(for: id), options: [.atomic])
     }
 
+    // MARK: Chapters
+
+    func chaptersURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("chapters.json") }
+
+    /// A scanned book's chapters, or nil if none have been looked for. A damaged file is set aside (never deleted).
+    func loadChapters(for id: UUID) -> ChapterMap? {
+        let url = chaptersURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        if let map = try? decoder.decode(ChapterMap.self, from: data) { return map }
+        let aside = folder(for: id).appendingPathComponent("chapters.damaged-\(UUID().uuidString.prefix(8)).json")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        return nil
+    }
+
+    func saveChapters(_ map: ChapterMap, for id: UUID) throws {
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        try encoder.encode(map).write(to: chaptersURL(for: id), options: [.atomic])
+    }
+
     // MARK: Notes, recap and reading activity
 
     func notesURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("notes.json") }

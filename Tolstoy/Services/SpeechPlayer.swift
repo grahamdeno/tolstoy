@@ -46,6 +46,15 @@ final class SpeechPlayer: NSObject {
                 if raw == AVAudioSession.InterruptionType.began.rawValue { self?.pause() }
             }
         }
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            MainActor.assumeIsolated {
+                // Headphones unplugged or disconnected: pause rather than carry on through the speaker.
+                if raw == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { self?.pause() }
+            }
+        }
         NotificationCenter.default.addObserver(forName: .deviceDidShake, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.extendSleepTimer() }
         }
@@ -145,6 +154,11 @@ final class SpeechPlayer: NSObject {
     }
 
     /// A shake adds ten minutes to a running timer, or starts listening again for ten minutes just after it stopped.
+    /// Turning shake on or off takes effect at once while a timer runs.
+    func refreshShakeWatcher() {
+        if settings.shakeToExtend && sleepTimer != .off { shakes.start() } else if sleepTimer != .off { shakes.stop() }
+    }
+
     func extendSleepTimer() {
         guard settings.shakeToExtend else { return }
         if case .minutes = sleepTimer, let deadline = sleepDeadline {
@@ -171,7 +185,8 @@ final class SpeechPlayer: NSObject {
             if left <= 0 { sleepTimerFired() }
         case .endOfUnit:
             if let bookID, let book = library.book(id: bookID) {
-                sleepRemaining = ListeningTime.estimate(book: book, at: position, speed: settings.speedMultiplier).unitLeft
+                let span = library.section(for: bookID, page: position.page)?.section.pages
+                sleepRemaining = ListeningTime.estimate(book: book, at: position, speed: settings.speedMultiplier, section: span).unitLeft
             }
         }
     }
@@ -183,7 +198,7 @@ final class SpeechPlayer: NSObject {
         timerTask?.cancel()
         stoppedByTimerAt = Date()
         pause()
-        notice = "The sleep timer stopped listening. Shake to keep going for ten minutes."
+        notice = "The sleep timer stopped listening."
         // Keep listening for a shake for five minutes, then rest the sensor.
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 300_000_000_000)
@@ -215,19 +230,56 @@ final class SpeechPlayer: NSObject {
         }
     }
 
+    /// Next chapter (or page, when the book has no chapters).
     func nextPage() {
-        guard let bookID, let book = library.book(id: bookID) else { return }
-        let next = min(position.page + 1, book.pageCount - 1)
-        jump(to: ReadingPosition(page: next, chunk: 0))
+        guard let bookID else { return }
+        if let target = Self.nextSectionStart(in: library.sections(for: bookID), from: position) { jump(to: target) }
     }
 
+    /// Back to the start of this chapter, or to the previous one if already at the start.
     func previousPage() {
-        guard bookID != nil else { return }
-        let target = position.chunk > 0 ? position.page : max(position.page - 1, 0)
-        jump(to: ReadingPosition(page: target, chunk: 0))
+        guard let bookID else { return }
+        jump(to: Self.previousSectionStart(in: library.sections(for: bookID), from: position))
+    }
+
+    /// The next paragraph that would actually be spoken after `position`, skipping blank pages, pages that
+    /// couldn't be converted and pictures with nothing to say. Nil at the end of the book or at a page not converted yet.
+    nonisolated static func nextSpeakable(book: Book, after position: ReadingPosition, readsCaptions: Bool) -> ReadingPosition? {
+        var page = position.page
+        var chunk = position.chunk + 1
+        while page < book.pageCount {
+            let entry = book.pages[page]
+            if entry.text == nil {
+                guard entry.failedAttempts >= ConversionQueue.maxFailuresPerPage else { return nil }
+            } else if let text = entry.text {
+                let chunks = TextChunker.chunks(from: text)
+                while chunk < chunks.count {
+                    if spokenText(for: chunks[chunk], readsCaptions: readsCaptions) != nil {
+                        return ReadingPosition(page: page, chunk: chunk)
+                    }
+                    chunk += 1
+                }
+            }
+            page += 1
+            chunk = 0
+        }
+        return nil
+    }
+
+    nonisolated static func nextSectionStart(in sections: [BookSection], from position: ReadingPosition) -> ReadingPosition? {
+        guard let i = BookSections.index(of: position.page, in: sections), i + 1 < sections.count else { return nil }
+        return ReadingPosition(page: sections[i + 1].pages.lowerBound, chunk: 0)
+    }
+
+    nonisolated static func previousSectionStart(in sections: [BookSection], from position: ReadingPosition) -> ReadingPosition {
+        guard let i = BookSections.index(of: position.page, in: sections) else { return .start }
+        let start = sections[i].pages.lowerBound
+        if position.page > start || position.chunk > 0 { return ReadingPosition(page: start, chunk: 0) }
+        return ReadingPosition(page: i > 0 ? sections[i - 1].pages.lowerBound : 0, chunk: 0)
     }
 
     func stop() {
+        setSleepTimer(.off)
         stopSpeaking()
         isPlaying = false
         accountListening()
@@ -334,13 +386,28 @@ final class SpeechPlayer: NSObject {
         guard utterance === currentUtterance else { return }
         accountListening()
         if case .endOfUnit = sleepTimer, let bookID, let book = library.book(id: bookID) {
-            let count = book.pages[safe: position.page]?.text.map { TextChunker.chunks(from: $0).count } ?? 0
-            if position.chunk + 1 >= count {
-                // End of this page or chapter: stop here, ready to start the next one.
-                let next = ReadingPosition(page: min(position.page + 1, max(book.pageCount - 1, 0)), chunk: 0)
+            let sections = library.sections(for: bookID)
+            let here = BookSections.index(of: position.page, in: sections)
+            let next = Self.nextSpeakable(book: book, after: position, readsCaptions: settings.readsCaptions)
+            // Stop when the next thing to be spoken is in another chapter (blank pages in between are skipped).
+            let crosses = next.map { BookSections.index(of: $0.page, in: sections) != here } ?? true
+            if crosses {
+                // Nothing left to speak and no page still waiting to convert: the end of the book.
+                let waiting = book.pages.contains { $0.index > position.page && $0.text == nil
+                    && $0.failedAttempts < ConversionQueue.maxFailuresPerPage }
+                if next == nil && !waiting {
+                    // The timer ran to the very end: finish the book as usual.
+                    sleepTimerFired()
+                    stoppedByTimerAt = nil   // a shake shouldn't restart the book from the beginning
+                    finishListening(at: .start, message: Self.endOfBook)
+                    return
+                }
+                // End of this chapter: stop here, ready to start the next one.
+                let start = next.flatMap { n in BookSections.index(of: n.page, in: sections).map { sections[$0].pages.lowerBound } }
+                let target = ReadingPosition(page: start ?? min(position.page + 1, max(book.pageCount - 1, 0)), chunk: 0)
                 currentUtterance = nil
-                position = next
-                library.setPosition(bookID: bookID, position: next)
+                position = target
+                library.setPosition(bookID: bookID, position: target)
                 sleepTimerFired()
                 isPlaying = false
                 updateNowPlaying()
@@ -409,7 +476,7 @@ final class SpeechPlayer: NSObject {
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: book.title,
-            MPMediaItemPropertyArtist: "Page \(position.page + 1) of \(book.pageCount)",
+            MPMediaItemPropertyArtist: "\(library.unitName(for: bookID)) \(position.page + 1) of \(book.pageCount)",
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
         ]
     }
