@@ -20,11 +20,13 @@ enum WidgetBridge {
                                       progress: Double(position.page + 1) / Double(max(book.pageCount, 1)),
                                       isPlaying: isPlaying)
         let bookChanged = last?.bookID != bookID
-        let important = bookChanged || last?.isPlaying != isPlaying || last?.place != place
-        guard important || Date().timeIntervalSince(lastWrite) > 120 else { return }
+        let important = bookChanged || last?.isPlaying != isPlaying || last?.place != place || last?.title != book.title
+        let progressMoved = abs((last?.progress ?? -1) - snapshot.progress) >= 0.005
+        guard important || (progressMoved && Date().timeIntervalSince(lastWrite) > 120) else { return }
         snapshot.save()
         if bookChanged, let url = WidgetSnapshot.coverURL {
-            let cover = ThumbnailCache.image(for: library.pdfURL(for: bookID))
+            // Widgets have little memory: keep the cover small (an EPUB's own cover can be thousands of pixels).
+            let cover = ThumbnailCache.image(for: library.pdfURL(for: bookID)).map { Self.scaled($0, toWidth: 240) }
             if let data = cover?.jpegData(compressionQuality: 0.7) {
                 try? data.write(to: url, options: [.atomic])
             } else {
@@ -34,6 +36,14 @@ enum WidgetBridge {
         last = snapshot
         lastWrite = Date()
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    static func scaled(_ image: UIImage, toWidth width: CGFloat) -> UIImage {
+        guard image.size.width > width, image.size.width > 0 else { return image }
+        let size = CGSize(width: width, height: (image.size.height * width / image.size.width).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
     }
 
     /// A deleted book disappears from the widgets.

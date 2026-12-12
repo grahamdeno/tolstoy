@@ -95,6 +95,7 @@ jobs:
           codesign --force --sign - --entitlements TolstoyWidgets/TolstoyWidgets.entitlements "$APP/PlugIns/TolstoyWidgets.appex"
           codesign --force --sign - --entitlements Tolstoy/Tolstoy.entitlements "$APP"
           codesign -d --entitlements - "$APP" | grep -q "group.com.grahamdeno.tolstoy"
+          codesign -d --entitlements - "$APP/PlugIns/TolstoyWidgets.appex" | grep -q "group.com.grahamdeno.tolstoy"
 
       - name: Upload to TestFlight
         run: |

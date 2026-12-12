@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import Tolstoy
 
@@ -21,5 +22,17 @@ final class WidgetSnapshotTests: XCTestCase {
         XCTAssertNil(WidgetSnapshot.bookID(from: URL(string: "https://example.com/book/\(id.uuidString)")!))
         XCTAssertNil(WidgetSnapshot.bookID(from: URL(string: "tolstoy://other/\(id.uuidString)")!))
         XCTAssertNil(WidgetSnapshot.bookID(from: URL(string: "tolstoy://book/not-a-uuid")!))
+    }
+}
+
+@MainActor
+final class WidgetCoverTests: XCTestCase {
+    func testLargeCoversAreScaledDown() {
+        let big = UIGraphicsImageRenderer(size: CGSize(width: 2000, height: 3000)).image { _ in }
+        let small = WidgetBridge.scaled(big, toWidth: 240)
+        XCTAssertEqual(small.size.width, 240)
+        XCTAssertEqual(small.size.height, 360)
+        let tiny = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 150)).image { _ in }
+        XCTAssertEqual(WidgetBridge.scaled(tiny, toWidth: 240).size.width, 100, "small covers are left alone")
     }
 }
