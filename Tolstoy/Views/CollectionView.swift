@@ -508,7 +508,7 @@ enum ImportRunner {
                 let match = library.duplicate(of: book.id, ignoring: later)
                 if let match, match.identical {
                     decisions.append(.duplicate(new: book.id, existing: match.existing, identical: true))
-                } else if !paired.contains(book.id), let other = library.pairCandidate(for: book.id, ignoring: later) {
+                } else if !paired.contains(book.id), let other = library.pairCandidate(for: book.id, ignoring: later.union(paired)) {
                     let audio = library.isAudio(book.id) ? book.id : other
                     paired.formUnion([book.id, other])
                     decisions.append(.pair(audio: audio, text: audio == book.id ? other : book.id))

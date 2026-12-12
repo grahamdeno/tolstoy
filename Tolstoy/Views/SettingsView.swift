@@ -16,7 +16,8 @@ struct SettingsView: View {
     @Environment(BackupRunner.self) private var backup
     @Environment(Library.self) private var library
     @Environment(SpeechPlayer.self) private var player
-    @State private var picking: FolderPick?
+    @State private var pickingFolder = false
+    @State private var pickPurpose: FolderPick = .backup
     @State private var foundBackup: FoundBackup?
 
     /// One folder picker, for either choosing where backups go or restoring from one.
@@ -26,7 +27,7 @@ struct SettingsView: View {
     struct FoundBackup: Identifiable {
         let id = UUID()
         let folder: URL
-        let marker: Backup.Marker
+        let marker: Backup.Marker?
     }
     @State private var restoreCandidate: RestoreCandidate?
     @State private var restoreMessage: String?
@@ -35,6 +36,8 @@ struct SettingsView: View {
         let id = UUID()
         let folder: URL
         let marker: Backup.Marker
+        /// Restoring from the folder just picked for backups makes it the backup folder afterwards.
+        var adoptAfterwards = false
     }
 
     enum KeyCheckState: Equatable {
@@ -51,6 +54,11 @@ struct SettingsView: View {
         return text
     }
 
+    private func pick(_ purpose: FolderPick) {
+        pickPurpose = purpose
+        pickingFolder = true
+    }
+
     private func restore(_ candidate: RestoreCandidate) {
         player.stop()
         conversion.stop()
@@ -58,6 +66,7 @@ struct SettingsView: View {
             if let error = await backup.restore(from: candidate.folder, library: library) {
                 restoreMessage = "The restore didn't finish: \(error) Your library wasn't changed."
             } else {
+                if candidate.adoptAfterwards { backup.adopt(folder: candidate.folder) }
                 settings.refreshKeyState()
                 restoreMessage = "Your library is restored."
             }
@@ -197,13 +206,13 @@ struct SettingsView: View {
                             .frame(minHeight: 44)
                         Toggle("Back up every week", isOn: Binding(get: { backup.weekly }, set: { backup.weekly = $0 }))
                             .frame(minHeight: 44)
-                        Button("Choose a different folder") { picking = .backup }
+                        Button("Choose a different folder") { pick(.backup) }
                             .frame(minHeight: 44)
                     } else {
-                        Button("Choose a backup folder") { picking = .backup }
+                        Button("Choose a backup folder") { pick(.backup) }
                             .frame(minHeight: 44)
                     }
-                    Button("Restore from a backup") { picking = .restore }
+                    Button("Restore from a backup") { pick(.restore) }
                         .frame(minHeight: 44)
                         .disabled(backup.isWorking)
                     if let error = backup.lastError {
@@ -242,16 +251,14 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $showReading) { ReadingControls() }
             .sheet(item: $settingUp, onDismiss: { settings.refreshKeyState() }) { ClaudeSetupView(start: $0) }
-            .fileImporter(isPresented: Binding(get: { picking != nil }, set: { if !$0 { picking = nil } }),
-                          allowedContentTypes: [.folder]) { result in
-                let purpose = picking
+            .fileImporter(isPresented: $pickingFolder, allowedContentTypes: [.folder]) { result in
                 guard case .success(let folder) = result else { return }
-                switch purpose {
+                switch pickPurpose {
                 case .backup:
-                    if let marker = backup.choose(folder: folder, library: library) {
+                    if case .backup(let marker) = backup.choose(folder: folder, library: library) {
                         foundBackup = FoundBackup(folder: folder, marker: marker)
                     }
-                case .restore, nil:
+                case .restore:
                     let scoped = folder.startAccessingSecurityScopedResource()
                     defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
                     if let found = Backup.marker(in: folder) {
@@ -266,13 +273,24 @@ struct SettingsView: View {
                 isPresented: Binding(get: { foundBackup != nil }, set: { if !$0 { foundBackup = nil } }),
                 presenting: foundBackup
             ) { found in
-                Button("Restore from it") { restoreCandidate = RestoreCandidate(folder: found.folder, marker: found.marker) }
+                if let marker = found.marker {
+                    Button("Restore from it") {
+                        restoreCandidate = RestoreCandidate(folder: found.folder, marker: marker, adoptAfterwards: true)
+                    }
+                }
                 if !library.books.isEmpty {
-                    Button("Replace it with this library", role: .destructive) { backup.backUpNow(library: library) }
+                    Button("Replace it with this library", role: .destructive) {
+                        backup.adopt(folder: found.folder)
+                        backup.backUpNow(library: library)
+                    }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { found in
-                Text("It's from \(found.marker.date.formatted(date: .abbreviated, time: .shortened)) and has \(found.marker.books) items. Nothing has been changed yet.")
+                if let marker = found.marker {
+                    Text("It's from \(marker.date.formatted(date: .abbreviated, time: .shortened)) and has \(marker.books) items. Nothing has been changed, and this folder isn't used for backups until you choose.")
+                } else {
+                    Text("It holds backed-up books, but its details aren't available yet. If it's in iCloud Drive, open it in Files to download it first. Nothing has been changed.")
+                }
             }
             .overlay {
                 if backup.isRestoring {

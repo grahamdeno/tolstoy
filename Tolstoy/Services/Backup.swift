@@ -99,7 +99,12 @@ enum Backup {
         let parent = root.deletingLastPathComponent()
         let staging = parent.appendingPathComponent("Books restoring", isDirectory: true)
         if fm.fileExists(atPath: staging.path) { try fm.removeItem(at: staging) }
-        try fm.copyItem(at: folder, to: staging)
+        do {
+            try fm.copyItem(at: folder, to: staging)
+        } catch {
+            try? fm.removeItem(at: staging)
+            throw error
+        }
         try? fm.removeItem(at: staging.appendingPathComponent(markerName))
         // A backup not fully downloaded from iCloud Drive would restore fewer books: stop before changing anything.
         let found = bookCount(in: staging)
@@ -146,6 +151,13 @@ enum Backup {
         return result
     }
 
+    /// Whether a folder (or the "Tolstoy Backup" inside it) already holds backed-up books, even without a marker
+    /// (one not downloaded yet, or a first backup that was interrupted).
+    static func holdsBooks(_ folder: URL) -> Bool {
+        let target = folder.lastPathComponent == folderName ? folder : folder.appendingPathComponent(folderName, isDirectory: true)
+        return bookCount(in: target) > 0
+    }
+
     static func bookCount(in root: URL) -> Int {
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         return folders.filter { FileManager.default.fileExists(atPath: $0.appendingPathComponent("book.json").path) }.count
@@ -190,20 +202,34 @@ final class BackupRunner {
         folderName = defaults.string(forKey: Keys.name)
     }
 
-    /// Remembers a folder the reader picked. If it already holds a backup, nothing is written: the reader chooses to
-    /// restore from it or replace it (returned here). Otherwise it backs up into it.
+    /// What's already in a folder the reader picked.
+    enum Existing: Equatable {
+        case none
+        case backup(Backup.Marker?)
+    }
+
+    /// A folder the reader picked for backups. If it already holds a backup (with or without its marker), nothing is
+    /// remembered and nothing is written: the reader chooses to restore from it or replace it, and only then is it
+    /// adopted. Otherwise it's remembered and backed up into at once.
     @discardableResult
-    func choose(folder: URL, library: Library) -> Backup.Marker? {
+    func choose(folder: URL, library: Library) -> Existing {
         let scoped = folder.startAccessingSecurityScopedResource()
         defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
-        if let data = try? folder.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) {
-            defaults.set(data, forKey: Keys.bookmark)
-            defaults.set(folder.lastPathComponent, forKey: Keys.name)
-            folderName = folder.lastPathComponent
-        }
-        if let found = Backup.marker(in: folder) { return found.marker }
+        if let found = Backup.marker(in: folder) { return .backup(found.marker) }
+        if Backup.holdsBooks(folder) { return .backup(nil) }
+        adopt(folder: folder)
         backUpNow(library: library)
-        return nil
+        return .none
+    }
+
+    /// Remembers a folder as the place backups go: after "Replace it with this library", or after restoring from it.
+    func adopt(folder: URL) {
+        let scoped = folder.startAccessingSecurityScopedResource()
+        defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+        guard let data = try? folder.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) else { return }
+        defaults.set(data, forKey: Keys.bookmark)
+        defaults.set(folder.lastPathComponent, forKey: Keys.name)
+        folderName = folder.lastPathComponent
     }
 
     func backUpIfDue(library: Library) {
@@ -243,6 +269,8 @@ final class BackupRunner {
     private(set) var isRestoring = false
 
     func restore(from folder: URL, library: Library) async -> String? {
+        guard !isWorking else { return "A backup is running. Try again when it finishes." }
+        library.flushPositions()
         isWorking = true
         isRestoring = true
         defer {

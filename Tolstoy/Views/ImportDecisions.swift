@@ -244,15 +244,15 @@ struct DuplicateCompareView: View {
     private func playSample(_ url: URL) {
         sample?.pause()
         player.pause()
-        let player = AVPlayer(url: url)
-        player.seek(to: CMTime(seconds: 60, preferredTimescale: 600))
-        sample = player
+        let samplePlayer = AVPlayer(url: url)
+        samplePlayer.seek(to: CMTime(seconds: 60, preferredTimescale: 600))
+        sample = samplePlayer
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)
-        player.play()
+        samplePlayer.play()
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 30_000_000_000)
-            if sample === player { player.pause() }
+            if sample === samplePlayer { samplePlayer.pause() }
         }
     }
 }

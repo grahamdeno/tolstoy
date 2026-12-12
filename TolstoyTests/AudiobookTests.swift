@@ -248,3 +248,37 @@ final class BackupTests: XCTestCase {
         XCTAssertTrue(Backup.isDue(last: now.addingTimeInterval(-8 * 24 * 3600), now: now))
     }
 }
+
+@MainActor
+final class BackupFolderChoiceTests: XCTestCase {
+    func testAFolderWithABackupIsNotUsedUntilChosen() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let old = base.appendingPathComponent("OldBooks")
+        let book = old.appendingPathComponent("A/book.json")
+        try FileManager.default.createDirectory(at: book.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: book)
+        let cloud = base.appendingPathComponent("iCloud")
+        _ = try Backup.backUp(root: old, into: cloud, appVersion: "0.15.0")
+
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let runner = BackupRunner(defaults: defaults)
+        let library = Library(store: BookStore(root: base.appendingPathComponent("NewBooks")))
+        guard case .backup(let marker) = runner.choose(folder: cloud, library: library) else {
+            return XCTFail("the existing backup should be found")
+        }
+        XCTAssertEqual(marker?.books, 1)
+        XCTAssertFalse(runner.hasFolder, "not remembered, so no weekly backup can mirror over it")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cloud.appendingPathComponent("\(Backup.folderName)/A/book.json").path))
+    }
+
+    func testBackedUpBooksWithoutAMarkerStillCount() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let book = base.appendingPathComponent("\(Backup.folderName)/A/book.json")
+        try FileManager.default.createDirectory(at: book.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: book)
+        XCTAssertTrue(Backup.holdsBooks(base))
+        XCTAssertFalse(Backup.holdsBooks(base.appendingPathComponent("Elsewhere")))
+    }
+}
