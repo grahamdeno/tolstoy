@@ -139,10 +139,15 @@ struct BookView: View {
             }
         }
         .fullScreenCover(isPresented: $showPlayer) { PlayerView(bookID: bookID) }
-        .onAppear { readingSince = Date() }
+        .onAppear { startReadingClock() }
         .onDisappear { logReading() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { readingSince = Date() } else { logReading() }
+            if phase == .active { startReadingClock() } else { logReading() }
+        }
+        .onChange(of: player.isPlaying) { _, _ in
+            // Time spent listening counts as listening; restart the reading clock whenever playback starts or stops.
+            logReading()
+            startReadingClock()
         }
         .sheet(item: $chatOpen) { opening in
             ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote)
@@ -306,8 +311,7 @@ struct BookView: View {
                         ParagraphRow(
                             text: chunk,
                             isCurrent: isCurrent(here),
-                            spokenRange: isCurrent(here) && player.spokenText == chunk ? player.spokenRange : nil,
-                            isHighlighted: library.highlight(bookID: bookID, at: here) != nil,
+                            isHighlighted: library.highlight(bookID: bookID, at: here, text: chunk) != nil,
                             bookTitle: book.title,
                             style: style,
                             listen: { player.play(bookID: bookID, from: here) },
@@ -335,8 +339,12 @@ struct BookView: View {
     /// Time on the page counts as reading only when the book isn't also playing (that counts as listening).
     private func logReading() {
         defer { readingSince = nil }
-        guard let since = readingSince, !(player.isActive(for: bookID) && player.isPlaying) else { return }
+        guard let since = readingSince else { return }
         library.logReading(seconds: min(Date().timeIntervalSince(since), 2 * 3600))
+    }
+
+    private func startReadingClock() {
+        readingSince = (player.isActive(for: bookID) && player.isPlaying) ? nil : Date()
     }
 
     /// The spot being listened to, or the saved reading position.
@@ -348,6 +356,7 @@ struct BookView: View {
     /// at once for EPUBs, and after the first pages of a scanned book are converted.
     private func offerShadowStudyIfNew(_ book: Book) {
         guard library.shadowStudy(for: bookID) == nil else { return }
+        guard library.kind(of: book) == .book else { return }
         let ready = library.isEPUB(bookID) ? book.pageCount > 1 : book.convertedCount >= min(5, book.pageCount)
         guard ready else { return }
         library.saveShadowStudy(ShadowStudy(), for: bookID)
@@ -398,14 +407,20 @@ private struct ReaderStyle {
 private struct ParagraphRow: View {
     let text: String
     let isCurrent: Bool
-    /// The word being spoken, for read-along.
-    var spokenRange: NSRange?
     var isHighlighted = false
     var bookTitle = ""
     let style: ReaderStyle
     let listen: () -> Void
     var ask: () -> Void = {}
     var highlight: () -> Void = {}
+
+    @Environment(SpeechPlayer.self) private var player
+
+    /// The word being spoken, for read-along. Read here, not by the page, so only this row redraws word by word.
+    private var spokenRange: NSRange? {
+        guard isCurrent, player.spokenText == text else { return nil }
+        return player.spokenRange
+    }
 
     var body: some View {
         Text(ReadAlong.attributed(text, current: spokenRange, mark: style.theme.accent.color, ink: style.theme.paper.color))

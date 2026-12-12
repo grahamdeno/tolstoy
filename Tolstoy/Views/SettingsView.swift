@@ -75,7 +75,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Claude API key")
                 } footer: {
-                    Text("Stored in this iPhone's Keychain. Only used to send page images to Anthropic for conversion. Usage is billed to your Anthropic account.")
+                    Text("Stored in this iPhone's Keychain. Used only for requests to Anthropic: converting pages, talking with an author or Jung, the shadow study, story so far, finding chapters and sorting shelves. Usage is billed to your Anthropic account.")
                 }
 
                 Section {
@@ -142,7 +142,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Page images go to Anthropic only to be turned into text. When you talk with an author or Carl Jung, or do a shadow study, the book text and your messages go to Anthropic to answer you. Sorting your library sends titles and short openings. Story so far sends only the pages you have reached. Your books, their text, your highlights, your listening and your reading time stay on this iPhone, and in your iPhone's own backup if iCloud Backup is on. There's no account, no tracking and no analytics.")
+                    Text("Page images go to Anthropic only to be turned into text. When you talk with an author or Carl Jung, or do a shadow study, the book text and your messages go to Anthropic to answer you. Sorting shelves, when you add books or tap Sort, sends titles and short openings. Story so far sends only the pages you have reached. Finding chapters with Claude, if you ask, sends the first words of each page. Your books, their text, your highlights, your listening and your reading time stay on this iPhone, and in your iPhone's own backup if iCloud Backup is on. There's no account, no tracking and no analytics.")
                         .font(.footnote)
                 } header: {
                     Text("Privacy")

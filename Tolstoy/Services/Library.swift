@@ -81,14 +81,25 @@ final class Library {
         try? store.saveNotes(list, for: bookID)
     }
 
-    /// The highlight covering this paragraph, if any.
-    func highlight(bookID: UUID, at position: ReadingPosition) -> ReadingNote? {
-        notes(for: bookID).first { $0.kind == .highlight && $0.position == position }
+    /// The highlight covering this paragraph, if any. The text must match too, so a page converted again
+    /// (whose paragraphs may shift) doesn't mark the wrong one.
+    func highlight(bookID: UUID, at position: ReadingPosition, text: String? = nil) -> ReadingNote? {
+        notes(for: bookID).first { $0.kind == .highlight && $0.position == position && (text == nil || $0.text == text) }
+    }
+
+    /// Where a note's passage is now: its saved spot, or the paragraph on that page with the same text
+    /// if the page was converted again.
+    func currentPosition(of note: ReadingNote, in bookID: UUID) -> ReadingPosition {
+        guard let text = book(id: bookID)?.pages[safe: note.position.page]?.text else { return note.position }
+        let chunks = TextChunker.chunks(from: text)
+        if chunks[safe: note.position.chunk] == note.text { return note.position }
+        if let i = chunks.firstIndex(of: note.text) { return ReadingPosition(page: note.position.page, chunk: i) }
+        return note.position
     }
 
     /// Highlights or un-highlights a paragraph.
     func toggleHighlight(bookID: UUID, at position: ReadingPosition, text: String) {
-        if let existing = highlight(bookID: bookID, at: position) {
+        if let existing = highlight(bookID: bookID, at: position, text: text) {
             removeNote(existing.id, from: bookID)
         } else {
             addNote(ReadingNote(kind: .highlight, position: position, text: text), to: bookID)
@@ -107,6 +118,96 @@ final class Library {
         let pool = books.filter { finishedIDs.isEmpty || finishedIDs.contains($0.id) }
             .flatMap { book in notes(for: book.id).filter { $0.kind == .highlight }.map { (book.id, $0) } }
         return Array(pool.shuffled().prefix(count)).map { RevisitPick(bookID: $0.0, note: $0.1) }
+    }
+
+    // MARK: Chapters and sections
+
+    @ObservationIgnored private var chapterMaps: [UUID: ChapterMap] = [:]
+    /// Each page's heading, remembered by page and text length, so only newly converted pages are scanned.
+    @ObservationIgnored private var headingCache: [UUID: [Int: (length: Int, heading: String?)]] = [:]
+    @ObservationIgnored private var sectionCache: [UUID: (signature: String, sections: [BookSection])] = [:]
+    /// Changes when chapters are found or replaced, so views redraw.
+    private(set) var chaptersVersion = 0
+
+    /// A scanned book's chapters. Headings are looked for on the phone, and looked for again as more pages convert,
+    /// unless Claude found them (those are kept until the reader asks again). EPUBs already come in chapters.
+    func chapterMap(for bookID: UUID) -> ChapterMap? {
+        guard let book = book(id: bookID), !isEPUB(bookID) else { return nil }
+        let current = chapterMaps[bookID] ?? store.loadChapters(for: bookID)
+        if let current, current.source != .found || current.convertedCount == book.convertedCount {
+            chapterMaps[bookID] = current
+            return current
+        }
+        var cache = headingCache[bookID] ?? [:]
+        let chapters = ChapterFinder.find(in: book) { page in
+            guard let text = page.text else { return nil }
+            if let hit = cache[page.index], hit.length == text.utf8.count { return hit.heading }
+            let heading = ChapterFinder.pageHeading(text)
+            cache[page.index] = (text.utf8.count, heading)
+            return heading
+        }
+        headingCache[bookID] = cache
+        let map = ChapterMap(chapters: chapters, source: .found, convertedCount: book.convertedCount)
+        chapterMaps[bookID] = map
+        if map.chapters != current?.chapters || current == nil { try? store.saveChapters(map, for: bookID) }
+        return map
+    }
+
+    /// The reader prefers pages: keep this book listed by page until they ask for chapters again.
+    func usePages(for bookID: UUID) {
+        guard let book = book(id: bookID) else { return }
+        let map = ChapterMap(chapters: [], source: .pages, convertedCount: book.convertedCount)
+        chapterMaps[bookID] = map
+        try? store.saveChapters(map, for: bookID)
+        chaptersVersion += 1
+    }
+
+    /// Looks for chapter headings on the phone again, replacing Claude's chapters or the choice of pages.
+    func findChaptersAgain(for bookID: UUID) {
+        let map = ChapterMap(chapters: [], source: .found, convertedCount: -1)
+        chapterMaps[bookID] = map
+        try? store.saveChapters(map, for: bookID)
+        chaptersVersion += 1
+    }
+
+    /// How many real chapters there are (not counting the opening pages before the first one).
+    func chapterCount(for bookID: UUID) -> Int {
+        sections(for: bookID).filter { $0.title != BookSections.openingTitle }.count
+    }
+
+    func hasChapters(_ bookID: UUID) -> Bool { (chapterMap(for: bookID)?.chapters.count ?? 0) >= 2 }
+
+    /// "chapter" when the book has chapters (found, or an EPUB), otherwise "page".
+    func sectionWord(for bookID: UUID) -> String {
+        isEPUB(bookID) || hasChapters(bookID) ? "chapter" : "page"
+    }
+
+    /// The book's chapters, or one section per page when none are known.
+    func sections(for bookID: UUID) -> [BookSection] {
+        _ = chaptersVersion
+        guard let book = book(id: bookID) else { return [] }
+        let map = chapterMap(for: bookID)
+        let signature = "\(book.pageCount)|\(map?.convertedCount ?? -1)|\(map?.chapters.count ?? 0)|\(map?.source.rawValue ?? "")|\(chaptersVersion)"
+        if let cached = sectionCache[bookID], cached.signature == signature { return cached.sections }
+        let made = BookSections.make(pageCount: book.pageCount, chapters: map?.chapters ?? [], unit: unitName(for: bookID))
+        sectionCache[bookID] = (signature, made)
+        return made
+    }
+
+    /// The section holding a page, and its place in the list.
+    func section(for bookID: UUID, page: Int) -> (index: Int, section: BookSection)? {
+        let list = sections(for: bookID)
+        guard let i = BookSections.index(of: page, in: list) else { return nil }
+        return (i, list[i])
+    }
+
+    /// Saves chapters Claude found. An empty list leaves the current chapters alone.
+    func setClaudeChapters(_ chapters: [BookChapter], for bookID: UUID) {
+        guard let book = book(id: bookID), chapters.count >= 2 else { return }
+        let map = ChapterMap(chapters: chapters, source: .claude, convertedCount: book.convertedCount)
+        chapterMaps[bookID] = map
+        try? store.saveChapters(map, for: bookID)
+        chaptersVersion += 1
     }
 
     // MARK: Story so far
@@ -302,20 +403,30 @@ final class Library {
 
     /// Imports a PDF or an EPUB picked from Files.
     @discardableResult
-    func importFile(from url: URL) throws -> Book {
-        if url.pathExtension.lowercased() == "epub" { return try importEPUB(from: url) }
+    func importFile(from url: URL) async throws -> Book {
+        if url.pathExtension.lowercased() == "epub" { return try await importEPUB(from: url) }
         return try importPDF(from: url)
     }
 
     /// EPUBs already hold their text: every chapter is ready at once, and nothing goes to Claude.
+    /// Reading, unzipping and saving pictures happen off the main thread so a large book doesn't freeze the screen.
     @discardableResult
-    func importEPUB(from url: URL) throws -> Book {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let data = try Data(contentsOf: url)
+    func importEPUB(from url: URL) async throws -> Book {
         let id = UUID()
+        let store = self.store
+        let (data, content) = try await Task.detached(priority: .userInitiated) { () throws -> (Data, EPUBReader.Content) in
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let data = try Data(contentsOf: url)
+            do {
+                let content = try EPUBReader.read(data) { image in try? store.saveFigure(image, bookID: id) }
+                return (data, content)
+            } catch {
+                try? store.delete(id: id)
+                throw error
+            }
+        }.value
         do {
-            let content = try EPUBReader.read(data) { [store] image in try? store.saveFigure(image, bookID: id) }
             let title = content.title ?? url.deletingPathExtension().lastPathComponent
             var book = Book(id: id, title: title, pageCount: content.chapters.count)
             for (i, text) in content.chapters.enumerated() { book.pages[i].text = text }
@@ -329,7 +440,15 @@ final class Library {
         }
     }
 
-    func isEPUB(_ bookID: UUID) -> Bool { store.isEPUB(bookID) }
+    func isEPUB(_ bookID: UUID) -> Bool {
+        if let known = epubCache[bookID] { return known }
+        let value = store.isEPUB(bookID)
+        epubCache[bookID] = value
+        return value
+    }
+
+    /// Whether each book is an EPUB, remembered so redraws don't check the disk every time.
+    @ObservationIgnored private var epubCache: [UUID: Bool] = [:]
 
     /// "Chapter" for EPUBs, "Page" for PDFs.
     func unitName(for bookID: UUID) -> String { isEPUB(bookID) ? "Chapter" : "Page" }
@@ -453,6 +572,10 @@ final class Library {
             try? store.saveRecents(lastOpened)
         }
         notesByBook.removeValue(forKey: bookID)
+        chapterMaps.removeValue(forKey: bookID)
+        headingCache.removeValue(forKey: bookID)
+        sectionCache.removeValue(forKey: bookID)
+        epubCache.removeValue(forKey: bookID)
         if activity.finished.removeValue(forKey: bookID.uuidString) != nil {
             try? store.saveActivity(activity)
         }

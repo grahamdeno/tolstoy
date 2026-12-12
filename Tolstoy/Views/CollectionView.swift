@@ -82,17 +82,19 @@ struct CollectionView: View {
             }
         }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf, .epub], allowsMultipleSelection: true) { result in
-            let outcome = ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
-            for book in outcome.added {
-                switch filter {
-                case .shelf(let id): library.move(bookID: book.id, toShelf: id)
-                case .kind(let kind): library.setKind(kind, for: book.id)
-                case .all, .mostWanted: break
+            Task { @MainActor in
+                let outcome = await ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
+                for book in outcome.added {
+                    switch filter {
+                    case .shelf(let id): library.move(bookID: book.id, toShelf: id)
+                    case .kind(let kind): library.setKind(kind, for: book.id)
+                    case .all, .mostWanted: break
+                    }
                 }
+                if outcome.added.count == 1, let only = outcome.added.first { openedBookID = only.id }
+                shelfSuggestions.suggest(for: outcome.added.map(\.id))
+                importNotice = outcome.notice
             }
-            if outcome.added.count == 1, let only = outcome.added.first { openedBookID = only.id }
-            shelfSuggestions.suggest(for: outcome.added.map(\.id))
-            importNotice = outcome.notice
         }
         .sheet(isPresented: $addingToShelf) {
             if let shelfID { AddToShelfSheet(shelfID: shelfID) }
@@ -452,14 +454,15 @@ enum ImportRunner {
     }
 
     /// Imports the picked PDFs, queues them for conversion in the order picked, and reports any failures.
-    static func run(_ result: Result<[URL], Error>, library: Library, conversion: ConversionQueue, settings: AppSettings) -> Outcome {
+    @MainActor
+    static func run(_ result: Result<[URL], Error>, library: Library, conversion: ConversionQueue, settings: AppSettings) async -> Outcome {
         switch result {
         case .success(let urls):
             var added: [Book] = []
             var failures: [LibraryView.ImportSummary.Failure] = []
             for url in urls {
                 do {
-                    added.append(try library.importFile(from: url))
+                    added.append(try await library.importFile(from: url))
                 } catch {
                     failures.append(.init(fileName: url.lastPathComponent, reason: error.localizedDescription))
                 }

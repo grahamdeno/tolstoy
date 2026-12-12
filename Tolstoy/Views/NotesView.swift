@@ -93,7 +93,7 @@ struct NotesView: View {
     }
 
     private func play(_ note: ReadingNote) {
-        player.play(bookID: bookID, from: note.position)
+        player.play(bookID: bookID, from: library.currentPosition(of: note, in: bookID))
         dismiss()
     }
 }
@@ -125,14 +125,14 @@ private struct NoteRow: View {
                 }
 
             HStack(spacing: 8) {
-                Button("Play", action: play).buttonStyle(.bordered).frame(minHeight: 44)
-                Button("Ask about it", action: ask).buttonStyle(.bordered).frame(minHeight: 44)
+                Button("Play", action: play).buttonStyle(.bordered).controlSize(.large)
+                Button("Ask about it", action: ask).buttonStyle(.bordered).controlSize(.large)
                 ShareLink(item: QuoteCardImage(text: note.text, bookTitle: titleHint),
                           preview: SharePreview("Quote card", image: Image(systemName: "quote.opening"))) {
                     Text("Quote card")
                 }
                 .buttonStyle(.bordered)
-                .frame(minHeight: 44)
+                .controlSize(.large)
             }
             .font(.subheadline.weight(.semibold))
         }

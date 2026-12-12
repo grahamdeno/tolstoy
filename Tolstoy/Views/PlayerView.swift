@@ -23,8 +23,8 @@ struct CoverBackdrop: View {
             // Dark enough at the top that light text stays readable even over a white scanned page.
             LinearGradient(
                 stops: [
-                    .init(color: Theme.ground.opacity(0.7), location: 0),
-                    .init(color: Theme.ground.opacity(0.85), location: 0.4),
+                    .init(color: Theme.ground.opacity(0.84), location: 0),
+                    .init(color: Theme.ground.opacity(0.9), location: 0.4),
                     .init(color: Theme.ground, location: 0.68),
                 ],
                 startPoint: .top, endPoint: .bottom
@@ -49,13 +49,20 @@ struct MiniPlayer: View {
     private var playing: Bool { active && player.isPlaying }
     private var position: ReadingPosition { active ? player.position : book.position }
 
+    private var placeLabel: String {
+        if library.hasChapters(book.id), let found = library.section(for: book.id, page: position.page) {
+            return found.section.title
+        }
+        return "\(library.unitName(for: book.id)) \(position.page + 1)"
+    }
+
     var body: some View {
         HStack(spacing: 10) {
             Button(action: openPlayer) {
                 HStack(spacing: 12) {
                     BookCover(title: book.title, pdfURL: library.pdfURL(for: book.id), width: 36)
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("\(book.title) · \(library.unitName(for: book.id)) \(position.page + 1)")
+                        Text("\(book.title) · \(placeLabel)")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.ink)
                             .lineLimit(1)
@@ -67,7 +74,7 @@ struct MiniPlayer: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Open the player. \(book.title), \(library.unitName(for: book.id)) \(position.page + 1)")
+            .accessibilityLabel("Open the player. \(book.title), \(placeLabel)")
 
             Button {
                 if active { player.skipParagraphs(-1) }
@@ -141,12 +148,24 @@ struct PlayerView: View {
 
     private var active: Bool { player.isActive(for: bookID) }
     private func position(_ book: Book) -> ReadingPosition { active ? player.position : book.position }
-    private func unit(_ book: Book) -> String { library.unitName(for: bookID) }
+    private func unit(_ book: Book) -> String { library.sectionWord(for: bookID).capitalized }
+
+    /// "Chapter 5 of 28 · page 412 of 1,296", not counting the opening pages as a chapter.
+    private func chapterLine(found: (index: Int, section: BookSection), page: Int, pageCount: Int) -> String {
+        let pageText = "page \(page + 1) of \(pageCount)"
+        if found.section.title == BookSections.openingTitle { return pageText.capitalized }
+        let hasOpening = library.sections(for: bookID).first?.title == BookSections.openingTitle
+        let number = found.index + (hasOpening ? 0 : 1)
+        return "Chapter \(number) of \(library.chapterCount(for: bookID)) · \(pageText)"
+    }
 
     private func content(_ book: Book) -> some View {
         let here = position(book)
-        let times = ListeningTime.estimate(book: book, at: here, speed: settings.speedMultiplier)
-        let chunkCount = book.pages[safe: here.page]?.text.map { TextChunker.chunks(from: $0).count } ?? 0
+        let found = library.section(for: bookID, page: here.page)
+        let span = found?.section.pages ?? here.page...here.page
+        let times = ListeningTime.estimate(book: book, at: here, speed: settings.speedMultiplier, section: span)
+        let layout = SectionScrub.layout(book: book, pages: span)
+        let chaptered = library.hasChapters(bookID)
 
         return ZStack {
             CoverBackdrop(bookID: bookID, title: book.title)
@@ -158,11 +177,20 @@ struct PlayerView: View {
                         .padding(.top, 4)
 
                     VStack(spacing: 8) {
-                        Text("\(unit(book)) \(here.page + 1) of \(book.pageCount)")
+                        Text(chaptered ? (found?.section.title ?? "") : "\(library.unitName(for: bookID)) \(here.page + 1) of \(book.pageCount)")
                             .font(.title3.weight(.bold))
                             .foregroundStyle(Theme.ink)
+                            .multilineTextAlignment(.center)
                             .accessibilityAddTraits(.isHeader)
-                        liveText(book, at: here)
+                        if chaptered, let found {
+                            Text(chapterLine(found: found, page: here.page, pageCount: book.pageCount))
+                                .font(.footnote)
+                                .foregroundStyle(Theme.secondary)
+                        }
+                        LiveSentence(bookID: bookID, here: here) {
+                            dismiss()
+                            onReadAlong?()
+                        }
                         if active, let notice = player.notice {
                             Text(notice)
                                 .font(.footnote)
@@ -172,7 +200,7 @@ struct PlayerView: View {
                     }
 
                     pills
-                    scrubber(book, here: here, count: chunkCount, times: times)
+                    scrubber(book, here: here, layout: layout, times: times)
                     controls(book)
                     bottomRow(book)
                 }
@@ -247,35 +275,6 @@ struct PlayerView: View {
         .padding(.top, 8)
     }
 
-    @ViewBuilder
-    private func liveText(_ book: Book, at here: ReadingPosition) -> some View {
-        let text: AttributedString? = {
-            if active, let spoken = player.spokenText {
-                return ReadAlong.attributed(spoken, current: player.spokenRange, mark: Theme.accent, ink: Theme.ground)
-            }
-            return library.passage(bookID: bookID, at: here).map { AttributedString($0) }
-        }()
-        if let text {
-            Button {
-                if let onReadAlong { dismiss(); onReadAlong() } else { dismiss() }
-            } label: {
-                VStack(spacing: 6) {
-                    Text(text)
-                        .font(.system(.callout, design: .serif))
-                        .foregroundStyle(Theme.ink.opacity(0.9))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(4)
-                    Text("Read along")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Read along")
-            .accessibilityHint("Opens the text, following the voice")
-        }
-    }
-
     private var pills: some View {
         HStack(spacing: 8) {
             pill(systemImage: "list.bullet", label: "Contents") { sheet = .contents }
@@ -299,23 +298,25 @@ struct PlayerView: View {
         .accessibilityLabel(label ?? text ?? "")
     }
 
-    private func scrubber(_ book: Book, here: ReadingPosition, count: Int,
+    private func scrubber(_ book: Book, here: ReadingPosition, layout: [(page: Int, count: Int)],
                           times: (unitDone: Double, unitLeft: Double, bookLeft: Double)) -> some View {
-        VStack(spacing: 6) {
+        let count = layout.reduce(0) { $0 + $1.count }
+        let current = SectionScrub.offset(of: here, in: layout)
+        return VStack(spacing: 6) {
             if count > 1 {
                 Slider(
-                    value: Binding(get: { scrub ?? Double(min(here.chunk, count - 1)) }, set: { scrub = $0 }),
+                    value: Binding(get: { scrub ?? Double(min(current, count - 1)) }, set: { scrub = $0 }),
                     in: 0...Double(count - 1), step: 1,
                     onEditingChanged: { editing in
                         if !editing, let value = scrub {
-                            player.go(to: ReadingPosition(page: here.page, chunk: Int(value)), in: bookID)
+                            player.go(to: SectionScrub.position(at: Int(value), in: layout), in: bookID)
                             scrub = nil
                         }
                     }
                 )
                 .tint(Theme.accent)
                 .accessibilityLabel("Place in this \(unit(book).lowercased())")
-                .accessibilityValue("Paragraph \(Int(scrub ?? Double(here.chunk)) + 1) of \(count)")
+                .accessibilityValue("Paragraph \(Int(scrub ?? Double(current)) + 1) of \(count)")
             } else {
                 ProgressView(value: 0).tint(Theme.accent).accessibilityHidden(true)
             }
@@ -414,8 +415,10 @@ struct PlayerView: View {
         let target: ReadingPosition
         if paragraphs != 0 {
             target = SpeechPlayer.position(book: book, from: here, movingParagraphs: paragraphs)
+        } else if pages > 0 {
+            target = SpeechPlayer.nextSectionStart(in: library.sections(for: bookID), from: here) ?? here
         } else {
-            target = ReadingPosition(page: min(max(here.page + pages, 0), max(book.pageCount - 1, 0)), chunk: 0)
+            target = SpeechPlayer.previousSectionStart(in: library.sections(for: bookID), from: here)
         }
         library.setPosition(bookID: bookID, position: target)
     }
@@ -429,6 +432,44 @@ struct PlayerView: View {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_800_000_000)
             withAnimation { saved = false }
+        }
+    }
+}
+
+/// The sentence being spoken with its current word lit. Its own view, so only it redraws word by word.
+private struct LiveSentence: View {
+    let bookID: UUID
+    let here: ReadingPosition
+    let open: () -> Void
+
+    @Environment(SpeechPlayer.self) private var player
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        let text: AttributedString? = {
+            if player.isActive(for: bookID), let spoken = player.spokenText {
+                return ReadAlong.attributed(spoken, current: player.spokenRange, mark: Theme.accent, ink: Theme.ground)
+            }
+            return library.passage(bookID: bookID, at: here).map { AttributedString($0) }
+        }()
+        if let text {
+            Button(action: open) {
+                VStack(spacing: 6) {
+                    Text(text)
+                        .font(.system(.callout, design: .serif))
+                        .foregroundStyle(Theme.ink.opacity(0.9))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(4)
+                    Text("Read along")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Read along")
+            .accessibilityHint("Opens the text, following the voice")
         }
     }
 }
@@ -457,4 +498,34 @@ struct AirPlayButton: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+}
+
+/// Maps the scrubber across a whole chapter: every paragraph of every converted page in it, in order.
+enum SectionScrub {
+    static func layout(book: Book, pages: ClosedRange<Int>) -> [(page: Int, count: Int)] {
+        pages.compactMap { i in
+            guard let text = book.pages[safe: i]?.text else { return nil }
+            return (i, max(ListeningTime.cachedParagraphs(in: text), 1))
+        }
+    }
+
+    static func offset(of position: ReadingPosition, in layout: [(page: Int, count: Int)]) -> Int {
+        var offset = 0
+        for entry in layout {
+            if entry.page == position.page { return offset + min(position.chunk, entry.count - 1) }
+            if entry.page > position.page { return offset }
+            offset += entry.count
+        }
+        return max(offset - 1, 0)
+    }
+
+    static func position(at offset: Int, in layout: [(page: Int, count: Int)]) -> ReadingPosition {
+        var left = max(offset, 0)
+        for entry in layout {
+            if left < entry.count { return ReadingPosition(page: entry.page, chunk: left) }
+            left -= entry.count
+        }
+        guard let last = layout.last else { return .start }
+        return ReadingPosition(page: last.page, chunk: last.count - 1)
+    }
 }

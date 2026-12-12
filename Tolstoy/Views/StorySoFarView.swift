@@ -75,10 +75,13 @@ struct StorySoFarCard: View {
             }
 
             if !working, let label = buttonLabel {
-                Button(label) { refresh() }
-                    .font(.subheadline.weight(.semibold))
-                    .frame(minHeight: 44)
-                    .disabled(!settings.hasAPIKey)
+                Button { refresh() } label: {
+                    Text(label)
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .disabled(!settings.hasAPIKey)
                 if !settings.hasAPIKey {
                     Text("Add your Claude API key in Settings to use this.")
                         .font(.footnote)
@@ -100,10 +103,12 @@ struct StorySoFarCard: View {
 
     private var unit: String { library.unitName(for: bookID) }
 
-    private var here: Int {
-        guard let book = library.book(id: bookID) else { return 0 }
-        return player.isActive(for: bookID) ? player.position.page : book.position.page
+    private var herePosition: ReadingPosition {
+        guard let book = library.book(id: bookID) else { return .start }
+        return player.isActive(for: bookID) ? player.position : book.position
     }
+
+    private var here: Int { herePosition.page }
 
     private var buttonLabel: String? {
         guard let book = library.book(id: bookID), book.convertedCount > 0 else { return nil }
@@ -116,13 +121,13 @@ struct StorySoFarCard: View {
         guard let book = library.book(id: bookID), let key = Keychain.readAPIKey() else { return }
         working = true
         error = nil
-        let through = here
+        let through = herePosition
         let unitName = unit
         let client = ClaudeChat(apiKey: key, model: settings.model)
         task = Task { @MainActor in
             defer { working = false }
             do {
-                let result = try await client.storySoFar(book: book, throughPage: through, unit: unitName)
+                let result = try await client.storySoFar(book: book, through: through, unit: unitName)
                 library.saveStorySoFar(result, for: bookID)
                 recap = result
                 UIAccessibility.post(notification: .announcement, argument: "Story so far is ready")

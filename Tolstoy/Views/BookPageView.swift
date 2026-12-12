@@ -34,7 +34,8 @@ struct BookPageView: View {
 
     private func content(_ book: Book) -> some View {
         let position = here(book)
-        let times = ListeningTime.estimate(book: book, at: position, speed: settings.speedMultiplier)
+        let span = library.section(for: bookID, page: position.page)?.section.pages
+        let times = ListeningTime.estimate(book: book, at: position, speed: settings.speedMultiplier, section: span)
         return ZStack {
             CoverBackdrop(bookID: bookID, title: book.title)
             ScrollView {
@@ -163,13 +164,13 @@ struct BookPageView: View {
             } else if conversion.isConverting(bookID) {
                 Button("Pause converting") { conversion.stop() }
                     .buttonStyle(.bordered)
-                    .frame(minHeight: 44)
+                    .controlSize(.large)
             } else if conversion.isWaiting(bookID) {
                 Text("In line to convert.").font(.footnote).foregroundStyle(Theme.secondary)
             } else if conversion.isRunning {
                 Button("Convert after the current book") { conversion.enqueue([bookID]) }
                     .buttonStyle(.bordered)
-                    .frame(minHeight: 44)
+                    .controlSize(.large)
             } else {
                 Button(book.convertedCount == 0 ? "Convert pages" : "Continue converting") {
                     conversion.start(bookID: bookID)
@@ -184,9 +185,15 @@ struct BookPageView: View {
 
     private func progress(_ book: Book, position: ReadingPosition, bookLeft: Double) -> some View {
         let fraction = Double(position.page + 1) / Double(max(book.pageCount, 1))
+        let place: String = {
+            if library.hasChapters(bookID), let found = library.section(for: bookID, page: position.page) {
+                return "\(found.section.title) · page \(position.page + 1)"
+            }
+            return "\(unit) \(position.page + 1) of \(book.pageCount)"
+        }()
         return VStack(spacing: 8) {
             HStack {
-                Text("\(unit) \(position.page + 1) of \(book.pageCount)")
+                Text(place).lineLimit(2)
                 Spacer()
                 Text("\(Int((fraction * 100).rounded()))% · about \(ListeningTime.label(bookLeft)) left")
             }
@@ -254,30 +261,38 @@ struct BookPageView: View {
     }
 
     private func contentsPreview(_ book: Book, position: ReadingPosition) -> some View {
-        let start = max(0, position.page - 1)
-        let end = min(book.pageCount - 1, start + 2)
-        return VStack(alignment: .leading, spacing: 0) {
+        let sections = library.sections(for: bookID)
+        let now = BookSections.index(of: position.page, in: sections) ?? 0
+        guard !sections.isEmpty else { return AnyView(EmptyView()) }
+        let start = max(0, now - 1)
+        let end = min(sections.count - 1, start + 2)
+        return AnyView(VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Contents").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
                 Spacer()
-                Button("All \(book.pageCount)") { showContents = true }
-                    .font(.subheadline.weight(.semibold))
-                    .frame(minHeight: 44)
+                Button { showContents = true } label: {
+                    Text("All \(library.hasChapters(bookID) ? library.chapterCount(for: bookID) : sections.count)")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
             }
             ForEach(start...max(start, end), id: \.self) { index in
-                let isNow = index == position.page
+                let section = sections[index]
+                let isNow = index == now
+                let converted = section.pages.contains { book.pages[safe: $0]?.text != nil }
                 Button {
-                    if book.pages[index].text != nil {
-                        player.go(to: ReadingPosition(page: index, chunk: 0), in: bookID)
-                    }
+                    if converted { player.go(to: ReadingPosition(page: section.pages.lowerBound, chunk: 0), in: bookID) }
                 } label: {
                     HStack(spacing: 10) {
                         RoundedRectangle(cornerRadius: 2)
                             .fill(isNow ? Theme.accent : .clear)
                             .frame(width: 4, height: 20)
-                        Text("\(unit) \(index + 1)").foregroundStyle(index < position.page ? Theme.secondary : Theme.ink)
+                        Text(section.title)
+                            .foregroundStyle(index < now ? Theme.secondary : Theme.ink)
+                            .lineLimit(2)
                         Spacer()
-                        Text(rowDetail(book, index: index, now: position.page))
+                        Text(rowDetail(book, section: section, index: index, now: now))
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(isNow ? Theme.accent : Theme.secondary)
                     }
@@ -287,19 +302,22 @@ struct BookPageView: View {
                 .buttonStyle(.plain)
                 .overlay(alignment: .top) { Rectangle().fill(Theme.hairline.opacity(0.35)).frame(height: 1) }
             }
-        }
+        })
     }
 
-    private func rowDetail(_ book: Book, index: Int, now: Int) -> String {
-        guard let text = book.pages[index].text else { return "Not converted yet" }
+    private func rowDetail(_ book: Book, section: BookSection, index: Int, now: Int) -> String {
+        guard section.pages.contains(where: { book.pages[safe: $0]?.text != nil }) else { return "Not converted yet" }
         if index < now { return "Heard" }
         if index == now { return "Now" }
-        return ListeningTime.label(ListeningTime.seconds(words: ListeningTime.words(in: text), speed: settings.speedMultiplier))
+        let words = section.pages.reduce(0) { $0 + (book.pages[safe: $1]?.text.map(ListeningTime.cachedWords) ?? 0) }
+        return ListeningTime.label(ListeningTime.seconds(words: words, speed: settings.speedMultiplier))
     }
 
     /// Offers the shadow study the first time a book is opened, once its chapters can be known.
     private func offerShadowStudyIfNew(_ book: Book) {
         guard library.shadowStudy(for: bookID) == nil else { return }
+        // Only books get the offer; letters and other documents don't have chapters to guess.
+        guard library.kind(of: book) == .book else { return }
         let ready = library.isEPUB(bookID) ? book.pageCount > 1 : book.convertedCount >= min(5, book.pageCount)
         guard ready else { return }
         library.saveShadowStudy(ShadowStudy(), for: bookID)
