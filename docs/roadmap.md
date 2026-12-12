@@ -416,7 +416,8 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 
 - **Audiobook import (story).** As a reader, I want to add DRM-free audiobooks (.m4b, .mp3) from Files and hear
   them in their narrator's voice, with the same player (chapters, speed, sleep timer, widget, Lock Screen).
-  Nothing leaves the phone. Torrents are not supported. Approved 2026-12-12.
+  Nothing about audiobooks leaves the phone (they're left out of shelf sorting). Torrents are not supported.
+  Approved 2026-12-12.
 - **Pair an audiobook with its ebook or PDF (story).** As a reader who has a book both ways, I want them joined as
   one book, so I can switch between the narrator and the text without losing my place.
   - Given an audiobook and an ebook with the same title, when I import the second, then I'm offered pairing, not

@@ -20,11 +20,15 @@ enum Backup {
     }
 
     enum BackupError: LocalizedError {
-        case notABackup, noAccess
+        case notABackup, noAccess, emptyLibrary, unreadableLibrary, incomplete(found: Int, expected: Int)
         var errorDescription: String? {
             switch self {
             case .notABackup: return "That folder isn't a Tolstoy backup. Choose the folder named \"Tolstoy Backup\"."
             case .noAccess: return "Tolstoy can't open that folder any more. Choose it again in Settings."
+            case .emptyLibrary: return "Your library is empty, so there's nothing to back up. An existing backup is left as it is."
+            case .unreadableLibrary: return "Tolstoy couldn't read your library's files, so the backup was left as it is."
+            case .incomplete(let found, let expected):
+                return "The backup has \(found) of its \(expected) items on this iPhone. If it's in iCloud Drive, open the folder in Files to download it, then try again."
             }
         }
     }
@@ -35,24 +39,35 @@ enum Backup {
     /// and files no longer in the library are removed from the backup folder (only inside Tolstoy Backup).
     static func backUp(root: URL, into destination: URL, appVersion: String, now: Date = Date()) throws -> Report {
         let fm = FileManager.default
-        let target = destination.appendingPathComponent(folderName, isDirectory: true)
-        try fm.createDirectory(at: target, withIntermediateDirectories: true)
+        // Never mirror an empty or unreadable library over a backup: that would delete the backup.
+        let books = bookCount(in: root)
+        guard books > 0 else { throw BackupError.emptyLibrary }
         let source = files(under: root)
+        guard !source.isEmpty else { throw BackupError.unreadableLibrary }
+        // Picking the "Tolstoy Backup" folder itself backs up into it, not into a second one inside it.
+        let target = destination.lastPathComponent == folderName ? destination : destination.appendingPathComponent(folderName, isDirectory: true)
+        try fm.createDirectory(at: target, withIntermediateDirectories: true)
         let existing = files(under: target)
         var copied = 0, removed = 0
         for (path, info) in source {
             let to = target.appendingPathComponent(path)
             if let old = existing[path], old.size == info.size, old.modified >= info.modified { continue }
             try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if fm.fileExists(atPath: to.path) { try fm.removeItem(at: to) }
-            try fm.copyItem(at: root.appendingPathComponent(path), to: to)
+            // Copy beside it first, so a failed copy (a full iCloud Drive) never loses the file already backed up.
+            let temp = to.deletingLastPathComponent().appendingPathComponent(".\(to.lastPathComponent).copying")
+            if fm.fileExists(atPath: temp.path) { try fm.removeItem(at: temp) }
+            try fm.copyItem(at: root.appendingPathComponent(path), to: temp)
+            if fm.fileExists(atPath: to.path) {
+                _ = try fm.replaceItemAt(to, withItemAt: temp)
+            } else {
+                try fm.moveItem(at: temp, to: to)
+            }
             copied += 1
         }
         for path in existing.keys where source[path] == nil && path != markerName {
             try? fm.removeItem(at: target.appendingPathComponent(path))
             removed += 1
         }
-        let books = bookCount(in: root)
         let marker = Marker(date: now, books: books, appVersion: appVersion)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -79,13 +94,19 @@ enum Backup {
     /// never deleted, so a wrong restore can be undone.
     @discardableResult
     static func restore(from backupFolder: URL, root: URL, now: Date = Date()) throws -> URL {
-        guard let (folder, _) = marker(in: backupFolder) else { throw BackupError.notABackup }
+        guard let (folder, marker) = marker(in: backupFolder) else { throw BackupError.notABackup }
         let fm = FileManager.default
         let parent = root.deletingLastPathComponent()
         let staging = parent.appendingPathComponent("Books restoring", isDirectory: true)
         if fm.fileExists(atPath: staging.path) { try fm.removeItem(at: staging) }
         try fm.copyItem(at: folder, to: staging)
         try? fm.removeItem(at: staging.appendingPathComponent(markerName))
+        // A backup not fully downloaded from iCloud Drive would restore fewer books: stop before changing anything.
+        let found = bookCount(in: staging)
+        guard found >= marker.books else {
+            try? fm.removeItem(at: staging)
+            throw BackupError.incomplete(found: found, expected: marker.books)
+        }
         let stamp = ISO8601DateFormatter().string(from: now).replacingOccurrences(of: ":", with: "-")
         let aside = parent.appendingPathComponent("Books before restore \(stamp)", isDirectory: true)
         if fm.fileExists(atPath: root.path) { try fm.moveItem(at: root, to: aside) }
@@ -111,14 +132,15 @@ enum Backup {
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
         guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys,
                                                           options: [.skipsHiddenFiles]) else { return [:] }
-        let base = folder.standardizedFileURL.path
+        // Relative paths come from path components, so /var and /private/var spellings of the same folder agree.
+        let base = folder.resolvingSymlinksInPath().standardizedFileURL.pathComponents
         var result: [String: FileInfo] = [:]
         for case let url as URL in walker {
             guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
-            var path = url.standardizedFileURL.path
-            guard path.hasPrefix(base) else { continue }
-            path.removeFirst(base.count)
-            while path.hasPrefix("/") { path.removeFirst() }
+            let parts = url.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+            guard parts.count > base.count, Array(parts.prefix(base.count)) == base else { continue }
+            let path = parts.dropFirst(base.count).joined(separator: "/")
+            if path.hasSuffix(".copying") { continue }
             result[path] = FileInfo(size: values.fileSize ?? 0, modified: values.contentModificationDate ?? .distantPast)
         }
         return result
@@ -168,8 +190,10 @@ final class BackupRunner {
         folderName = defaults.string(forKey: Keys.name)
     }
 
-    /// Remembers a folder the reader picked, then backs up into it.
-    func choose(folder: URL, library: Library) {
+    /// Remembers a folder the reader picked. If it already holds a backup, nothing is written: the reader chooses to
+    /// restore from it or replace it (returned here). Otherwise it backs up into it.
+    @discardableResult
+    func choose(folder: URL, library: Library) -> Backup.Marker? {
         let scoped = folder.startAccessingSecurityScopedResource()
         defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
         if let data = try? folder.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) {
@@ -177,17 +201,20 @@ final class BackupRunner {
             defaults.set(folder.lastPathComponent, forKey: Keys.name)
             folderName = folder.lastPathComponent
         }
+        if let found = Backup.marker(in: folder) { return found.marker }
         backUpNow(library: library)
+        return nil
     }
 
     func backUpIfDue(library: Library) {
-        guard weekly, hasFolder, !isWorking, Backup.isDue(last: lastBackup) else { return }
+        guard weekly, hasFolder, !isWorking, !library.books.isEmpty, Backup.isDue(last: lastBackup) else { return }
         backUpNow(library: library)
     }
 
     func backUpNow(library: Library) {
-        guard !isWorking, let folder = resolvedFolder() else {
-            if !hasFolder { lastError = nil } else { lastError = Backup.BackupError.noAccess.localizedDescription }
+        guard !isWorking else { return }
+        guard let folder = resolvedFolder() else {
+            lastError = hasFolder ? Backup.BackupError.noAccess.localizedDescription : nil
             return
         }
         isWorking = true
@@ -213,9 +240,15 @@ final class BackupRunner {
     }
 
     /// Restores from a folder the reader picked. Listening and converting must be stopped first.
+    private(set) var isRestoring = false
+
     func restore(from folder: URL, library: Library) async -> String? {
         isWorking = true
-        defer { isWorking = false }
+        isRestoring = true
+        defer {
+            isWorking = false
+            isRestoring = false
+        }
         let root = library.store.root
         let result = await Task.detached(priority: .userInitiated) { () -> Result<URL, Error> in
             let scoped = folder.startAccessingSecurityScopedResource()

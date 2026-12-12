@@ -133,7 +133,8 @@ final class ShelfSuggestionQueue {
         let pendingIDs = Set(pending.flatMap(\.bookIDs))
         let candidates = (bookIDs.map { ids in library.shelfBooks.filter { ids.contains($0.id) } } ?? library.shelfBooks)
             .filter { book in
-                library.shelf(containing: book.id) == nil
+                // Audiobooks never leave the phone, so they aren't sent for sorting.
+                !library.isAudio(book.id) && library.shelf(containing: book.id) == nil
                     && !pendingIDs.contains(book.id)
                     && (includeDeclined || !library.declinedShelfSuggestions.contains(book.id))
             }

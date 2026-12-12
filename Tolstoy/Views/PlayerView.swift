@@ -213,6 +213,7 @@ struct PlayerView: View {
                         } else if library.pairedText(forAudio: bookID) != nil, let onReadAlong {
                             Button {
                                 player.savePlaceNow()
+                                library.syncPairedText(fromAudio: bookID)
                                 dismiss()
                                 onReadAlong()
                             } label: {
@@ -656,6 +657,8 @@ extension View {
         self
             .scrollContentBackground(.hidden)
             .environment(\.glassSheet, true)
+            // The glass is dark in light and dark appearance alike, so the text is set for dark.
+            .environment(\.colorScheme, .dark)
             .presentationBackground { BookSheetBackdrop(bookID: bookID) }
             .presentationCornerRadius(28)
     }

@@ -16,8 +16,18 @@ struct SettingsView: View {
     @Environment(BackupRunner.self) private var backup
     @Environment(Library.self) private var library
     @Environment(SpeechPlayer.self) private var player
-    @State private var pickingBackupFolder = false
-    @State private var pickingRestoreFolder = false
+    @State private var picking: FolderPick?
+    @State private var foundBackup: FoundBackup?
+
+    /// One folder picker, for either choosing where backups go or restoring from one.
+    enum FolderPick { case backup, restore }
+
+    /// The chosen backup folder already holds a backup: restore from it, or replace it.
+    struct FoundBackup: Identifiable {
+        let id = UUID()
+        let folder: URL
+        let marker: Backup.Marker
+    }
     @State private var restoreCandidate: RestoreCandidate?
     @State private var restoreMessage: String?
 
@@ -182,18 +192,18 @@ struct SettingsView: View {
 
                 Section {
                     if backup.hasFolder {
-                        Button(backup.isWorking ? "Backing up…" : "Back up now") { backup.backUpNow(library: library) }
+                        Button(backup.isWorking && !backup.isRestoring ? "Backing up…" : "Back up now") { backup.backUpNow(library: library) }
                             .disabled(backup.isWorking)
                             .frame(minHeight: 44)
                         Toggle("Back up every week", isOn: Binding(get: { backup.weekly }, set: { backup.weekly = $0 }))
                             .frame(minHeight: 44)
-                        Button("Choose a different folder") { pickingBackupFolder = true }
+                        Button("Choose a different folder") { picking = .backup }
                             .frame(minHeight: 44)
                     } else {
-                        Button("Choose a backup folder") { pickingBackupFolder = true }
+                        Button("Choose a backup folder") { picking = .backup }
                             .frame(minHeight: 44)
                     }
-                    Button("Restore from a backup") { pickingRestoreFolder = true }
+                    Button("Restore from a backup") { picking = .restore }
                         .frame(minHeight: 44)
                         .disabled(backup.isWorking)
                     if let error = backup.lastError {
@@ -227,23 +237,58 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        .disabled(backup.isRestoring)
                 }
             }
             .sheet(isPresented: $showReading) { ReadingControls() }
             .sheet(item: $settingUp, onDismiss: { settings.refreshKeyState() }) { ClaudeSetupView(start: $0) }
-            .fileImporter(isPresented: $pickingBackupFolder, allowedContentTypes: [.folder]) { result in
-                if case .success(let folder) = result { backup.choose(folder: folder, library: library) }
-            }
-            .fileImporter(isPresented: $pickingRestoreFolder, allowedContentTypes: [.folder]) { result in
+            .fileImporter(isPresented: Binding(get: { picking != nil }, set: { if !$0 { picking = nil } }),
+                          allowedContentTypes: [.folder]) { result in
+                let purpose = picking
                 guard case .success(let folder) = result else { return }
-                let scoped = folder.startAccessingSecurityScopedResource()
-                defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
-                if let found = Backup.marker(in: folder) {
-                    restoreCandidate = RestoreCandidate(folder: folder, marker: found.marker)
-                } else {
-                    restoreMessage = Backup.BackupError.notABackup.localizedDescription
+                switch purpose {
+                case .backup:
+                    if let marker = backup.choose(folder: folder, library: library) {
+                        foundBackup = FoundBackup(folder: folder, marker: marker)
+                    }
+                case .restore, nil:
+                    let scoped = folder.startAccessingSecurityScopedResource()
+                    defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+                    if let found = Backup.marker(in: folder) {
+                        restoreCandidate = RestoreCandidate(folder: folder, marker: found.marker)
+                    } else {
+                        restoreMessage = Backup.BackupError.notABackup.localizedDescription
+                    }
                 }
             }
+            .alert(
+                "This folder already has a backup",
+                isPresented: Binding(get: { foundBackup != nil }, set: { if !$0 { foundBackup = nil } }),
+                presenting: foundBackup
+            ) { found in
+                Button("Restore from it") { restoreCandidate = RestoreCandidate(folder: found.folder, marker: found.marker) }
+                if !library.books.isEmpty {
+                    Button("Replace it with this library", role: .destructive) { backup.backUpNow(library: library) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { found in
+                Text("It's from \(found.marker.date.formatted(date: .abbreviated, time: .shortened)) and has \(found.marker.books) items. Nothing has been changed yet.")
+            }
+            .overlay {
+                if backup.isRestoring {
+                    ZStack {
+                        Color.black.opacity(0.55).ignoresSafeArea()
+                        VStack(spacing: 12) {
+                            ProgressView().controlSize(.large)
+                            Text("Restoring your library…").foregroundStyle(Theme.ink)
+                        }
+                        .padding(24)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .interactiveDismissDisabled(backup.isRestoring)
             .alert(
                 "Replace your library with this backup?",
                 isPresented: Binding(get: { restoreCandidate != nil }, set: { if !$0 { restoreCandidate = nil } }),

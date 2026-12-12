@@ -500,12 +500,20 @@ enum ImportRunner {
                 ImportNotice(title: urls.count > 1 ? "Some files weren't added" : "Couldn't add that file", message: $0)
             }
             var decisions: [ImportDecision] = []
-            for book in added {
-                if let other = library.pairCandidate(for: book.id) {
+            var paired = Set<UUID>()
+            for (i, book) in added.enumerated() {
+                // Each new book is compared with the library and the books added before it, never after it,
+                // so two copies in one batch make one decision, not two.
+                let later = Set(added[(i + 1)...].map(\.id))
+                let match = library.duplicate(of: book.id, ignoring: later)
+                if let match, match.identical {
+                    decisions.append(.duplicate(new: book.id, existing: match.existing, identical: true))
+                } else if !paired.contains(book.id), let other = library.pairCandidate(for: book.id, ignoring: later) {
                     let audio = library.isAudio(book.id) ? book.id : other
+                    paired.formUnion([book.id, other])
                     decisions.append(.pair(audio: audio, text: audio == book.id ? other : book.id))
-                } else if let match = library.duplicate(of: book.id) {
-                    decisions.append(.duplicate(new: book.id, existing: match.existing, identical: match.identical))
+                } else if let match {
+                    decisions.append(.duplicate(new: book.id, existing: match.existing, identical: false))
                 }
             }
             return Outcome(added: added, notice: notice, decisions: decisions)

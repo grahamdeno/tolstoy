@@ -162,8 +162,8 @@ final class Library {
         let (chapter, fraction) = PairedPlace.chapterAndFraction(at: audio.seconds, in: audio)
         let section = sections[min(chapter, sections.count - 1)]
         let target = PairedPlace.position(at: fraction, in: section.pages) { chunkCount(text, page: $0) }
-        guard target != text.position else { return }
-        setPosition(bookID: textID, position: target)
+        if target != text.position { setPosition(bookID: textID, position: target) }
+        guard audio.syncedTextPosition != target else { return }
         audio.syncedTextPosition = target
         audioCache[audioID] = .some(audio)
         try? store.saveAudioInfo(audio, for: audioID)
@@ -189,26 +189,26 @@ final class Library {
     }
 
     /// A book already in the library that this one could pair with: same title, one audio and one text.
-    func pairCandidate(for bookID: UUID) -> UUID? {
+    func pairCandidate(for bookID: UUID, ignoring: Set<UUID> = []) -> UUID? {
         guard let new = book(id: bookID), partner(of: bookID) == nil else { return nil }
         let newIsAudio = isAudio(bookID)
         return books.first { other in
-            other.id != bookID && TitleMatch.same(other.title, new.title)
+            other.id != bookID && !ignoring.contains(other.id) && TitleMatch.same(other.title, new.title)
                 && isAudio(other.id) != newIsAudio && partner(of: other.id) == nil
         }?.id
     }
 
     /// A book already in the library that this one duplicates: the identical file, or the same title in the same
     /// form (both audio, or both text). Identical wins.
-    func duplicate(of bookID: UUID) -> (existing: UUID, identical: Bool)? {
+    func duplicate(of bookID: UUID, ignoring: Set<UUID> = []) -> (existing: UUID, identical: Bool)? {
         guard let new = book(id: bookID) else { return nil }
         if let print = fingerprints[bookID],
-           let match = fingerprints.first(where: { $0.key != bookID && $0.value == print && book(id: $0.key) != nil }) {
+           let match = fingerprints.first(where: { $0.key != bookID && !ignoring.contains($0.key) && $0.value == print && book(id: $0.key) != nil }) {
             return (match.key, true)
         }
         let newIsAudio = isAudio(bookID)
         if let match = books.first(where: { other in
-            other.id != bookID && TitleMatch.same(other.title, new.title) && isAudio(other.id) == newIsAudio
+            other.id != bookID && !ignoring.contains(other.id) && TitleMatch.same(other.title, new.title) && isAudio(other.id) == newIsAudio
         }) {
             return (match.id, false)
         }
@@ -607,7 +607,7 @@ final class Library {
 
     func kind(of book: Book) -> LibraryKind {
         if let set = kindOverrides[book.id] { return set }
-        return isEPUB(book.id) ? .book : LibraryKind.guess(pageCount: book.pageCount)
+        return isEPUB(book.id) || isAudio(book.id) ? .book : LibraryKind.guess(pageCount: book.pageCount)
     }
 
     func setKind(_ kind: LibraryKind, for bookID: UUID) {

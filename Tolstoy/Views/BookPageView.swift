@@ -11,7 +11,12 @@ struct BookPageView: View {
     @Environment(SpeechPlayer.self) private var player
     @Environment(\.claudeAccess) private var claudeAccess
 
-    @State private var showPlayer = false
+    /// The book the full player is open on (the narrator's audiobook when that's what's playing).
+    @State private var playerTarget: PlayerTarget?
+
+    struct PlayerTarget: Identifiable {
+        let id: UUID
+    }
     @State private var readAlong = false
     @State private var chatOpen: ChatOpening?
     @State private var showShadowStudy = false
@@ -36,8 +41,7 @@ struct BookPageView: View {
     private var narratorID: UUID? { library.pairedAudio(forText: bookID) }
     /// The paired narrator is what's playing right now.
     private var narratorActive: Bool { narratorID.map { player.isActive(for: $0) } ?? false }
-    /// The book the full player shows: the narrator's when it's the one playing.
-    @State private var playerBookID: UUID?
+
     private func here(_ book: Book) -> ReadingPosition { active ? player.position : book.position }
     private var unit: String { library.unitName(for: bookID) }
     @State private var authorName: String?
@@ -128,8 +132,8 @@ struct BookPageView: View {
             // Closing the book page also closes the reader above it.
             BookView(bookID: bookID, onDeleted: { dismiss() })
         }
-        .fullScreenCover(isPresented: $showPlayer) {
-            PlayerView(bookID: playerBookID ?? bookID, onReadAlong: isAudio ? nil : { readAlong = true }, onDeleted: { dismiss() })
+        .fullScreenCover(item: $playerTarget) { target in
+            PlayerView(bookID: target.id, onReadAlong: isAudio ? nil : { readAlong = true }, onDeleted: { dismiss() })
                 .claudeAccessGate()
         }
         .sheet(item: $chatOpen) { opening in
@@ -157,8 +161,7 @@ struct BookPageView: View {
     // MARK: Pieces
 
     private func openPlayer(_ id: UUID) {
-        playerBookID = id
-        showPlayer = true
+        playerTarget = PlayerTarget(id: id)
     }
 
     private func metaLine(_ book: Book) -> String {

@@ -137,15 +137,18 @@ final class PairingAndDuplicateTests: XCTestCase {
         library.setFingerprint("abc", for: c.id)
         XCTAssertEqual(library.duplicate(of: c.id)?.existing, a.id)
         XCTAssertEqual(library.duplicate(of: c.id)?.identical, true, "same file whatever its name")
+        XCTAssertNil(library.duplicate(of: c.id, ignoring: [a.id]), "books added later in the same batch are ignored")
         library.delete(bookID: a.id)
         XCTAssertNil(library.duplicate(of: c.id))
     }
 
     func testLossMessageNamesWhatGoes() throws {
         let store = BookStore(root: root)
+        let blank = Book(title: "Blank", pageCount: 2)
+        try store.save(blank)
         let book = try ebook("Emma", store: store)
         let library = Library(store: store)
-        XCTAssertTrue(ImportDecisionsView.lossMessage(library: library, bookID: book.id).hasPrefix("Nothing you've added"))
+        XCTAssertTrue(ImportDecisionsView.lossMessage(library: library, bookID: blank.id).hasPrefix("Nothing you've added"))
         library.addNote(ReadingNote(kind: .moment, position: .start, text: "x"), to: book.id)
         library.setPosition(bookID: book.id, position: ReadingPosition(page: 1, chunk: 0))
         let message = ImportDecisionsView.lossMessage(library: library, bookID: book.id)
@@ -210,6 +213,28 @@ final class BackupTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("C").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: aside.appendingPathComponent("C/book.json").path), "set aside, not deleted")
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(Backup.markerName).path))
+    }
+
+    func testAnEmptyLibraryNeverWipesABackup() throws {
+        let root = base.appendingPathComponent("Books")
+        let cloud = base.appendingPathComponent("iCloud")
+        try write("{}", "A/book.json", in: root)
+        _ = try Backup.backUp(root: root, into: cloud, appVersion: "0.15.0")
+        let fresh = base.appendingPathComponent("Fresh")
+        try FileManager.default.createDirectory(at: fresh, withIntermediateDirectories: true)
+        XCTAssertThrowsError(try Backup.backUp(root: fresh, into: cloud, appVersion: "0.15.0"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cloud.appendingPathComponent("\(Backup.folderName)/A/book.json").path))
+    }
+
+    func testIncompleteBackupIsRefusedAndNothingChanges() throws {
+        let root = base.appendingPathComponent("Books")
+        let cloud = base.appendingPathComponent("iCloud")
+        try write("{}", "A/book.json", in: root)
+        try write("{}", "B/book.json", in: root)
+        _ = try Backup.backUp(root: root, into: cloud, appVersion: "0.15.0")
+        try FileManager.default.removeItem(at: cloud.appendingPathComponent("\(Backup.folderName)/B"))
+        XCTAssertThrowsError(try Backup.restore(from: cloud, root: root))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("B/book.json").path))
     }
 
     func testNotABackupIsRefused() {

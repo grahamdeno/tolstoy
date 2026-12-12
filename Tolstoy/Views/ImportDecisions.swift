@@ -33,7 +33,7 @@ struct ImportDecisionsView: View {
                     if library.book(id: new) != nil, library.book(id: existing) != nil {
                         DuplicateCompareView(newID: new, existingID: existing, identical: identical,
                                              keepExisting: { remove(new) },
-                                             keepNew: { confirmReplace = true },
+                                             keepNew: identical ? nil : { confirmReplace = true },
                                              keepBoth: identical ? nil : { next() })
                             .alert("Delete the copy in your library?", isPresented: $confirmReplace) {
                                 Button("Delete it", role: .destructive) { remove(existing) }
@@ -50,6 +50,7 @@ struct ImportDecisionsView: View {
                     Color.clear.onAppear { dismiss() }
                 }
             }
+            .id(index)
             .background(SheetGround())
             .navigationTitle(list.items.count > 1 ? "\(min(index + 1, list.items.count)) of \(list.items.count)" : "")
             .navigationBarTitleDisplayMode(.inline)
@@ -128,9 +129,19 @@ struct ImportDecisionsView: View {
         if !library.isAudio(bookID), !library.isEPUB(bookID), book.convertedCount > 0 {
             parts.append("\(book.convertedCount) converted \(book.convertedCount == 1 ? "page" : "pages")")
         }
-        guard !parts.isEmpty else { return "Nothing you've added to it is lost. The file itself is deleted." }
-        let list = parts.count == 1 ? parts[0] : parts.dropLast().joined(separator: ", ") + " and " + parts.last!
-        return "\(list.prefix(1).uppercased() + list.dropFirst()) in this copy will be deleted. Notes can't move to the other copy, because its pages are different."
+        var also: [String] = []
+        if let shelf = library.shelf(containing: bookID) { also.append("its place on \(shelf.name)") }
+        if library.isWanted(bookID) { also.append("its place in Want to read") }
+        if library.isFinished(bookID) { also.append("being marked finished") }
+        if library.partner(of: bookID) != nil { also.append("its pairing") }
+        let alsoText = also.isEmpty ? "" : " It also loses " + join(also) + "."
+        guard !parts.isEmpty else { return "Nothing you've added to it is lost. The file itself is deleted." + alsoText }
+        let list = join(parts)
+        return "\(list.prefix(1).uppercased() + list.dropFirst()) in this copy will be deleted. Notes can't move to the other copy, because its pages are different." + alsoText
+    }
+
+    private static func join(_ parts: [String]) -> String {
+        parts.count == 1 ? parts[0] : parts.dropLast().joined(separator: ", ") + " and " + parts.last!
     }
 }
 
@@ -140,11 +151,13 @@ struct DuplicateCompareView: View {
     let existingID: UUID
     let identical: Bool
     let keepExisting: () -> Void
-    let keepNew: () -> Void
+    /// Nil for identical files: there's nothing to gain by replacing one with the same file.
+    let keepNew: (() -> Void)?
     let keepBoth: (() -> Void)?
 
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
+    @Environment(SpeechPlayer.self) private var player
     @State private var sample: AVPlayer?
 
     var body: some View {
@@ -162,9 +175,11 @@ struct DuplicateCompareView: View {
                 VStack(spacing: 10) {
                     Button(action: keepExisting) { Text("Keep the one I have").frame(maxWidth: .infinity, minHeight: 44) }
                         .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
-                    Button(action: keepNew) { Text("Keep the new one").frame(maxWidth: .infinity, minHeight: 44) }
-                        .buttonStyle(.bordered)
-                        .tint(Theme.accent)
+                    if let keepNew {
+                        Button(action: keepNew) { Text("Keep the new one").frame(maxWidth: .infinity, minHeight: 44) }
+                            .buttonStyle(.bordered)
+                            .tint(Theme.accent)
+                    }
                     if let keepBoth {
                         Button(action: keepBoth) { Text("Keep both").frame(maxWidth: .infinity, minHeight: 44) }
                             .buttonStyle(.bordered)
@@ -228,6 +243,7 @@ struct DuplicateCompareView: View {
     /// Thirty seconds from a minute in, quietly, with no change to the listener's place.
     private func playSample(_ url: URL) {
         sample?.pause()
+        player.pause()
         let player = AVPlayer(url: url)
         player.seek(to: CMTime(seconds: 60, preferredTimescale: 600))
         sample = player
