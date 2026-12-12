@@ -5,8 +5,6 @@ import SwiftUI
 struct NowReadingCarousel: View {
     let books: [Book]
     @Binding var dialogs: LibraryDialogState
-    /// For a reader's own shelf: rename and delete sit on a long press of the heading, so covers keep their own menu.
-    var shelf: Shelf? = nil
 
     @Environment(Library.self) private var library
     @Environment(SpeechPlayer.self) private var player
@@ -113,6 +111,8 @@ struct ShelfRow: View {
     let filter: LibraryFilter
     let systemImage: String
     @Binding var dialogs: LibraryDialogState
+    /// For a reader's own shelf: rename and delete sit on a long press of the heading, so covers keep their own menu.
+    var shelf: Shelf? = nil
 
     @Environment(Library.self) private var library
     @Environment(ConversionQueue.self) private var conversion
