@@ -7,11 +7,17 @@ import UIKit
 enum AudiobookReader {
     static let extensions: Set<String> = ["m4b", "m4a", "mp3", "aac"]
 
+    static func isAudio(_ url: URL) -> Bool { extensions.contains(url.pathExtension.lowercased()) }
+
     struct Content {
         var title: String?
         var duration: Double
         var chapters: [AudioChapter]
         var cover: Data?
+        /// The album tag: for a book in several files, usually the book's title.
+        var album: String?
+        /// The track number, for putting several files in order.
+        var track: Int?
     }
 
     enum ReadError: LocalizedError {
@@ -24,8 +30,9 @@ enum AudiobookReader {
         }
     }
 
-    static func read(_ url: URL) async throws -> Content {
-        let asset = AVURLAsset(url: url)
+    /// `precise` measures length exactly (slower), for files that will be joined so chapter times match playback.
+    static func read(_ url: URL, precise: Bool = false) async throws -> Content {
+        let asset = AVURLAsset(url: url, options: precise ? [AVURLAssetPreferPreciseDurationAndTimingKey: true] : nil)
         guard try await asset.load(.isPlayable) else {
             throw try await asset.load(.hasProtectedContent) ? ReadError.protected : ReadError.unreadable
         }
@@ -44,8 +51,48 @@ enum AudiobookReader {
             let name = await string(.commonIdentifierTitle, in: group.items) ?? ""
             found.append(AudioChapter(title: name, start: group.timeRange.start.seconds))
         }
+        let album = await string(.commonIdentifierAlbumName, in: common)
+        let all = (try? await asset.load(.metadata)) ?? []
         return Content(title: title, duration: duration, chapters: AudioChapters.make(found, duration: duration),
-                       cover: coverData.flatMap(scaledCover))
+                       cover: coverData.flatMap(scaledCover), album: album, track: await trackNumber(in: all))
+    }
+
+    /// The track number from an MP3's ID3 tag ("3" or "3/12") or an M4A's iTunes tag.
+    private static func trackNumber(in items: [AVMetadataItem]) async -> Int? {
+        for identifier in [AVMetadataIdentifier.id3MetadataTrackNumber, .iTunesMetadataTrackNumber] {
+            guard let item = AVMetadataItem.metadataItems(from: items, filteredByIdentifier: identifier).first else { continue }
+            if let text = try? await item.load(.stringValue), let number = Int(text.split(separator: "/").first ?? "") {
+                return number
+            }
+            if let number = try? await item.load(.numberValue) { return number.intValue }
+            if let data = try? await item.load(.dataValue), data.count >= 4 {
+                return Int(data[data.startIndex + 2]) << 8 | Int(data[data.startIndex + 3])
+            }
+        }
+        return nil
+    }
+
+    /// The narrator's player item: the file itself, or several files joined end to end as one book.
+    static func playerItem(folder: URL, info: AudioInfo) async -> AVPlayerItem? {
+        guard let parts = info.parts, parts.count > 1 else {
+            return AVPlayerItem(url: folder.appendingPathComponent(info.fileName))
+        }
+        let composition = AVMutableComposition()
+        guard let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+            return nil
+        }
+        var cursor = CMTime.zero
+        for part in parts {
+            // Precise timing, as at import, so each file starts where its chapter says. A missing or unreadable part
+            // stops here rather than shifting every later chapter.
+            let asset = AVURLAsset(url: folder.appendingPathComponent(part.fileName),
+                                   options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+            guard let source = try? await asset.loadTracks(withMediaType: .audio).first,
+                  let range = try? await source.load(.timeRange),
+                  (try? track.insertTimeRange(range, of: source, at: cursor)) != nil else { return nil }
+            cursor = CMTimeAdd(cursor, range.duration)
+        }
+        return AVPlayerItem(asset: composition)
     }
 
     private static func string(_ identifier: AVMetadataIdentifier, in items: [AVMetadataItem]) async -> String? {
