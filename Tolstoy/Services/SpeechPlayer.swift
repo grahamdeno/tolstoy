@@ -40,6 +40,9 @@ final class SpeechPlayer: NSObject {
     @ObservationIgnored fileprivate var narratorTimeObserver: Any?
     @ObservationIgnored fileprivate var narratorEndObserver: NSObjectProtocol?
     @ObservationIgnored fileprivate var narratorSavedAt = Date.distantPast
+    /// Set while a several-file audiobook is being joined; a newer choice (Stop, another book) replaces or clears it,
+    /// so a join that finishes late never starts playing over that choice.
+    @ObservationIgnored fileprivate var narratorLoadToken: UUID?
     /// Where the narrator is, in seconds (for the scrubber and time labels).
     private(set) var audioSeconds: Double = 0
     /// True while an audiobook's own recording is loaded.
@@ -83,6 +86,7 @@ final class SpeechPlayer: NSObject {
     func isActive(for id: UUID) -> Bool { bookID == id }
 
     func play(bookID: UUID, from start: ReadingPosition? = nil) {
+        narratorLoadToken = nil
         library.markOpened(bookID)
         guard let book = library.book(id: bookID) else { return }
         if let info = library.audioInfo(for: bookID) {
@@ -365,6 +369,7 @@ final class SpeechPlayer: NSObject {
     }
 
     func stop() {
+        narratorLoadToken = nil
         waitingForPage = nil
         if narrator != nil {
             saveNarratorPlace(force: true)
@@ -641,16 +646,28 @@ extension SpeechPlayer {
         // A book in several files is joined into one item first, which takes a moment; then this runs again with it.
         if preparedItem == nil, (self.bookID != bookID || narrator == nil), let parts = info.parts, parts.count > 1 {
             stopSpeaking()
+            if let narrator {
+                // The book playing now stops while the new one is joined.
+                narrator.pause()
+                saveNarratorPlace(force: true)
+                isPlaying = false
+            }
+            let token = UUID()
+            narratorLoadToken = token
             let folder = url.deletingLastPathComponent()
             Task { @MainActor [weak self] in
-                guard let item = await AudiobookReader.playerItem(folder: folder, info: info) else {
-                    self?.notice = "This audiobook's files couldn't be opened."
+                let item = await AudiobookReader.playerItem(folder: folder, info: info)
+                guard let self, self.narratorLoadToken == token else { return }
+                self.narratorLoadToken = nil
+                guard let item else {
+                    self.notice = "This audiobook's files couldn't be opened. Try adding it again."
                     return
                 }
-                self?.startNarrator(bookID: bookID, at: seconds, item: item)
+                self.startNarrator(bookID: bookID, at: seconds, item: item)
             }
             return
         }
+        narratorLoadToken = nil
         stopSpeaking()
         if let text = library.pairedText(forAudio: bookID) { library.markOpened(text) }
         if self.bookID != bookID || narrator == nil {

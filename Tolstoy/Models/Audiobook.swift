@@ -6,8 +6,6 @@ struct AudioChapter: Codable, Hashable {
     var start: Double
 }
 
-/// An audiobook's sound file and chapters, kept beside its book.json as audio.json.
-/// The Book itself has one page per chapter, holding the chapter's title, so it fits the library like any other book.
 /// One file of an audiobook that came as several (a zip or folder of MP3s): where it starts in the whole book.
 struct AudioPart: Codable, Hashable {
     var fileName: String
@@ -15,6 +13,8 @@ struct AudioPart: Codable, Hashable {
     var duration: Double
 }
 
+/// An audiobook's sound file (or files) and chapters, kept beside its book.json as audio.json.
+/// The Book itself has one page per chapter, holding the chapter's title, so it fits the library like any other book.
 struct AudioInfo: Codable, Hashable {
     /// The sound file, or the first of `parts`.
     var fileName: String
@@ -143,30 +143,42 @@ enum TitleMatch {
 enum AudioParts {
     /// What's known about one file before it joins the book.
     struct Source: Hashable {
-        var name: String
+        /// Where the file is now (a temporary copy for a zip).
+        var url: URL
+        /// Its path within the book as it came (a zip entry's path, or a path inside the folder), for ordering.
+        var path: String
         var track: Int?
         var title: String?
         var duration: Double
+
+        var folder: String { (path as NSString).deletingLastPathComponent }
+        var name: String { (path as NSString).lastPathComponent }
     }
 
-    /// Track number first (when every file has one), then file name in the order Files shows it
-    /// ("Chapter 2" before "Chapter 10").
+    /// Folder by folder in natural order ("Disc 1" before "Disc 2"), then within a folder by track number when every
+    /// file has a different one, otherwise by file name in natural order ("Chapter 2" before "Chapter 10").
     static func ordered(_ sources: [Source]) -> [Source] {
-        let allTracked = sources.allSatisfy { $0.track != nil }
-        return sources.sorted { a, b in
-            if allTracked, let ta = a.track, let tb = b.track, ta != tb { return ta < tb }
-            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        let folders = Dictionary(grouping: sources, by: \.folder)
+        return folders.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.flatMap { key -> [Source] in
+            let files = folders[key] ?? []
+            let tracks = files.compactMap(\.track)
+            let byTrack = tracks.count == files.count && Set(tracks).count == tracks.count
+            return files.sorted { a, b in
+                if byTrack, let ta = a.track, let tb = b.track { return ta < tb }
+                return a.name.localizedStandardCompare(b.name) == .orderedAscending
+            }
         }
     }
 
-    /// One chapter per file, titled by its tag or its file name.
+    /// One chapter per file, titled by its tag, or by its file name when the tags don't tell the files apart.
     static func chapters(_ ordered: [Source]) -> [AudioChapter] {
+        let titles = ordered.map { $0.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+        let useTags = !titles.contains("") && Set(titles).count == titles.count
         var start = 0.0
-        return ordered.map { source in
+        return ordered.enumerated().map { i, source in
             defer { start += source.duration }
-            let title = source.title?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let fallback = (source.name as NSString).deletingPathExtension
-            return AudioChapter(title: (title?.isEmpty == false ? title! : fallback), start: start)
+            let title = useTags ? titles[i] : (source.name as NSString).deletingPathExtension
+            return AudioChapter(title: title, start: start)
         }
     }
 
@@ -179,15 +191,23 @@ enum AudioParts {
         }
     }
 
-    /// Files picked together become one book when they share an album tag, or (with no tags) the same folder.
-    /// Returns groups of indexes into `keys`, in first-seen order.
-    static func groups(albumOrFolder keys: [String]) -> [[Int]] {
+    /// Files picked together become one book only when they share an album tag that names a book. Untagged files,
+    /// generic tags and files that are whole audiobooks themselves (with chapter marks) stay separate.
+    /// `keys` holds each file's album key, or nil to keep it on its own. Returns groups of indexes, first-seen order.
+    static func groups(albumKeys keys: [String?]) -> [[Int]] {
         var order: [String] = []
         var members: [String: [Int]] = [:]
         for (i, key) in keys.enumerated() {
-            if members[key] == nil { order.append(key) }
-            members[key, default: []].append(i)
+            let k = key ?? "single:\(i)"
+            if members[k] == nil { order.append(k) }
+            members[k, default: []].append(i)
         }
         return order.compactMap { members[$0] }
+    }
+
+    /// Album tags too general to say two files are the same book.
+    static func isGeneric(album: String) -> Bool {
+        let key = album.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return key.isEmpty || ["audiobook", "audiobooks", "audio book", "unknown", "unknown album", "untitled"].contains(key)
     }
 }

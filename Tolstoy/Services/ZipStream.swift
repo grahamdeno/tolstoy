@@ -57,7 +57,8 @@ enum ZipStream {
             }
             count = c; cdSize = s; cdOffset = o
         }
-        guard cdOffset + cdSize <= size, cdSize < 256 * 1024 * 1024 else { throw ZipError.damaged }
+        let (cdEnd, overflow) = cdOffset.addingReportingOverflow(cdSize)
+        guard !overflow, cdEnd <= size, cdSize < 256 * 1024 * 1024 else { throw ZipError.damaged }
         try handle.seek(toOffset: cdOffset)
         let directory = try handle.read(upToCount: Int(cdSize)) ?? Data()
         return try parseDirectory(directory, count: count)
@@ -113,7 +114,9 @@ enum ZipStream {
         let header = try input.read(upToCount: 30) ?? Data()
         guard header.uint32LE(at: 0) == 0x0403_4b50,
               let nameLength = header.uint16LE(at: 26), let extraLength = header.uint16LE(at: 28) else { throw ZipError.damaged }
-        try input.seek(toOffset: entry.localHeaderOffset + 30 + UInt64(nameLength) + UInt64(extraLength))
+        let (dataStart, overflow) = entry.localHeaderOffset.addingReportingOverflow(30 + UInt64(nameLength) + UInt64(extraLength))
+        guard !overflow else { throw ZipError.damaged }
+        try input.seek(toOffset: dataStart)
 
         FileManager.default.createFile(atPath: destination.path, contents: nil)
         let output = try FileHandle(forWritingTo: destination)
@@ -159,8 +162,10 @@ enum ZipStream {
                         let status = compression_stream_process(&stream, flags)
                         let produced = piece - stream.dst_size
                         if produced > 0 {
-                            try output.write(contentsOf: Data(bytes: outBuffer, count: produced))
                             written += UInt64(produced)
+                            // Never write more than the entry says it holds: a damaged zip can't fill the phone.
+                            guard written <= entry.uncompressedSize else { throw ZipError.damaged }
+                            try output.write(contentsOf: Data(bytes: outBuffer, count: produced))
                         }
                         switch status {
                         case COMPRESSION_STATUS_END: finished = true

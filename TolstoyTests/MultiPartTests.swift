@@ -2,29 +2,43 @@ import XCTest
 @testable import Tolstoy
 
 final class AudioPartsTests: XCTestCase {
-    func testTrackNumbersThenNaturalFileOrder() {
-        let named = [
-            AudioParts.Source(name: "Chapter 10.mp3", track: nil, title: nil, duration: 10),
-            AudioParts.Source(name: "Chapter 2.mp3", track: nil, title: nil, duration: 20),
-        ]
-        XCTAssertEqual(AudioParts.ordered(named).map(\.name), ["Chapter 2.mp3", "Chapter 10.mp3"])
-        let tracked = [
-            AudioParts.Source(name: "b.mp3", track: 1, title: "Start", duration: 30),
-            AudioParts.Source(name: "a.mp3", track: 2, title: nil, duration: 40),
-        ]
-        let ordered = AudioParts.ordered(tracked)
+    private func source(_ path: String, track: Int? = nil, title: String? = nil, duration: Double = 10) -> AudioParts.Source {
+        AudioParts.Source(url: URL(fileURLWithPath: "/tmp/" + path), path: path, track: track, title: title, duration: duration)
+    }
+
+    func testNaturalFileOrder() {
+        let ordered = AudioParts.ordered([source("Book/Chapter 10.mp3"), source("Book/Chapter 2.mp3")])
+        XCTAssertEqual(ordered.map(\.name), ["Chapter 2.mp3", "Chapter 10.mp3"])
+    }
+
+    func testTrackNumbersWhenEveryFileHasADifferentOne() {
+        let ordered = AudioParts.ordered([source("x/b.mp3", track: 1, title: "Start", duration: 30),
+                                          source("x/a.mp3", track: 2, title: "End", duration: 40)])
         XCTAssertEqual(ordered.map(\.name), ["b.mp3", "a.mp3"])
         let chapters = AudioParts.chapters(ordered)
-        XCTAssertEqual(chapters.map(\.title), ["Start", "a"])
+        XCTAssertEqual(chapters.map(\.title), ["Start", "End"])
         XCTAssertEqual(chapters.map(\.start), [0, 30])
         let parts = AudioParts.parts(ordered, storedNames: ["part-001.mp3", "part-002.mp3"])
         XCTAssertEqual(parts.map(\.start), [0, 30])
         XCTAssertEqual(parts.last?.fileName, "part-002.mp3")
     }
 
-    func testFilesGroupByAlbumOrFolder() {
-        let groups = AudioParts.groups(albumOrFolder: ["album:emma", "folder:/x", "album:emma", "album:persuasion"])
-        XCTAssertEqual(groups, [[0, 2], [1], [3]])
+    func testTwoDiscsBothNumberedFromOneStayInOrder() {
+        let files = [source("Disc 2/01.mp3", track: 1), source("Disc 1/02.mp3", track: 2),
+                     source("Disc 1/01.mp3", track: 1), source("Disc 2/02.mp3", track: 2)]
+        XCTAssertEqual(AudioParts.ordered(files).map(\.path), ["Disc 1/01.mp3", "Disc 1/02.mp3", "Disc 2/01.mp3", "Disc 2/02.mp3"])
+    }
+
+    func testRepeatedTagTitlesFallBackToFileNames() {
+        let chapters = AudioParts.chapters([source("a/01 Intro.mp3", title: "Emma"), source("a/02 Ball.mp3", title: "Emma")])
+        XCTAssertEqual(chapters.map(\.title), ["01 Intro", "02 Ball"])
+    }
+
+    func testOnlyASharedRealAlbumMerges() {
+        let groups = AudioParts.groups(albumKeys: ["album:emma", nil, "album:emma", nil])
+        XCTAssertEqual(groups, [[0, 2], [1], [3]], "untagged files stay separate")
+        XCTAssertTrue(AudioParts.isGeneric(album: "Audiobook"))
+        XCTAssertFalse(AudioParts.isGeneric(album: "Emma"))
     }
 
     func testOldAudioJSONStillReads() throws {

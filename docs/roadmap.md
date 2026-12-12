@@ -457,8 +457,10 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
   - Given a zip of MP3s, when I add it, then it becomes one book: unzipped on the phone a piece at a time (large zips
     and ZIP64 included), files in track-number or natural file-name order, one chapter per file.
   - Given a folder of audio files, when I pick it in Files, then it becomes one book.
-  - Given several audio files picked together, when they share an album tag (or, untagged, a folder), then they
-    become one book; files on their own stay separate books.
+  - Given several audio files picked together, when they share an album tag that names a book, then they become one
+    book; untagged files, generic tags ("Audiobook") and whole audiobooks with their own chapters stay separate.
+  - Order: folder by folder ("Disc 1" before "Disc 2"), then track number when every file has a different one,
+    otherwise natural file-name order. Lengths measured precisely so chapter times match playback.
   - Plays end to end like a single file (scrubbing, chapters, sleep timer, pairing, backup). Re-adding the same zip
     is caught as a duplicate. Nothing leaves the phone.
 

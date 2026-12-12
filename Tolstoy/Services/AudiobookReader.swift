@@ -30,8 +30,9 @@ enum AudiobookReader {
         }
     }
 
-    static func read(_ url: URL) async throws -> Content {
-        let asset = AVURLAsset(url: url)
+    /// `precise` measures length exactly (slower), for files that will be joined so chapter times match playback.
+    static func read(_ url: URL, precise: Bool = false) async throws -> Content {
+        let asset = AVURLAsset(url: url, options: precise ? [AVURLAssetPreferPreciseDurationAndTimingKey: true] : nil)
         guard try await asset.load(.isPlayable) else {
             throw try await asset.load(.hasProtectedContent) ? ReadError.protected : ReadError.unreadable
         }
@@ -82,10 +83,13 @@ enum AudiobookReader {
         }
         var cursor = CMTime.zero
         for part in parts {
-            let asset = AVURLAsset(url: folder.appendingPathComponent(part.fileName))
+            // Precise timing, as at import, so each file starts where its chapter says. A missing or unreadable part
+            // stops here rather than shifting every later chapter.
+            let asset = AVURLAsset(url: folder.appendingPathComponent(part.fileName),
+                                   options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
             guard let source = try? await asset.loadTracks(withMediaType: .audio).first,
-                  let range = try? await source.load(.timeRange) else { continue }
-            try? track.insertTimeRange(range, of: source, at: cursor)
+                  let range = try? await source.load(.timeRange),
+                  (try? track.insertTimeRange(range, of: source, at: cursor)) != nil else { return nil }
             cursor = CMTimeAdd(cursor, range.duration)
         }
         return AVPlayerItem(asset: composition)

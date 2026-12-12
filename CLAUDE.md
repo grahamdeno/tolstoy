@@ -44,7 +44,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   in CI. Only `ClaudeTranscriber.swift` may touch the network.
 - **API key:** the user's own key, in the Keychain (`ThisDeviceOnly`). Never in code, logs, UserDefaults or files.
 - **Stored data:** `Application Support/Books/<id>/book.json`, `source.pdf` (or `source.epub` and `cover.jpg` for EPUBs; one page per chapter),
-  `figures/<figure id>.jpg`, `chat.json` (conversation), for audiobooks `source.m4b` (or .mp3, .m4a, .aac; or `part-001.mp3`, `part-002.mp3` and so on for a book that came as a zip, folder or several files), `cover.jpg` and `audio.json` (length, chapters, place in seconds; one page per chapter holding its title),
+  `figures/<figure id>.jpg`, `chat.json` (conversation), for audiobooks `source.m4b` (or .mp3, .m4a, .aac; or `part-001.mp3`, `part-002.m4a` and so on, the extension following each file, for a book that came as a zip, folder or several files), `cover.jpg` and `audio.json` (length, chapters, place in seconds; one page per chapter holding its title),
   `preview.json` (shadow study), `notes.json` (highlights and saved moments), `recap.json` (story so far), `log.json` (listen log, last 300 events) and `chapters.json`
   (where a scanned book's chapters start: found on the phone from headings, or by Claude when asked).
   Listening and reading time and finished books are in `Books/activity.json` (no streaks). The widgets read
