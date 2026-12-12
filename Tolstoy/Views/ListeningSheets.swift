@@ -91,7 +91,6 @@ struct ListeningSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
-        .presentationDetents([.large])
     }
 
     private var unitWord: String {

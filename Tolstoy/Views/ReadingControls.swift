@@ -64,7 +64,7 @@ struct ReadingControls: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.ground)
+            .background(SheetGround())
             .navigationTitle("Reading")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

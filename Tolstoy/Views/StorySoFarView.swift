@@ -175,7 +175,7 @@ struct StorySoFarSheet: View {
                 StorySoFarCard(bookID: bookID, showsAllPeople: true)
                     .padding(20)
             }
-            .background(Theme.ground)
+            .background(SheetGround())
             .navigationTitle("Story so far")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

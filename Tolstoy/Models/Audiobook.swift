@@ -1,0 +1,130 @@
+import Foundation
+
+/// One chapter of an audiobook: its title and where it starts, in seconds.
+struct AudioChapter: Codable, Hashable {
+    var title: String
+    var start: Double
+}
+
+/// An audiobook's sound file and chapters, kept beside its book.json as audio.json.
+/// The Book itself has one page per chapter, holding the chapter's title, so it fits the library like any other book.
+struct AudioInfo: Codable, Hashable {
+    var fileName: String
+    var duration: Double
+    var chapters: [AudioChapter]
+    /// Where the listener is, in seconds.
+    var seconds: Double = 0
+    /// For a paired audiobook: the ebook place last written from the narrator. If the ebook is still there, nobody
+    /// has read on since, so listening starts from `seconds` exactly instead of an estimate.
+    var syncedTextPosition: ReadingPosition?
+
+    /// The chapter playing at this time.
+    func chapter(at time: Double) -> Int {
+        AudioChapters.index(at: time, in: chapters)
+    }
+
+    func start(of chapter: Int) -> Double { chapters[safe: chapter]?.start ?? 0 }
+
+    func end(of chapter: Int) -> Double { chapters[safe: chapter + 1]?.start ?? duration }
+}
+
+enum AudioChapters {
+    /// Books with no chapter marks are split into parts of this length, so chapters, the sleep timer and
+    /// skipping all still work.
+    static let partLength: Double = 15 * 60
+
+    /// Sorted, deduplicated chapters, always starting at 0. Falls back to 15-minute parts.
+    static func make(_ found: [AudioChapter], duration: Double) -> [AudioChapter] {
+        var seen = Set<Int>()
+        let cleaned = found
+            .filter { $0.start >= 0 && $0.start < max(duration, 1) }
+            .sorted { $0.start < $1.start }
+            .filter { seen.insert(Int($0.start)).inserted }
+        if cleaned.count >= 2 {
+            var result = cleaned
+            if result[0].start > 0.5 { result.insert(AudioChapter(title: "Opening", start: 0), at: 0) } else { result[0].start = 0 }
+            return result.map { chapter in
+                let title = chapter.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                return AudioChapter(title: title.isEmpty ? "Chapter" : title, start: chapter.start)
+            }
+        }
+        let parts = max(1, Int((duration / partLength).rounded(.up)))
+        return (0..<parts).map { AudioChapter(title: "Part \($0 + 1)", start: Double($0) * partLength) }
+    }
+
+    static func index(at time: Double, in chapters: [AudioChapter]) -> Int {
+        var found = 0
+        for (i, chapter) in chapters.enumerated() where chapter.start <= time + 0.01 { found = i }
+        return found
+    }
+
+    /// "4 h 12 min", "38 min".
+    static func durationLabel(_ seconds: Double) -> String {
+        let minutes = Int((seconds / 60).rounded())
+        if minutes < 60 { return "\(max(minutes, 1)) min" }
+        return minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"
+    }
+}
+
+/// Places in a paired book: the same chapter, at about the same point within it.
+/// Version 1 matches by chapter number, and estimates within the chapter by how far through it you are.
+enum PairedPlace {
+    /// How far through a text section a position is, 0 to 1, by paragraphs.
+    static func fraction(of position: ReadingPosition, in pages: ClosedRange<Int>, chunksOnPage: (Int) -> Int) -> Double {
+        var total = 0, before = 0
+        for page in pages {
+            let count = max(chunksOnPage(page), 1)
+            if page < position.page { before += count }
+            if page == position.page { before += min(position.chunk, count - 1) }
+            total += count
+        }
+        return total == 0 ? 0 : min(max(Double(before) / Double(total), 0), 1)
+    }
+
+    /// The position at a fraction of a text section.
+    static func position(at fraction: Double, in pages: ClosedRange<Int>, chunksOnPage: (Int) -> Int) -> ReadingPosition {
+        let counts = pages.map { max(chunksOnPage($0), 1) }
+        let total = counts.reduce(0, +)
+        var target = Int((Double(total) * min(max(fraction, 0), 1)).rounded(.down))
+        for (offset, count) in counts.enumerated() {
+            if target < count { return ReadingPosition(page: pages.lowerBound + offset, chunk: target) }
+            target -= count
+        }
+        return ReadingPosition(page: pages.upperBound, chunk: max((counts.last ?? 1) - 1, 0))
+    }
+
+    /// Seconds in the audiobook for the same chapter and fraction. Chapter numbers past the audiobook's last chapter
+    /// go to its last chapter.
+    static func seconds(chapter: Int, fraction: Double, in audio: AudioInfo) -> Double {
+        let index = min(max(chapter, 0), max(audio.chapters.count - 1, 0))
+        let start = audio.start(of: index), end = audio.end(of: index)
+        return start + (end - start) * min(max(fraction, 0), 1)
+    }
+
+    /// The chapter and fraction for a time in the audiobook.
+    static func chapterAndFraction(at seconds: Double, in audio: AudioInfo) -> (chapter: Int, fraction: Double) {
+        let index = audio.chapter(at: seconds)
+        let start = audio.start(of: index), end = audio.end(of: index)
+        let length = max(end - start, 0.001)
+        return (index, min(max((seconds - start) / length, 0), 1))
+    }
+}
+
+/// Titles compared for duplicates and pairing: case, punctuation, a leading "The", "A" or "An", and anything after a
+/// colon or opening bracket are ignored, so "The Idiot: A Novel (Unabridged)" matches "Idiot".
+enum TitleMatch {
+    static func key(_ title: String) -> String {
+        var text = title.lowercased()
+        if let cut = text.firstIndex(where: { $0 == ":" || $0 == "(" || $0 == "[" }) { text = String(text[..<cut]) }
+        let words = text
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+        let trimmed = words.first.map { ["the", "a", "an"].contains($0) } == true && words.count > 1 ? Array(words.dropFirst()) : words
+        return trimmed.joined(separator: " ")
+    }
+
+    static func same(_ a: String, _ b: String) -> Bool {
+        let ka = key(a), kb = key(b)
+        return !ka.isEmpty && ka == kb
+    }
+}

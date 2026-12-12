@@ -412,6 +412,44 @@ From Fable's first-use audit (all four decisions approved 2026-12-12) and Graham
 Not in this version: privacy policy and contact links (they need a published page; Stage 6), audiobook files read by
 their own narrator, sheet redesign, more home screen changes (proposed to Graham, not approved).
 
+## v0.15.0 Audiobooks, pairing, duplicates, backup, home screen, glass sheets (approved by Graham 2026-12-12; scope frozen)
+
+- **Audiobook import (story).** As a reader, I want to add DRM-free audiobooks (.m4b, .mp3) from Files and hear
+  them in their narrator's voice, with the same player (chapters, speed, sleep timer, widget, Lock Screen).
+  Nothing about audiobooks leaves the phone (they're left out of shelf sorting). Torrents are not supported.
+  Approved 2026-12-12.
+- **Pair an audiobook with its ebook or PDF (story).** As a reader who has a book both ways, I want them joined as
+  one book, so I can switch between the narrator and the text without losing my place.
+  - Given an audiobook and an ebook with the same title, when I import the second, then I'm offered pairing, not
+    the duplicate screen.
+  - Given a paired book, when I stop listening in chapter 12 and tap Read, then the text opens in chapter 12 near
+    where I stopped (place estimated within the chapter).
+  - Given a paired book, when I unpair it, then both books are back as they were, nothing deleted.
+  - Pairing is stored in its own file; neither book's data changes. Word-level sync is a later release.
+  Approved 2026-12-12.
+- **Compare duplicates (story).** As a reader, when I add something I may already have, I want to see both copies
+  side by side and choose which to keep, so I keep the better copy and lose nothing by accident.
+  - Applies to identical files (matched by contents, any name) and same-title files, across EPUB, PDF and audio.
+  - Each side shows cover, type and length, converted amount and the price to finish, my progress, notes and chats,
+    and a first-page preview or short audio sample. Identical files say "These are the same file."
+  - Keep the one I have / Keep the new one (deleting the old one only after a confirmation that names what goes
+    with it) / Keep both (only when the files differ). Several files: non-duplicates are added, then one comparison
+    per duplicate, with Skip the rest.
+  - Checked on the phone only; fingerprints in their own file. Approved 2026-12-12.
+- **Backup and restore (story).** As a reader, I want to back up my whole library to a place I choose and restore it
+  after a reinstall or on a new phone, so I never lose books, notes or conversations. A copy of `Books/` in a
+  "Tolstoy Backup" folder (such as iCloud Drive), by hand or weekly when Tolstoy opens; only changed files copied.
+  Restore sets the current library aside, never deleted. The Claude key is never included. Approved 2026-12-12
+  ("do all your best suggestions").
+- **Home screen (stories).** A large Continue card for the book opened last, with Resume; "Up next" (the Want to read
+  row) right below it; a converting line while a book converts; search across titles and chapter titles; a Finished
+  row at the bottom, finished books out of Now reading, and empty rows hidden. Approved 2026-12-12.
+- **Book sheets on frosted glass (story).** Every sheet a book opens sits on frosted glass over that book's blurred
+  cover; short sheets open at half height. Approved 2026-12-12.
+- **Not in this version: Claude's reading marks.** On review, marks would either change how page text is stored or
+  add a second request per page, Apple's voices follow emphasis marks only partly, and they can break the word
+  highlighting while listening. Proposed instead: a small test on one chapter before deciding (0.16.0).
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.

@@ -34,6 +34,16 @@ final class SpeechPlayer: NSObject {
     @ObservationIgnored private var pausingForTimer = false
 
     private let synthesizer = AVSpeechSynthesizer()
+
+    // Narrator: an audiobook's own recording, played instead of the Apple voice.
+    @ObservationIgnored fileprivate var narrator: AVPlayer?
+    @ObservationIgnored fileprivate var narratorTimeObserver: Any?
+    @ObservationIgnored fileprivate var narratorEndObserver: NSObjectProtocol?
+    @ObservationIgnored fileprivate var narratorSavedAt = Date.distantPast
+    /// Where the narrator is, in seconds (for the scrubber and time labels).
+    private(set) var audioSeconds: Double = 0
+    /// True while an audiobook's own recording is loaded.
+    var isNarrating: Bool { narrator != nil }
     @ObservationIgnored private var currentUtterance: AVSpeechUtterance?
     private let library: Library
     private let settings: AppSettings
@@ -75,6 +85,15 @@ final class SpeechPlayer: NSObject {
     func play(bookID: UUID, from start: ReadingPosition? = nil) {
         library.markOpened(bookID)
         guard let book = library.book(id: bookID) else { return }
+        if let info = library.audioInfo(for: bookID) {
+            // The saved time when asked for the chapter it's in; otherwise the start of the chapter asked for.
+            let target = start ?? book.position
+            let savedChapter = info.chapter(at: info.seconds)
+            startNarrator(bookID: bookID, at: target.page == savedChapter ? info.seconds : info.start(of: target.page))
+            return
+        }
+        if narrator != nil { saveNarratorPlace(force: true) }
+        tearDownNarrator()
         stopSpeaking()
         self.bookID = bookID
         position = start ?? book.position
@@ -85,6 +104,27 @@ final class SpeechPlayer: NSObject {
         speakCurrent()
     }
 
+    /// Saves the narrator's place now (and a paired ebook's), such as before opening the ebook.
+    func savePlaceNow() {
+        saveNarratorPlace(force: true)
+    }
+
+    /// Moves to a time in an audiobook: the narrator if it's loaded, otherwise the saved place.
+    func seek(toSeconds seconds: Double, in bookID: UUID) {
+        if self.bookID == bookID, narrator != nil {
+            seekNarrator(to: seconds)
+        } else {
+            library.setAudioSeconds(seconds, for: bookID)
+        }
+    }
+
+    /// Plays an audiobook's narrator from a time, such as a paired ebook's matching place.
+    func playNarrator(bookID: UUID, atSeconds seconds: Double) {
+        library.markOpened(bookID)
+        if let text = library.pairedText(forAudio: bookID) { library.markOpened(text) }
+        startNarrator(bookID: bookID, at: seconds)
+    }
+
     func pause() {
         // A pause while waiting for a page cancels the wait, so speech doesn't start later on its own.
         if waitingForPage != nil {
@@ -92,7 +132,12 @@ final class SpeechPlayer: NSObject {
             notice = nil
         }
         guard isPlaying else { return }
-        synthesizer.pauseSpeaking(at: .word)
+        if let narrator {
+            narrator.pause()
+            saveNarratorPlace(force: true)
+        } else {
+            synthesizer.pauseSpeaking(at: .word)
+        }
         isPlaying = false
         pausedAt = Date()
         accountListening()
@@ -104,6 +149,11 @@ final class SpeechPlayer: NSObject {
         guard let bookID else { return }
         let longPause = pausedAt.map { Date().timeIntervalSince($0) >= Self.smartRewindAfter } ?? false
         pausedAt = nil
+        if narrator != nil {
+            // After a long pause, go back 30 seconds so the thread isn't lost.
+            resumeNarrator(rewind: longPause && settings.smartRewind ? 30 : 0)
+            return
+        }
         if synthesizer.isPaused && !(longPause && settings.smartRewind) {
             activateAudioSession()
             synthesizer.continueSpeaking()
@@ -122,6 +172,10 @@ final class SpeechPlayer: NSObject {
 
     /// Moves back or forward by paragraphs, crossing into the previous or next page or chapter.
     func skipParagraphs(_ delta: Int) {
+        if narrator != nil {
+            seekNarrator(to: audioSeconds + Double(delta) * Self.narratorSkip)
+            return
+        }
         guard let bookID, let book = library.book(id: bookID) else { return }
         jump(to: Self.position(book: book, from: position, movingParagraphs: delta))
     }
@@ -147,6 +201,8 @@ final class SpeechPlayer: NSObject {
     func go(to target: ReadingPosition, in bookID: UUID) {
         if self.bookID == bookID {
             jump(to: target)
+        } else if let info = library.audioInfo(for: bookID) {
+            library.setAudioSeconds(info.start(of: target.page), for: bookID)
         } else {
             library.setPosition(bookID: bookID, position: target)
         }
@@ -201,7 +257,11 @@ final class SpeechPlayer: NSObject {
             sleepRemaining = max(0, left)
             if left <= 0 { sleepTimerFired() }
         case .endOfUnit:
-            if let bookID, let book = library.book(id: bookID) {
+            if narrator != nil, let bookID, let info = library.audioInfo(for: bookID) {
+                // The narrator stops when it reaches the next chapter (see narratorTicked).
+                let left = info.end(of: info.chapter(at: audioSeconds)) - audioSeconds
+                sleepRemaining = max(0, left / max(settings.speedMultiplier, 0.1))
+            } else if let bookID, let book = library.book(id: bookID) {
                 let span = library.section(for: bookID, page: position.page)?.section.pages
                 sleepRemaining = ListeningTime.estimate(book: book, at: position, speed: settings.speedMultiplier, section: span).unitLeft
             }
@@ -259,6 +319,12 @@ final class SpeechPlayer: NSObject {
     /// Back to the start of this chapter, or to the previous one if already at the start.
     func previousPage() {
         guard let bookID else { return }
+        if let info = library.audioInfo(for: bookID), narrator != nil {
+            let chapter = info.chapter(at: audioSeconds)
+            let restart = audioSeconds - info.start(of: chapter) > 3 || chapter == 0
+            jump(to: ReadingPosition(page: restart ? chapter : chapter - 1, chunk: 0))
+            return
+        }
         jump(to: Self.previousSectionStart(in: library.sections(for: bookID), from: position))
     }
 
@@ -300,6 +366,10 @@ final class SpeechPlayer: NSObject {
 
     func stop() {
         waitingForPage = nil
+        if narrator != nil {
+            saveNarratorPlace(force: true)
+            tearDownNarrator()
+        }
         if let bookID { WidgetBridge.update(library: library, bookID: bookID, position: position, isPlaying: false) }
         setSleepTimer(.off)
         stopSpeaking()
@@ -315,6 +385,10 @@ final class SpeechPlayer: NSObject {
     private func jump(to target: ReadingPosition) {
         guard let bookID else { return }
         if target != position { library.record(ListenEvent(kind: .moved, position: target, from: position), for: bookID) }
+        if narrator != nil, let info = library.audioInfo(for: bookID) {
+            seekNarrator(to: info.start(of: target.page))
+            return
+        }
         let wasPlaying = isPlaying
         stopSpeaking()
         waitingForPage = nil
@@ -536,11 +610,142 @@ final class SpeechPlayer: NSObject {
             return
         }
         WidgetBridge.update(library: library, bookID: bookID, position: position, isPlaying: isPlaying)
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+        var info: [String: Any] = [
             MPMediaItemPropertyTitle: book.title,
             MPMediaItemPropertyArtist: "\(library.unitName(for: bookID)) \(position.page + 1) of \(book.pageCount)",
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
         ]
+        if narrator != nil, let audio = library.audioInfo(for: bookID) {
+            info[MPMediaItemPropertyPlaybackDuration] = audio.duration
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = audioSeconds
+            info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? settings.speedMultiplier : 0.0
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+}
+
+// MARK: Narrator
+
+extension SpeechPlayer {
+    /// The skip buttons move the narrator by this many seconds.
+    static let narratorSkip: Double = 15
+
+    /// Narrator speed: the same setting as the voice, within what recordings sound right at.
+    nonisolated static func narratorRate(_ multiplier: Double) -> Float {
+        Float(min(max(multiplier, 0.5), 2.5))
+    }
+
+    /// Where the audiobook is in seconds, chosen for this position: a chapter start, or the saved place.
+    fileprivate func startNarrator(bookID: UUID, at seconds: Double) {
+        guard let url = library.audioFileURL(for: bookID), let info = library.audioInfo(for: bookID) else { return }
+        stopSpeaking()
+        if let text = library.pairedText(forAudio: bookID) { library.markOpened(text) }
+        if self.bookID != bookID || narrator == nil {
+            if narrator != nil { saveNarratorPlace(force: true) }
+            tearDownNarrator()
+            let item = AVPlayerItem(url: url)
+            item.audioTimePitchAlgorithm = .timeDomain
+            let player = AVPlayer(playerItem: item)
+            narrator = player
+            narratorTimeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1, preferredTimescale: 600), queue: .main) { [weak self] time in
+                MainActor.assumeIsolated { self?.narratorTicked(time.seconds) }
+            }
+            narratorEndObserver = NotificationCenter.default.addObserver(
+                forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.narratorFinished() }
+            }
+        }
+        self.bookID = bookID
+        let start = seconds >= info.duration - 1 ? 0 : max(0, seconds)
+        audioSeconds = start
+        position = ReadingPosition(page: info.chapter(at: start), chunk: 0)
+        notice = nil
+        waitingForPage = nil
+        spokenText = nil
+        spokenRange = nil
+        narrator?.seek(to: CMTime(seconds: start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        resumeNarrator(rewind: 0)
+    }
+
+    fileprivate func resumeNarrator(rewind: Double) {
+        guard let narrator, let bookID else { return }
+        if rewind > 0 { seekNarrator(to: audioSeconds - rewind) }
+        activateAudioSession()
+        narrator.volume = fadeVolume
+        narrator.playImmediately(atRate: Self.narratorRate(settings.speedMultiplier))
+        isPlaying = true
+        speakingSince = Date()
+        library.record(ListenEvent(kind: .play, position: position), for: bookID)
+        updateNowPlaying()
+    }
+
+    fileprivate func seekNarrator(to seconds: Double) {
+        guard let narrator, let bookID, let info = library.audioInfo(for: bookID) else { return }
+        let target = min(max(0, seconds), max(info.duration - 0.5, 0))
+        audioSeconds = target
+        narrator.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        let chapter = info.chapter(at: target)
+        if chapter != position.page { position = ReadingPosition(page: chapter, chunk: 0) }
+        saveNarratorPlace(force: true)
+        updateNowPlaying()
+    }
+
+    /// Every second while loaded: keep the place, the chapter, the speed and the fade up to date.
+    fileprivate func narratorTicked(_ seconds: Double) {
+        guard let narrator, let bookID, let info = library.audioInfo(for: bookID), seconds.isFinite else { return }
+        audioSeconds = seconds
+        let chapter = info.chapter(at: seconds)
+        if chapter != position.page {
+            // End of chapter sleep timer: stop at the start of the next chapter, ready to carry on from there.
+            if case .endOfUnit = sleepTimer, isPlaying, chapter == position.page + 1 {
+                seekNarrator(to: info.start(of: chapter))
+                sleepTimerFired()
+                return
+            }
+            position = ReadingPosition(page: chapter, chunk: 0)
+            updateNowPlaying()
+        }
+        if isPlaying {
+            let rate = Self.narratorRate(settings.speedMultiplier)
+            if narrator.rate != rate { narrator.rate = rate }
+            narrator.volume = fadeVolume
+        }
+        saveNarratorPlace(force: false)
+    }
+
+    /// Saves the place every ten seconds while playing (and at once on pause, skip or stop). For a paired
+    /// audiobook, the ebook's place follows: same chapter, about the same point in it.
+    fileprivate func saveNarratorPlace(force: Bool) {
+        guard let bookID, narrator != nil else { return }
+        guard force || Date().timeIntervalSince(narratorSavedAt) >= 10 else { return }
+        narratorSavedAt = Date()
+        library.setAudioSeconds(audioSeconds, for: bookID)
+        library.syncPairedText(fromAudio: bookID)
+    }
+
+    fileprivate func narratorFinished() {
+        guard let bookID else { return }
+        audioSeconds = 0
+        library.setAudioSeconds(0, for: bookID)
+        narrator?.pause()
+        if case .endOfUnit = sleepTimer {
+            sleepTimerFired()
+            stoppedByTimerAt = nil
+        }
+        finishListening(at: .start, message: Self.endOfBook)
+        // Unload, so the next Play starts the book again instead of sitting silent at its end.
+        tearDownNarrator()
+    }
+
+    fileprivate func tearDownNarrator() {
+        if let observer = narratorTimeObserver { narrator?.removeTimeObserver(observer) }
+        if let observer = narratorEndObserver { NotificationCenter.default.removeObserver(observer) }
+        narratorTimeObserver = nil
+        narratorEndObserver = nil
+        narrator?.pause()
+        narrator = nil
+        audioSeconds = 0
     }
 }
 

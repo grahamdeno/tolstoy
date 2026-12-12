@@ -208,6 +208,7 @@ struct ShelfRow: View {
         case .kind(let kind): return "No \(kind.pluralTitle.lowercased()) yet."
         case .all: return "No items yet."
         case .mostWanted: return "Tap the bookmark on any cover to add it."
+        case .finished: return "Nothing finished yet."
         }
     }
 }
