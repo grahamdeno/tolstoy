@@ -186,6 +186,27 @@ struct BookStore {
         try encoder.encode(study).write(to: previewURL(for: id), options: [.atomic])
     }
 
+    // MARK: Want-to-read counts
+
+    var wantsURL: URL { root.appendingPathComponent("wants.json") }
+
+    func loadWants() -> [UUID: Int] {
+        guard let data = try? Data(contentsOf: wantsURL) else { return [:] }
+        guard let raw = try? decoder.decode([String: Int].self, from: data) else {
+            setAside(wantsURL)
+            return [:]
+        }
+        var result: [UUID: Int] = [:]
+        for (key, count) in raw { if let id = UUID(uuidString: key), count > 0 { result[id] = count } }
+        return result
+    }
+
+    func saveWants(_ wants: [UUID: Int]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let raw = Dictionary(uniqueKeysWithValues: wants.map { ($0.key.uuidString, $0.value) })
+        try encoder.encode(raw).write(to: wantsURL, options: [.atomic])
+    }
+
     var recentsURL: URL { root.appendingPathComponent("recents.json") }
 
     func loadRecents() -> [UUID: Date] {

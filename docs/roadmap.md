@@ -230,6 +230,22 @@ prompt-cached, so follow-ups cost less. Settings and CLAUDE.md say so.
 
 Approved by Graham 2026-12-11.
 
+## v0.9.1 Want to read (approved 2026-12-11)
+
+### 23. Want-to-read counter
+
+As a reader, I want to plus up a book every time I feel like reading it, so that my library sorts with the books I
+want most at the top.
+
+- A "+" on every cover in the home rows and grids; each tap adds one and shows the count ("+3").
+- Most wanted is the default sort everywhere (highest count first, ties newest first); Recently added and Title
+  are in each grid's Sort menu. A Most wanted row leads the home screen once anything is plussed.
+- Counts stay when a book is started. "Want this less" and "Reset want count" are in each cover's menu and as
+  VoiceOver actions.
+- Stored data: `Books/wants.json` (damaged file set aside). Book files don't change.
+
+Approved by Graham 2026-12-11 (count stays; Most wanted is the default).
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.

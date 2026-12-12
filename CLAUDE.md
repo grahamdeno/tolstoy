@@ -38,7 +38,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
 - **Stored data:** `Application Support/Books/<id>/book.json`, `source.pdf` (or `source.epub` and `cover.jpg` for EPUBs; one page per chapter),
   `figures/<figure id>.jpg`, `chat.json` (conversation)
   and `preview.json` (shadow study). Shelves are
-  in `Books/shelves.json` and reader-set types (book or document) in `Books/kinds.json`, last-opened times in `Books/recents.json`, and convert-again
+  in `Books/shelves.json` and reader-set types (book or document) in `Books/kinds.json`, last-opened times in `Books/recents.json`, want-to-read counts in `Books/wants.json`, and convert-again
   progress in `Books/reconvert.json` (damaged files set aside,
   never deleted). Pictures
   appear in page text as `[[figure:<id>|caption]]` tokens (see `FigureMarkup.swift`). `Book.schemaVersion` is 1. Any change

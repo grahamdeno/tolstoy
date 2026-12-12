@@ -24,6 +24,10 @@ final class Library {
     private(set) var kindOverrides: [UUID: LibraryKind] = [:]
     /// Books being converted again with pictures, and the next page to redo.
     private(set) var reconvertProgress: [UUID: Int] = [:]
+    /// How many times each book has been plussed as "want to read".
+    private(set) var wants: [UUID: Int] = [:]
+    /// Order for book lists. Most wanted unless the reader picks another.
+    var sort: LibrarySort = .mostWanted
     /// When each item was last opened or listened to.
     private(set) var lastOpened: [UUID: Date] = [:]
     /// Books whose reading position changed but hasn't been written yet (saved in batches).
@@ -37,6 +41,28 @@ final class Library {
         kindOverrides = store.loadKinds()
         reconvertProgress = store.loadReconvert()
         lastOpened = store.loadRecents()
+        wants = store.loadWants()
+    }
+
+    // MARK: Want to read
+
+    func wantCount(_ bookID: UUID) -> Int { wants[bookID] ?? 0 }
+
+    func plusOne(_ bookID: UUID) {
+        guard book(id: bookID) != nil else { return }
+        wants[bookID, default: 0] += 1
+        try? store.saveWants(wants)
+    }
+
+    func lowerWant(_ bookID: UUID) {
+        guard let count = wants[bookID] else { return }
+        wants[bookID] = count > 1 ? count - 1 : nil
+        try? store.saveWants(wants)
+    }
+
+    func resetWant(_ bookID: UUID) {
+        guard wants.removeValue(forKey: bookID) != nil else { return }
+        try? store.saveWants(wants)
     }
 
     // MARK: Conversations
@@ -111,12 +137,14 @@ final class Library {
     }
 
     func items(_ filter: LibraryFilter) -> [Book] {
-        LibraryFilter.items(books, filter: filter, shelves: shelves, kindOf: kind(of:))
+        let found = LibraryFilter.items(books, filter: filter, shelves: shelves, kindOf: kind(of:), wants: wants)
+        return filter == .mostWanted ? found : LibrarySort.sorted(found, by: sort, wants: wants)
     }
 
     func title(for filter: LibraryFilter) -> String {
         switch filter {
         case .all: return "All"
+        case .mostWanted: return "Most wanted"
         case .kind(let kind): return kind.pluralTitle
         case .shelf(let id): return shelves.first { $0.id == id }?.name ?? "Shelf"
         }
@@ -318,6 +346,9 @@ final class Library {
             try? store.saveReconvert(reconvertProgress)
         }
         unsavedPositions.remove(bookID)
+        if wants.removeValue(forKey: bookID) != nil {
+            try? store.saveWants(wants)
+        }
         if lastOpened.removeValue(forKey: bookID) != nil {
             try? store.saveRecents(lastOpened)
         }
