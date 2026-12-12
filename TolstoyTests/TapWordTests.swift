@@ -9,6 +9,7 @@ final class TapWordTests: XCTestCase {
         XCTAssertEqual(tail?.offset, 11)
         XCTAssertNil(SpeechPlayer.tail(of: text, from: 1), "the first word is just the paragraph")
         XCTAssertNil(SpeechPlayer.tail(of: text, from: 200))
+        XCTAssertEqual(SpeechPlayer.tail(of: "Say 🙂hello now", from: 6)?.text, "🙂hello now", "emoji stay whole")
     }
 
     func testTapFindsALaterWordFurtherRightAndLower() throws {

@@ -138,6 +138,8 @@ final class SpeechPlayer: NSObject {
     /// Plays from a word the reader tapped: its paragraph, starting at that character offset.
     func play(bookID: UUID, from position: ReadingPosition, atCharacter offset: Int) {
         startOffset = offset > 0 ? (position, offset) : nil
+        // Used at once or not at all: never left over for another book or a later play.
+        defer { startOffset = nil }
         play(bookID: bookID, from: position)
     }
 
@@ -480,9 +482,14 @@ final class SpeechPlayer: NSObject {
     nonisolated static func tail(of text: String, from offset: Int) -> (text: String, offset: Int)? {
         let ns = text as NSString
         guard offset > 0, offset < ns.length else { return nil }
-        var start = offset
-        let space = CharacterSet.whitespacesAndNewlines
-        while start > 0, let scalar = Unicode.Scalar(ns.character(at: start - 1)), !space.contains(scalar) { start -= 1 }
+        // Walk back over whole characters (emoji and other surrogate pairs stay whole) to the start of the word.
+        var start = ns.rangeOfComposedCharacterSequence(at: offset).location
+        while start > 0 {
+            let previous = ns.rangeOfComposedCharacterSequence(at: start - 1)
+            let character = ns.substring(with: previous)
+            if character.unicodeScalars.allSatisfy(CharacterSet.whitespacesAndNewlines.contains) { break }
+            start = previous.location
+        }
         let rest = ns.substring(from: start)
         guard !rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return start == 0 ? nil : (rest, start)

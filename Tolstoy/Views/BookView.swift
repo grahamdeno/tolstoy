@@ -451,6 +451,8 @@ private struct ParagraphRow: View {
                     Label("Share as a quote card", systemImage: "square.and.arrow.up")
                 }
             }
+            // VoiceOver, Switch Control and Voice Control activate at the row's centre; listen from the paragraph's start.
+            .accessibilityAction { listen() }
             .accessibilityAction(named: "Ask about this passage", ask)
             .accessibilityAction(named: isHighlighted ? "Remove highlight" : "Highlight", highlight)
             .accessibilityLabel((isCurrent ? "Listening. " : "") + (isHighlighted ? "Highlighted. " : "") + text)
@@ -620,7 +622,9 @@ struct ChatOpening: Identifiable {
 enum WordHit {
     static func characterIndex(in text: String, at point: CGPoint, width: CGFloat, fontSize: CGFloat,
                                weight: Font.Weight, lineSpacing: CGFloat) -> Int? {
-        guard width > 20, !text.isEmpty, point.x >= 0, point.y >= 0 else { return nil }
+        guard width > 20, !text.isEmpty else { return nil }
+        // A tap in the margin beside a line counts as that line's edge.
+        let point = CGPoint(x: min(max(point.x, 0), width), y: max(point.y, 0))
         var font = UIFont.systemFont(ofSize: fontSize, weight: uiWeight(weight))
         if let serif = font.fontDescriptor.withDesign(.serif) { font = UIFont(descriptor: serif, size: fontSize) }
         let paragraph = NSMutableParagraphStyle()
