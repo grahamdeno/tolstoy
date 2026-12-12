@@ -344,6 +344,20 @@ TestFlight included, until Apple approves in writing.
 - Without chapters everything works by page as before. EPUBs already come in chapters.
 - Data: new sidecar `chapters.json`; `Book` unchanged.
 
+## v0.12.0 Details, Listen log and More (approved 2026-12-11, item 3)
+
+As a reader, I want the details, listen log and full menu from the mockups (screens 7 to 9).
+- **Details:** story so far and every person met so far, then the facts: pages or chapters, pages turned into text,
+  chapters found, listening time at the current speed, type, shelf, added, source, want-to-read count, finished, notes.
+- **Listen log:** every play, pause, move (with where it came from), sleep timer stop and finish, by day, newest first.
+  Tap a line to go back to that spot. Clear asks first. Kept per book in `log.json` (last 300), only on the phone.
+- **More menu (player and book page):** mark finished, move to shelf, want to read more, mark as book or document,
+  find in book, details, listen log, share a quote card, convert again with pictures (asks first), shadow study, voice,
+  text size and theme, delete (asks first; closes the book).
+- **Find in book:** searches the converted text on the phone, ignoring case and accents; tap a match to go there.
+- The player's buttons under the cover are now Contents, Notes, Details and Listen log (story so far is in Details and
+  on the book page).
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.

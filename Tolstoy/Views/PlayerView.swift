@@ -118,7 +118,7 @@ struct MiniPlayer: View {
 
 /// Which sheet the player has open.
 enum PlayerSheet: String, Identifiable {
-    case contents, notes, story, timer, voice, shadow, reading
+    case contents, notes, story, timer, voice, shadow, reading, details, log, find
     var id: String { rawValue }
 }
 
@@ -128,6 +128,8 @@ struct PlayerView: View {
     let bookID: UUID
     /// Set when there is a reader to open behind the player.
     var onReadAlong: (() -> Void)?
+    /// Set when the screen behind the player should close after the book is deleted.
+    var onDeleted: (() -> Void)?
 
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
@@ -138,6 +140,8 @@ struct PlayerView: View {
     @State private var chatOpen: ChatOpening?
     @State private var saved = false
     @State private var scrub: Double?
+    @State private var confirmReconvert = false
+    @State private var confirmDelete = false
 
     var body: some View {
         if let book = library.book(id: bookID) {
@@ -222,16 +226,10 @@ struct PlayerView: View {
                     .accessibilityAddTraits(.updatesFrequently)
             }
         }
-        .sheet(item: $sheet) { which in
-            switch which {
-            case .contents: ContentsSheet(bookID: bookID)
-            case .notes: NotesView(bookID: bookID)
-            case .story: StorySoFarSheet(bookID: bookID)
-            case .timer: ListeningSheet()
-            case .voice: VoiceSheet()
-            case .shadow: ShadowStudyView(bookID: bookID)
-            case .reading: ReadingControls()
-            }
+        .sheet(item: $sheet) { which in which.view(bookID: bookID) }
+        .bookActionAlerts(bookID: bookID, confirmReconvert: $confirmReconvert, confirmDelete: $confirmDelete) {
+            dismiss()
+            onDeleted?()
         }
         .sheet(item: $chatOpen) { opening in
             ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote,
@@ -257,12 +255,8 @@ struct PlayerView: View {
                 .background(Theme.surface.opacity(0.7), in: Circle())
                 .accessibilityLabel("Play on another speaker")
             Menu {
-                Button(library.isFinished(bookID) ? "Mark as not finished" : "Mark as finished",
-                       systemImage: "checkmark.circle") {
-                    library.setFinished(bookID, !library.isFinished(bookID))
-                }
-                Button("Shadow study", systemImage: "list.number") { sheet = .shadow }
-                Button("Text size and theme", systemImage: "textformat.size") { sheet = .reading }
+                BookMoreItems(bookID: bookID, open: { sheet = $0 },
+                              askReconvert: { confirmReconvert = true }, askDelete: { confirmDelete = true })
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
@@ -276,11 +270,27 @@ struct PlayerView: View {
     }
 
     private var pills: some View {
-        HStack(spacing: 8) {
-            pill(systemImage: "list.bullet", label: "Contents") { sheet = .contents }
-            pill(text: "Notes") { sheet = .notes }
-            pill(text: "Story so far") { sheet = .story }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { pillSet }
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    pill(systemImage: "list.bullet", label: "Contents") { sheet = .contents }
+                    pill(text: "Notes") { sheet = .notes }
+                }
+                HStack(spacing: 8) {
+                    pill(text: "Details") { sheet = .details }
+                    pill(text: "Listen log") { sheet = .log }
+                }
+            }
         }
+    }
+
+    @ViewBuilder
+    private var pillSet: some View {
+        pill(systemImage: "list.bullet", label: "Contents") { sheet = .contents }
+        pill(text: "Notes") { sheet = .notes }
+        pill(text: "Details") { sheet = .details }
+        pill(text: "Listen log") { sheet = .log }
     }
 
     private func pill(systemImage: String? = nil, text: String? = nil, label: String? = nil,

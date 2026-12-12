@@ -70,6 +70,7 @@ final class SpeechPlayer: NSObject {
         stopSpeaking()
         self.bookID = bookID
         position = start ?? book.position
+        library.record(ListenEvent(kind: .play, position: position), for: bookID)
         notice = nil
         activateAudioSession()
         speakCurrent()
@@ -81,6 +82,7 @@ final class SpeechPlayer: NSObject {
         isPlaying = false
         pausedAt = Date()
         accountListening()
+        if let bookID { library.record(ListenEvent(kind: .pause, position: position), for: bookID) }
         updateNowPlaying()
     }
 
@@ -93,6 +95,7 @@ final class SpeechPlayer: NSObject {
             synthesizer.continueSpeaking()
             isPlaying = true
             speakingSince = Date()
+            library.record(ListenEvent(kind: .play, position: position), for: bookID)
             updateNowPlaying()
         } else {
             // After a long pause, start the paragraph again so the thread isn't lost mid-sentence.
@@ -198,6 +201,7 @@ final class SpeechPlayer: NSObject {
         timerTask?.cancel()
         stoppedByTimerAt = Date()
         pause()
+        if let bookID { library.record(ListenEvent(kind: .timerStopped, position: position), for: bookID) }
         notice = "The sleep timer stopped listening."
         // Keep listening for a shake for five minutes, then rest the sensor.
         Task { @MainActor [weak self] in
@@ -292,6 +296,7 @@ final class SpeechPlayer: NSObject {
 
     private func jump(to target: ReadingPosition) {
         guard let bookID else { return }
+        if target != position { library.record(ListenEvent(kind: .moved, position: target, from: position), for: bookID) }
         let wasPlaying = isPlaying
         stopSpeaking()
         position = target
@@ -372,7 +377,10 @@ final class SpeechPlayer: NSObject {
     private func finishListening(at newPosition: ReadingPosition, message: String) {
         isPlaying = false
         accountListening()
-        if message == Self.endOfBook, let bookID, !library.isFinished(bookID) { library.setFinished(bookID, true) }
+        if message == Self.endOfBook, let bookID {
+            if !library.isFinished(bookID) { library.setFinished(bookID, true) }
+            library.record(ListenEvent(kind: .finished, position: position), for: bookID)
+        }
         position = newPosition
         notice = message
         if let bookID { library.setPosition(bookID: bookID, position: newPosition) }

@@ -198,3 +198,30 @@ final class WordCountCache: @unchecked Sendable {
         return n
     }
 }
+
+/// One line in a book's listen log: what happened, when, and where in the book. Kept in the book's log.json
+/// (the most recent 300), only on the phone, so a reader who dozed off or skipped too far can go back.
+struct ListenEvent: Codable, Identifiable, Hashable {
+    enum Kind: String, Codable {
+        case play, pause, moved, timerStopped, finished
+    }
+
+    var id: UUID = UUID()
+    var kind: Kind
+    var date: Date = Date()
+    var position: ReadingPosition
+    /// Where listening was before a move.
+    var from: ReadingPosition?
+
+    static let keep = 300
+
+    var title: String {
+        switch kind {
+        case .play: return "Play"
+        case .pause: return "Pause"
+        case .moved: return "Moved to a new place"
+        case .timerStopped: return "Sleep timer stopped"
+        case .finished: return "Finished the book"
+        }
+    }
+}

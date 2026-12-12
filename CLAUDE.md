@@ -39,7 +39,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
 - **API key:** the user's own key, in the Keychain (`ThisDeviceOnly`). Never in code, logs, UserDefaults or files.
 - **Stored data:** `Application Support/Books/<id>/book.json`, `source.pdf` (or `source.epub` and `cover.jpg` for EPUBs; one page per chapter),
   `figures/<figure id>.jpg`, `chat.json` (conversation)
-  `preview.json` (shadow study), `notes.json` (highlights and saved moments), `recap.json` (story so far) and `chapters.json`
+  `preview.json` (shadow study), `notes.json` (highlights and saved moments), `recap.json` (story so far), `log.json` (listen log, last 300 events) and `chapters.json`
   (where a scanned book's chapters start: found on the phone from headings, or by Claude when asked).
   Listening and reading time and finished books are in `Books/activity.json` (no streaks). Shelves are
   in `Books/shelves.json` and reader-set types (book or document) in `Books/kinds.json`, last-opened times in `Books/recents.json`, want-to-read counts in `Books/wants.json`, declined shelf suggestions in
