@@ -464,6 +464,17 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
   - Plays end to end like a single file (scrubbing, chapters, sleep timer, pairing, backup). Re-adding the same zip
     is caught as a duplicate. Nothing leaves the phone.
 
+## v0.17.0 CarPlay (approved as item 5 on 2026-12-11; Apple granted the CarPlay Audio entitlement 2026-12-12)
+
+- **Story.** As a listener in the car, I want to pick a book on the car's screen and control it there, so I don't
+  touch my phone while driving.
+  - Four tabs: Continue (books in progress), Up next (Want to read), Audiobooks, Library. Only books with something
+    to hear are listed. Choosing one plays it (a paired book plays its narrator) and opens Now Playing.
+  - Now Playing, play and pause, next and previous chapter, and the place on the Lock Screen work as on the phone.
+  - Nothing new leaves the phone. Lists refresh each time the car shows Tolstoy.
+- Before the first TestFlight build with CarPlay, Grok enables the CarPlay Audio App capability on the
+  com.grahamdeno.tolstoy App ID (Apple's email of 2026-12-12 grants it to the account).
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.

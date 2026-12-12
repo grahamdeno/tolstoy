@@ -79,3 +79,20 @@ final class ZipStreamTests: XCTestCase {
         XCTAssertThrowsError(try ZipStream.entries(of: file))
     }
 }
+
+@MainActor
+final class CarPlayListTests: XCTestCase {
+    func testOnlyBooksWithSomethingToHearAreListed() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BookStore(root: root)
+        var ready = Book(title: "Ready", pageCount: 2)
+        ready.pages[0].text = "One."
+        try store.save(ready)
+        try store.save(Book(title: "Not converted", pageCount: 2))
+        let library = Library(store: store)
+        let lists = CarPlayLists.make(library: library)
+        XCTAssertEqual(lists.map(\.title), ["Continue", "Up next", "Audiobooks", "Library"])
+        XCTAssertEqual(lists[3].books.map(\.title), ["Ready"])
+    }
+}
