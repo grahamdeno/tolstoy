@@ -7,6 +7,7 @@ struct ShadowStudyView: View {
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.claudeAccess) private var claudeAccess
 
     @State private var study = ShadowStudy()
     @State private var current = 0
@@ -22,21 +23,16 @@ struct ShadowStudyView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    if !settings.hasAPIKey {
-                        notice("Add your Claude API key in Settings to get feedback on your guesses.")
-                    }
                     if loadingTitles {
                         HStack(spacing: 10) {
                             ProgressView()
                             Text("Finding the chapters…").foregroundStyle(Theme.secondary)
                         }
                     } else if study.chapters.isEmpty {
-                        notice(noChaptersText)
-                        if book.map({ !library.isEPUB($0.id) }) ?? false, settings.hasAPIKey {
-                            Button("Try again") { loadTitles() }
-                                .buttonStyle(.bordered)
-                                .controlSize(.large)
-                                .tint(Theme.accent)
+                        if canAskForTitles {
+                            intro
+                        } else {
+                            notice(noChaptersText)
                         }
                     } else if current >= study.chapters.count {
                         summary
@@ -71,6 +67,38 @@ struct ShadowStudyView: View {
         if let book, library.isEPUB(book.id) { return "This book doesn't list its chapters, so there's nothing to preview." }
         if (book?.convertedCount ?? 0) == 0 { return "Convert the first pages of this book, then come back: the chapter titles come from its table of contents." }
         return "Claude couldn't find a list of chapters in the pages converted so far."
+    }
+
+    /// A scanned book with converted pages: Claude can read its contents page for the chapter titles, once asked.
+    private var canAskForTitles: Bool {
+        guard let book, !library.isEPUB(book.id) else { return false }
+        return book.convertedCount > 0
+    }
+
+    /// What the study is and what it sends, with Start. Nothing is sent until Start is tapped.
+    private var intro: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Guess each chapter before you read it")
+                .font(.system(.title2, design: .serif).weight(.semibold))
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text("Go chapter by chapter: read the title, write what you think it's about, and Claude tells you how close you were. Guessing first helps you notice more when you read.")
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(study.status == .declined || error != nil
+                 ? "Claude looks through the converted pages for the chapter titles."
+                 : "To start, Claude looks through the converted pages for the chapter titles. Each guess sends the book's text and your guess to Anthropic.")
+                .font(.footnote)
+                .foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                claudeAccess(.use(.shadowStudy) { loadTitles() })
+            } label: {
+                Text(error == nil ? "Start" : "Try again").frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
+        }
     }
 
     private func notice(_ text: String) -> some View {
@@ -126,9 +154,9 @@ struct ShadowStudyView: View {
                         Text("Reading the chapter…").foregroundStyle(Theme.secondary)
                     }
                 } else {
-                    Button("Check my guess") { check() }
+                    Button("Check my guess") { claudeAccess(.use(.shadowStudy) { check() }) }
                         .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
-                        .disabled(guess.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !settings.hasAPIKey)
+                        .disabled(guess.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     Button { skip() } label: {
                         Text("Skip this chapter").frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                     }
@@ -183,16 +211,15 @@ struct ShadowStudyView: View {
         if study.chapters.isEmpty {
             if library.isEPUB(bookID) {
                 study.chapters = ChapterTitles.fromChapters(book)
-            } else if book.convertedCount > 0, settings.hasAPIKey {
-                loadTitles()
             }
+            // A scanned book waits for Start: nothing is sent just by opening the study.
         }
         current = study.nextChapter ?? study.chapters.count
         save()
     }
 
     private func loadTitles() {
-        guard let book, let key = Keychain.readAPIKey() else { return }
+        guard let book, settings.sendsToAnthropic, let key = Keychain.readAPIKey() else { return }
         loadingTitles = true
         error = nil
         let client = ClaudeChat(apiKey: key, model: settings.model)
@@ -214,7 +241,7 @@ struct ShadowStudyView: View {
 
     private func check() {
         let text = guess.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let book, !text.isEmpty, let key = Keychain.readAPIKey() else { return }
+        guard let book, !text.isEmpty, settings.sendsToAnthropic, let key = Keychain.readAPIKey() else { return }
         let chapter = current
         let title = study.chapters[chapter]
         let total = study.chapters.count

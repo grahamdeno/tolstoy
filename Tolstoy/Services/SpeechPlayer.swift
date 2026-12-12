@@ -12,6 +12,8 @@ final class SpeechPlayer: NSObject {
     private(set) var isPlaying = false
     private(set) var position: ReadingPosition = .start
     private(set) var notice: String?
+    /// Listening reached a page still being converted; it carries on by itself when that page is ready.
+    private(set) var waitingForPage: Int?
     /// The words being spoken right now, and the range of the current word within them (for read-along).
     private(set) var spokenText: String?
     private(set) var spokenRange: NSRange?
@@ -39,6 +41,7 @@ final class SpeechPlayer: NSObject {
         super.init()
         synthesizer.delegate = self
         configureRemoteCommands()
+        library.onPageConverted = { [weak self] bookID, index in self?.pageConverted(bookID: bookID, index: index) }
         NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
         ) { [weak self] note in
@@ -74,6 +77,7 @@ final class SpeechPlayer: NSObject {
         position = start ?? book.position
         library.record(ListenEvent(kind: .play, position: position), for: bookID)
         notice = nil
+        waitingForPage = nil
         activateAudioSession()
         speakCurrent()
     }
@@ -287,6 +291,7 @@ final class SpeechPlayer: NSObject {
     }
 
     func stop() {
+        waitingForPage = nil
         if let bookID { WidgetBridge.update(library: library, bookID: bookID, position: position, isPlaying: false) }
         setSleepTimer(.off)
         stopSpeaking()
@@ -331,9 +336,10 @@ final class SpeechPlayer: NSObject {
                 continue
             }
             guard let text = book.pages[page].text else {
-                // Reached a page that hasn't been converted yet.
+                // Reached a page that hasn't been converted yet: wait for it, and carry on when it arrives.
                 finishListening(at: ReadingPosition(page: page, chunk: 0),
-                                message: "Page \(page + 1) isn't converted yet. Listening will pick up here once it is.")
+                                message: Self.waitingMessage(page: page))
+                waitingForPage = page
                 return
             }
             let chunks = TextChunker.chunks(from: text)
@@ -394,6 +400,19 @@ final class SpeechPlayer: NSObject {
     }
 
     static let endOfBook = "End of book."
+
+    nonisolated static func waitingMessage(page: Int) -> String {
+        "Waiting for page \(page + 1) to convert. Listening carries on when it's ready. Converting pauses when your iPhone locks, so open Tolstoy to keep it going."
+    }
+
+    /// A page finished converting. If listening was waiting for it, carry on from there.
+    private func pageConverted(bookID converted: UUID, index: Int) {
+        guard converted == bookID, let waiting = waitingForPage, index == waiting else { return }
+        waitingForPage = nil
+        notice = nil
+        activateAudioSession()
+        speakCurrent()
+    }
 
     private func advance(after utterance: AVSpeechUtterance) {
         guard utterance === currentUtterance else { return }

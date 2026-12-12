@@ -3,6 +3,8 @@ import Foundation
 enum TranscribeError: LocalizedError, Equatable {
     case missingKey
     case badKey
+    /// The Anthropic account has no credit left.
+    case noCredit
     case rateLimited
     case overloaded
     case server(Int, String)
@@ -11,13 +13,14 @@ enum TranscribeError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .missingKey: return "Add your Claude API key in Settings to convert pages."
-        case .badKey: return "Claude didn't accept the API key. Check it in Settings."
+        case .missingKey: return "Add your Claude key to use this."
+        case .badKey: return "Claude didn't accept your key. Check it in Settings."
+        case .noCredit: return "Your Anthropic account is out of credit. Add credit at console.anthropic.com, then try again."
         case .rateLimited: return "Claude is limiting requests right now. Try again in a minute."
         case .overloaded: return "Claude is busy right now. Try again shortly."
         case .server(let code, let message): return "Claude returned an error (\(code)): \(message)"
         case .emptyResponse: return "Claude sent back an empty reply."
-        case .network(let message): return "Network problem: \(message)"
+        case .network: return "Can't reach Claude. Check your internet connection, then try again."
         }
     }
 
@@ -143,11 +146,19 @@ struct ClaudeTranscriber {
         return text
     }
 
+    /// Anthropic answers 400 with a message about the credit balance when the account has run out.
+    static func isNoCredit(_ message: String) -> Bool {
+        let lower = message.lowercased()
+        return lower.contains("credit balance") || lower.contains("purchase credits") || lower.contains("billing")
+    }
+
     /// Maps an HTTP status and body to an error.
     static func error(status: Int, body: Data) -> TranscribeError {
         let message = (try? JSONDecoder().decode(ErrorResponse.self, from: body))?.error.message ?? "Unknown error"
         switch status {
         case 401, 403: return .badKey
+        case 400 where isNoCredit(message): return .noCredit
+        case 402: return .noCredit
         case 429: return .rateLimited
         case 529: return .overloaded
         default: return .server(status, message)
@@ -226,6 +237,7 @@ struct ClaudeTranscriber {
         switch error {
         case .missingKey: return "No key saved."
         case .badKey: return "Claude rejected this key. Check it was copied in full."
+        case .noCredit: return "The key works, but your Anthropic account has no credit. Add credit at console.anthropic.com."
         case .network: return "No internet connection. Try again when you're online."
         case .rateLimited, .overloaded: return "Claude is busy right now. Try again in a minute."
         case .server(let code, _) where code >= 500: return "Claude is busy right now. Try again in a minute."

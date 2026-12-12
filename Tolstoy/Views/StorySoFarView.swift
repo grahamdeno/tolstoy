@@ -9,6 +9,7 @@ struct StorySoFarCard: View {
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
     @Environment(SpeechPlayer.self) private var player
+    @Environment(\.claudeAccess) private var claudeAccess
 
     @State private var recap: StorySoFar?
     @State private var working = false
@@ -75,18 +76,16 @@ struct StorySoFarCard: View {
             }
 
             if !working, let label = buttonLabel {
-                Button { refresh() } label: {
+                Button { claudeAccess(.use(.storySoFar) { refresh() }) } label: {
                     Text(label)
                         .font(.subheadline.weight(.semibold))
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .disabled(!settings.hasAPIKey)
-                if !settings.hasAPIKey {
-                    Text("Add your Claude API key in Settings to use this.")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.secondary)
-                }
+                Text("Sends only the pages up to your place to Anthropic, never later ones.")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(16)
@@ -118,7 +117,7 @@ struct StorySoFarCard: View {
     }
 
     private func refresh() {
-        guard let book = library.book(id: bookID), let key = Keychain.readAPIKey() else { return }
+        guard let book = library.book(id: bookID), settings.sendsToAnthropic, let key = Keychain.readAPIKey() else { return }
         working = true
         error = nil
         let through = herePosition

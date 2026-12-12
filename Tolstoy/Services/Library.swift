@@ -24,8 +24,10 @@ final class Library {
     private(set) var kindOverrides: [UUID: LibraryKind] = [:]
     /// Books being converted again with pictures, and the next page to redo.
     private(set) var reconvertProgress: [UUID: Int] = [:]
-    /// How many times each book has been plussed as "want to read".
-    private(set) var wants: [UUID: Int] = [:]
+    /// The want-to-read list in the reader's order: first is the book they want to read most.
+    private(set) var wantOrder: [UUID] = []
+    /// A score per wanted book for sorting (higher is wanted more), from `wantOrder`.
+    var wants: [UUID: Int] { WantList.scores(wantOrder) }
     /// Books whose shelf suggestion the reader declined; automatic suggestions skip them.
     private(set) var declinedShelfSuggestions: Set<UUID> = []
     /// Order for book lists. Most wanted unless the reader picks another.
@@ -38,6 +40,8 @@ final class Library {
     /// `notesVersion` changes when a note is added or removed, so views redraw then.
     @ObservationIgnored private var notesByBook: [UUID: [ReadingNote]] = [:]
     private(set) var notesVersion = 0
+    /// Called after a page's text is saved (the player uses it to carry on when it was waiting for that page).
+    @ObservationIgnored var onPageConverted: ((UUID, Int) -> Void)?
     /// Books whose reading position changed but hasn't been written yet (saved in batches).
     private var unsavedPositions: Set<UUID> = []
     private var positionSaveTask: Task<Void, Never>?
@@ -49,7 +53,8 @@ final class Library {
         kindOverrides = store.loadKinds()
         reconvertProgress = store.loadReconvert()
         lastOpened = store.loadRecents()
-        wants = store.loadWants()
+        wantOrder = store.loadWantOrder() ?? WantList.seed(fromCounts: store.loadWants(), books: books)
+        wantOrder = wantOrder.filter { id in books.contains { $0.id == id } }
         declinedShelfSuggestions = store.loadDeclinedSuggestions()
         activity = store.loadActivity()
     }
@@ -285,24 +290,40 @@ final class Library {
 
     // MARK: Want to read
 
-    func wantCount(_ bookID: UUID) -> Int { wants[bookID] ?? 0 }
+    func isWanted(_ bookID: UUID) -> Bool { wantOrder.contains(bookID) }
 
-    func plusOne(_ bookID: UUID) {
+    /// 1 for the book wanted most. Nil when the book isn't on the list.
+    func wantRank(_ bookID: UUID) -> Int? { wantOrder.firstIndex(of: bookID).map { $0 + 1 } }
+
+    /// The book just above this one on the want-to-read list, if any.
+    func wantAbove(_ bookID: UUID) -> UUID? { WantList.above(bookID, in: wantOrder) }
+
+    /// Adds the book to the bottom of the want-to-read list, or takes it off.
+    func toggleWant(_ bookID: UUID) {
         guard book(id: bookID) != nil else { return }
-        wants[bookID, default: 0] += 1
-        try? store.saveWants(wants)
+        if let i = wantOrder.firstIndex(of: bookID) { wantOrder.remove(at: i) } else { wantOrder.append(bookID) }
+        saveWantOrder()
     }
 
-    func lowerWant(_ bookID: UUID) {
-        guard let count = wants[bookID] else { return }
-        wants[bookID] = count > 1 ? count - 1 : nil
-        try? store.saveWants(wants)
+    /// Swaps the book with the one above it. Returns false at the top.
+    @discardableResult
+    func moveWantUp(_ bookID: UUID) -> Bool {
+        guard let moved = WantList.movingUp(bookID, in: wantOrder) else { return false }
+        wantOrder = moved
+        saveWantOrder()
+        return true
     }
 
-    func resetWant(_ bookID: UUID) {
-        guard wants.removeValue(forKey: bookID) != nil else { return }
-        try? store.saveWants(wants)
+    /// Swaps the book with the one below it. Returns false at the bottom.
+    @discardableResult
+    func moveWantDown(_ bookID: UUID) -> Bool {
+        guard let below = WantList.below(bookID, in: wantOrder), let moved = WantList.movingUp(below, in: wantOrder) else { return false }
+        wantOrder = moved
+        saveWantOrder()
+        return true
     }
+
+    private func saveWantOrder() { try? store.saveWantOrder(wantOrder) }
 
     // MARK: Conversations
 
@@ -383,7 +404,7 @@ final class Library {
     func title(for filter: LibraryFilter) -> String {
         switch filter {
         case .all: return "All"
-        case .mostWanted: return "Most wanted"
+        case .mostWanted: return "Want to read"
         case .kind(let kind): return kind.pluralTitle
         case .shelf(let id): return shelves.first { $0.id == id }?.name ?? "Shelf"
         }
@@ -432,6 +453,17 @@ final class Library {
     func moveShelf(fromOffsets: IndexSet, toOffset: Int) {
         shelves.move(fromOffsets: fromOffsets, toOffset: toOffset)
         saveShelves()
+    }
+
+    /// Moves a shelf one place up (-1) or down (+1) on the home screen. Returns false at either end.
+    @discardableResult
+    func nudgeShelf(_ shelfID: UUID, by step: Int) -> Bool {
+        guard let i = shelves.firstIndex(where: { $0.id == shelfID }) else { return false }
+        let j = i + step
+        guard shelves.indices.contains(j) else { return false }
+        shelves.swapAt(i, j)
+        saveShelves()
+        return true
     }
 
     private func saveShelves() {
@@ -530,6 +562,7 @@ final class Library {
             book.pages[index].failedAttempts = 0
         }
         guard saved else { return false }
+        defer { onPageConverted?(bookID, index) }
         if let oldText {
             let keep = Set(FigureMarkup.figureIDs(in: text))
             for id in FigureMarkup.figureIDs(in: oldText) where !keep.contains(id) {
@@ -606,8 +639,9 @@ final class Library {
         if declinedShelfSuggestions.remove(bookID) != nil {
             try? store.saveDeclinedSuggestions(declinedShelfSuggestions)
         }
-        if wants.removeValue(forKey: bookID) != nil {
-            try? store.saveWants(wants)
+        if let i = wantOrder.firstIndex(of: bookID) {
+            wantOrder.remove(at: i)
+            saveWantOrder()
         }
         if lastOpened.removeValue(forKey: bookID) != nil {
             try? store.saveRecents(lastOpened)

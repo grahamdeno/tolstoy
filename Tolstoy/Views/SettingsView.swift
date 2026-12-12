@@ -5,13 +5,13 @@ struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
 
-    @State private var keyInput = ""
     @State private var voices: [AVSpeechSynthesisVoice] = []
     @State private var personalVoiceStatus = AVSpeechSynthesizer.personalVoiceAuthorizationStatus
     @State private var previewSynth = AVSpeechSynthesizer()
     @State private var showReading = false
     @State private var keyCheck: KeyCheckState = .idle
-    @State private var keySaveFailed = false
+    @State private var settingUp: ClaudeSetupStep?
+    @Environment(ConversionQueue.self) private var conversion
 
     enum KeyCheckState: Equatable {
         case idle
@@ -52,30 +52,34 @@ struct SettingsView: View {
                             settings.refreshKeyState()
                         }
                     } else {
-                        SecureField("sk-ant-…", text: $keyInput)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        Button("Save key") {
-                            if Keychain.saveAPIKey(keyInput) {
-                                keyInput = ""
-                                keySaveFailed = false
-                                settings.refreshKeyState()
-                                testKey()
-                            } else {
-                                keySaveFailed = true
-                            }
-                        }
-                        .disabled(keyInput.trimmingCharacters(in: .whitespaces).isEmpty)
-                        if keySaveFailed {
-                            Label("The key couldn't be saved. Try again, or restart your iPhone if it keeps failing.", systemImage: "exclamationmark.triangle.fill")
-                                .foregroundStyle(Theme.warning)
-                        }
-                        Link("Get a key from the Claude Console", destination: URL(string: "https://console.anthropic.com/settings/keys")!)
+                        Button("Add your Claude key") { settingUp = .key }
+                            .frame(minHeight: 44)
                     }
                 } header: {
-                    Text("Claude API key")
+                    Text("Claude key")
                 } footer: {
-                    Text("Stored in this iPhone's Keychain. Used only for requests to Anthropic: converting pages, talking with an author or Jung, the shadow study, story so far, finding chapters and sorting shelves. Usage is billed to your Anthropic account.")
+                    Text("Your own key, kept in this iPhone's Keychain. You pay Anthropic directly for what you use; Tolstoy adds nothing. Reading, listening and EPUB books never need it.")
+                }
+
+                Section {
+                    Toggle("Send to Anthropic", isOn: Binding(
+                        get: { settings.sendsToAnthropic },
+                        set: { allow in
+                            if allow {
+                                settingUp = .permission
+                            } else {
+                                settings.sendsToAnthropic = false
+                                conversion.stop()
+                            }
+                        }
+                    ))
+                    .frame(minHeight: 44)
+                } header: {
+                    Text("Permission")
+                } footer: {
+                    Text(settings.sendsToAnthropic
+                         ? "Claude features send what each needs to Anthropic, only when you use them. Turn this off to stop all of it; converting stops and nothing more is sent."
+                         : "Off: nothing is sent to Anthropic. You'll be asked again the next time you use a Claude feature.")
                 }
 
                 Section {
@@ -113,7 +117,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Listening")
                 } footer: {
-                    Text("Voices run on your iPhone; nothing you listen to leaves it. For the most natural sound, download a Premium or Enhanced voice in Settings > Accessibility > Read & Speak > Voices.")
+                    Text("Voices run on your iPhone; nothing you listen to leaves it. For the most natural sound, download a Premium or Enhanced voice in your iPhone's Settings: Accessibility, then Spoken Content (Read & Speak on newer iPhones), then Voices.")
                 }
 
                 Section {
@@ -142,7 +146,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Page images go to Anthropic only to be turned into text. When you talk with an author or Carl Jung, or do a shadow study, the book text and your messages go to Anthropic to answer you. Sorting shelves, when you add books or tap Sort, sends titles and short openings. Story so far sends only the pages you have reached. Finding chapters with Claude, if you ask, sends the first words of each page. Your books, their text, your highlights, the widget (which shows the title and chapter on your Lock Screen if you add it), your listening and your reading time stay on this iPhone, and in your iPhone's own backup if iCloud Backup is on. There's no account, no tracking and no analytics.")
+                    Text("Page images go to Anthropic only to be turned into text. When you talk with an author or Carl Jung, or do a shadow study, the book text and your messages go to Anthropic to answer you. Sorting shelves, when you add books or tap Sort onto shelves, sends titles and short openings. Nothing is sent until you allow it, and you can turn it off above. Story so far sends only the pages you have reached. Finding chapters with Claude, if you ask, sends the first words of each page. Your books, their text, your highlights, the widget (which shows the title and chapter on your Lock Screen if you add it), your listening and your reading time stay on this iPhone, and in your iPhone's own backup if iCloud Backup is on. There's no account, no tracking and no analytics.")
                         .font(.footnote)
                 } header: {
                     Text("Privacy")
@@ -164,6 +168,7 @@ struct SettingsView: View {
                 }
             }
             .sheet(isPresented: $showReading) { ReadingControls() }
+            .sheet(item: $settingUp, onDismiss: { settings.refreshKeyState() }) { ClaudeSetupView(start: $0) }
             .onAppear { voices = VoiceList.available() }
         }
     }

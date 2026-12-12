@@ -148,6 +148,15 @@ struct ShelfRow: View {
                         dialogs.renameShelfName = shelf.name
                         dialogs.renamingShelfID = shelf.id
                     }
+                    if library.shelves.count > 1 {
+                        if library.shelves.first?.id != shelf.id {
+                            Button("Move shelf up", systemImage: "arrow.up") { library.nudgeShelf(shelf.id, by: -1) }
+                        }
+                        if library.shelves.last?.id != shelf.id {
+                            Button("Move shelf down", systemImage: "arrow.down") { library.nudgeShelf(shelf.id, by: 1) }
+                        }
+                        Button("Reorder shelves", systemImage: "arrow.up.arrow.down") { dialogs.reorderingShelves = true }
+                    }
                     Button("Delete shelf", systemImage: "trash", role: .destructive) {
                         dialogs.pendingShelfDelete = shelf
                     }
@@ -160,6 +169,10 @@ struct ShelfRow: View {
                     Button("Rename shelf") {
                         dialogs.renameShelfName = shelf.name
                         dialogs.renamingShelfID = shelf.id
+                    }
+                    if library.shelves.count > 1 {
+                        Button("Move shelf up") { library.nudgeShelf(shelf.id, by: -1) }
+                        Button("Move shelf down") { library.nudgeShelf(shelf.id, by: 1) }
                     }
                     Button("Delete shelf") { dialogs.pendingShelfDelete = shelf }
                 }
@@ -192,75 +205,7 @@ struct ShelfRow: View {
         case .shelf: return "Nothing here yet. Open the shelf to add books."
         case .kind(let kind): return "No \(kind.pluralTitle.lowercased()) yet."
         case .all: return "No items yet."
-        case .mostWanted: return "Tap + on any cover to want it more."
-        }
-    }
-}
-
-/// The "+" on a cover: one tap adds one to how much the reader wants to read this book.
-struct WantButton: View {
-    let bookID: UUID
-    @Environment(Library.self) private var library
-
-    var body: some View {
-        let count = library.wantCount(bookID)
-        Button {
-            library.plusOne(bookID)
-        } label: {
-            Text(count > 0 ? "+\(count)" : "+")
-                .font(.caption.weight(.bold).monospacedDigit())
-                .foregroundStyle(Theme.onAccent)
-                .padding(.horizontal, 8)
-                .frame(minWidth: 28, minHeight: 24)
-                .background(Theme.accent, in: Capsule())
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(count > 0 ? "Want to read, \(count). Add one" : "Want to read. Add one")
-    }
-}
-
-/// A cover that opens the book, with the want "+" on its corner and lower/reset in its menu.
-struct WantableCover: View {
-    let book: Book
-    var width: CGFloat? = nil
-
-    @Environment(Library.self) private var library
-    @Environment(ConversionQueue.self) private var conversion
-    @Environment(SpeechPlayer.self) private var player
-
-    var body: some View {
-        ZStack(alignment: .topTrailing) {
-            NavigationLink(value: LibraryRoute.book(book.id)) {
-                CoverTile(
-                    book: book,
-                    pdfURL: library.pdfURL(for: book.id),
-                    converting: conversion.isConverting(book.id),
-                    waiting: conversion.isWaiting(book.id),
-                    playing: player.isActive(for: book.id) && player.isPlaying
-                )
-                .frame(width: width)
-            }
-            .buttonStyle(.plain)
-            WantButton(bookID: book.id)
-                .offset(x: 10, y: -10)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityAction(named: "Want this more") { library.plusOne(book.id) }
-        .accessibilityAction(named: "Want this less") { library.lowerWant(book.id) }
-    }
-}
-
-/// Lower or reset a book's want count (in case of an extra tap).
-struct WantMenu: View {
-    let bookID: UUID
-    @Environment(Library.self) private var library
-
-    var body: some View {
-        if library.wantCount(bookID) > 0 {
-            Button("Want this less", systemImage: "minus.circle") { library.lowerWant(bookID) }
-            Button("Reset want count", systemImage: "arrow.counterclockwise") { library.resetWant(bookID) }
+        case .mostWanted: return "Tap the bookmark on any cover to add it."
         }
     }
 }

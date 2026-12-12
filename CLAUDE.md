@@ -38,9 +38,9 @@ Nothing deploys anything. Merging to `main` uploads nothing.
 
 - **Privacy promise:** page images go to Anthropic only to be turned into text. When the reader talks with an author
   or Jung, or does a shadow study, book text and their messages go to Anthropic to answer them (prompt-cached).
-  Shelf sorting (when books are added or Sort is tapped) sends book titles and short openings to Anthropic. Story so far sends only the pages up to the reader's
+  Shelf sorting (when books are added or Sort onto shelves is tapped) sends book titles and short openings to Anthropic. Story so far sends only the pages up to the reader's
   place (never later pages). Finding chapters with Claude (only when asked) sends the first words of each page. Books, text, conversations, reading position and
-  listening are stored only on the phone. No account, no analytics. Enforced by `scripts/privacy-guard.sh` (with `--self-test`)
+  listening are stored only on the phone. Nothing goes to Anthropic until the reader taps Allow on the permission screen (`AppSettings.sendsToAnthropic`, off by default, withdrawn in Settings); every request goes through `ClaudeAccessGate`. No account, no analytics. Enforced by `scripts/privacy-guard.sh` (with `--self-test`)
   in CI. Only `ClaudeTranscriber.swift` may touch the network.
 - **API key:** the user's own key, in the Keychain (`ThisDeviceOnly`). Never in code, logs, UserDefaults or files.
 - **Stored data:** `Application Support/Books/<id>/book.json`, `source.pdf` (or `source.epub` and `cover.jpg` for EPUBs; one page per chapter),
@@ -50,7 +50,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   Listening and reading time and finished books are in `Books/activity.json` (no streaks). The widgets read
   `widget.json` (title, place, progress, playing) and `widget-cover.jpg` from the App Group
   `group.com.grahamdeno.tolstoy`, written by the app; deleted with the book they show. Shelves are
-  in `Books/shelves.json` and reader-set types (book or document) in `Books/kinds.json`, last-opened times in `Books/recents.json`, want-to-read counts in `Books/wants.json`, declined shelf suggestions in
+  in `Books/shelves.json` and reader-set types (book or document) in `Books/kinds.json`, last-opened times in `Books/recents.json`, the want-to-read list in the reader's order in `Books/want-order.json` (seeded once from the old counts in `Books/wants.json`, which is left in place), declined shelf suggestions in
   `Books/shelf-suggestions-declined.json`, and convert-again
   progress in `Books/reconvert.json` (damaged files set aside,
   never deleted). Pictures

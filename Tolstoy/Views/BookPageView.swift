@@ -9,12 +9,12 @@ struct BookPageView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(ConversionQueue.self) private var conversion
     @Environment(SpeechPlayer.self) private var player
+    @Environment(\.claudeAccess) private var claudeAccess
 
     @State private var showPlayer = false
     @State private var readAlong = false
     @State private var chatOpen: ChatOpening?
     @State private var showShadowStudy = false
-    @State private var offerShadowStudy = false
     @State private var showContents = false
     @State private var showSettings = false
     @State private var moreSheet: PlayerSheet?
@@ -69,6 +69,10 @@ struct BookPageView: View {
                     if book.convertedCount > 0 {
                         progress(book, position: position, bookLeft: times.bookLeft)
                         actions(book, position: position)
+                        // A later visit: only after the player (and its tip) has been seen once.
+                        if settings.hasShownTip(Tip.playerVoice.rawValue) {
+                            OneTimeTip(tip: .widget)
+                        }
                     }
 
                     tiles(book, position: position)
@@ -113,34 +117,23 @@ struct BookPageView: View {
             BookView(bookID: bookID, onDeleted: { dismiss() })
         }
         .fullScreenCover(isPresented: $showPlayer) {
-            PlayerView(bookID: bookID, onReadAlong: { readAlong = true }, onDeleted: { dismiss() })
+            PlayerView(bookID: bookID, onReadAlong: { readAlong = true }, onDeleted: { dismiss() }).claudeAccessGate()
         }
         .sheet(item: $chatOpen) { opening in
             ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote,
-                     initialPersona: opening.persona)
+                     initialPersona: opening.persona).claudeAccessGate()
         }
-        .sheet(isPresented: $showShadowStudy) { ShadowStudyView(bookID: bookID) }
-        .sheet(isPresented: $showContents) { ContentsSheet(bookID: bookID) }
+        .sheet(isPresented: $showShadowStudy) { ShadowStudyView(bookID: bookID).claudeAccessGate() }
+        .sheet(isPresented: $showContents) { ContentsSheet(bookID: bookID).claudeAccessGate() }
         .sheet(isPresented: $notesOpen) { NotesView(bookID: bookID) }
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(item: $moreSheet) { which in which.view(bookID: bookID) }
         .bookActionAlerts(bookID: bookID, confirmReconvert: $confirmReconvert, confirmDelete: $confirmDelete) {
             dismiss()
         }
-        .alert("Start with a shadow study?", isPresented: $offerShadowStudy) {
-            Button("Start") { showShadowStudy = true }
-            Button("Not now", role: .cancel) {
-                var study = library.shadowStudy(for: bookID) ?? ShadowStudy()
-                study.status = .declined
-                library.saveShadowStudy(study, for: bookID)
-            }
-        } message: {
-            Text("Go chapter by chapter: read each title, guess what the chapter is about, and get feedback before you read. You can start it later from this page.")
-        }
         .onAppear {
             library.markOpened(bookID)
             authorName = library.chat(for: bookID).authorName
-            offerShadowStudyIfNew(book)
         }
     }
 
@@ -167,22 +160,19 @@ struct BookPageView: View {
                     .foregroundStyle(Theme.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if !settings.hasAPIKey {
-                Button("Add your Claude API key") { showSettings = true }
-                    .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
-            } else if conversion.isConverting(bookID) {
-                Button("Pause converting") { conversion.stop() }
+            if conversion.isConverting(bookID) {
+                Button("Pause converting") { conversion.remove(bookID: bookID) }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
             } else if conversion.isWaiting(bookID) {
                 Text("In line to convert.").font(.footnote).foregroundStyle(Theme.secondary)
             } else if conversion.isRunning {
-                Button("Convert after the current book") { conversion.enqueue([bookID]) }
+                Button("Convert after the current book") { claudeAccess(.convert([bookID], now: false)) }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
             } else {
                 Button(book.convertedCount == 0 ? "Convert pages" : "Continue converting") {
-                    conversion.start(bookID: bookID)
+                    claudeAccess(.convert([bookID], now: true))
                 }
                 .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
             }
@@ -320,16 +310,5 @@ struct BookPageView: View {
         if index == now { return "Now" }
         let words = section.pages.reduce(0) { $0 + (book.pages[safe: $1]?.text.map(ListeningTime.cachedWords) ?? 0) }
         return ListeningTime.label(ListeningTime.seconds(words: words, speed: settings.speedMultiplier))
-    }
-
-    /// Offers the shadow study the first time a book is opened, once its chapters can be known.
-    private func offerShadowStudyIfNew(_ book: Book) {
-        guard library.shadowStudy(for: bookID) == nil else { return }
-        // Only books get the offer; letters and other documents don't have chapters to guess.
-        guard library.kind(of: book) == .book else { return }
-        let ready = library.isEPUB(bookID) ? book.pageCount > 1 : book.convertedCount >= min(5, book.pageCount)
-        guard ready else { return }
-        library.saveShadowStudy(ShadowStudy(), for: bookID)
-        offerShadowStudy = true
     }
 }
