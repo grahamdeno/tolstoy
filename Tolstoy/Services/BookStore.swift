@@ -186,6 +186,25 @@ struct BookStore {
         try encoder.encode(study).write(to: previewURL(for: id), options: [.atomic])
     }
 
+    // MARK: Listen log
+
+    func logURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("log.json") }
+
+    /// A book's listen log. A damaged file is set aside (never deleted) and the log starts empty.
+    func loadLog(for id: UUID) -> [ListenEvent] {
+        let url = logURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        if let log = try? decoder.decode([ListenEvent].self, from: data) { return log }
+        let aside = folder(for: id).appendingPathComponent("log.damaged-\(UUID().uuidString.prefix(8)).json")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        return []
+    }
+
+    func saveLog(_ log: [ListenEvent], for id: UUID) throws {
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        try encoder.encode(log).write(to: logURL(for: id), options: [.atomic])
+    }
+
     // MARK: Chapters
 
     func chaptersURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("chapters.json") }

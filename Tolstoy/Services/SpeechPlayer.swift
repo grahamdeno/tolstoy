@@ -25,6 +25,8 @@ final class SpeechPlayer: NSObject {
     @ObservationIgnored private var speakingSince: Date?
     @ObservationIgnored private var stoppedByTimerAt: Date?
     @ObservationIgnored private let shakes = ShakeWatcher()
+    /// Set while the sleep timer pauses, so the log shows "Sleep timer stopped" rather than a pause as well.
+    @ObservationIgnored private var pausingForTimer = false
 
     private let synthesizer = AVSpeechSynthesizer()
     @ObservationIgnored private var currentUtterance: AVSpeechUtterance?
@@ -70,6 +72,7 @@ final class SpeechPlayer: NSObject {
         stopSpeaking()
         self.bookID = bookID
         position = start ?? book.position
+        library.record(ListenEvent(kind: .play, position: position), for: bookID)
         notice = nil
         activateAudioSession()
         speakCurrent()
@@ -81,6 +84,7 @@ final class SpeechPlayer: NSObject {
         isPlaying = false
         pausedAt = Date()
         accountListening()
+        if let bookID, !pausingForTimer { library.record(ListenEvent(kind: .pause, position: position), for: bookID) }
         updateNowPlaying()
     }
 
@@ -93,6 +97,7 @@ final class SpeechPlayer: NSObject {
             synthesizer.continueSpeaking()
             isPlaying = true
             speakingSince = Date()
+            library.record(ListenEvent(kind: .play, position: position), for: bookID)
             updateNowPlaying()
         } else {
             // After a long pause, start the paragraph again so the thread isn't lost mid-sentence.
@@ -197,7 +202,10 @@ final class SpeechPlayer: NSObject {
         sleepRemaining = nil
         timerTask?.cancel()
         stoppedByTimerAt = Date()
+        pausingForTimer = true
         pause()
+        pausingForTimer = false
+        if let bookID { library.record(ListenEvent(kind: .timerStopped, position: position), for: bookID) }
         notice = "The sleep timer stopped listening."
         // Keep listening for a shake for five minutes, then rest the sensor.
         Task { @MainActor [weak self] in
@@ -292,6 +300,7 @@ final class SpeechPlayer: NSObject {
 
     private func jump(to target: ReadingPosition) {
         guard let bookID else { return }
+        if target != position { library.record(ListenEvent(kind: .moved, position: target, from: position), for: bookID) }
         let wasPlaying = isPlaying
         stopSpeaking()
         position = target
@@ -372,7 +381,10 @@ final class SpeechPlayer: NSObject {
     private func finishListening(at newPosition: ReadingPosition, message: String) {
         isPlaying = false
         accountListening()
-        if message == Self.endOfBook, let bookID, !library.isFinished(bookID) { library.setFinished(bookID, true) }
+        if message == Self.endOfBook, let bookID {
+            if !library.isFinished(bookID) { library.setFinished(bookID, true) }
+            library.record(ListenEvent(kind: .finished, position: position), for: bookID)
+        }
         position = newPosition
         notice = message
         if let bookID { library.setPosition(bookID: bookID, position: newPosition) }

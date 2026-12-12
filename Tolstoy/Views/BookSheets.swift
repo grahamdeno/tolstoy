@@ -1,0 +1,381 @@
+import SwiftUI
+
+extension PlayerSheet {
+    /// The sheet's screen. Shared by the player and the book page.
+    @MainActor @ViewBuilder
+    func view(bookID: UUID) -> some View {
+        switch self {
+        case .contents: ContentsSheet(bookID: bookID)
+        case .notes: NotesView(bookID: bookID)
+        case .story: StorySoFarSheet(bookID: bookID)
+        case .timer: ListeningSheet()
+        case .voice: VoiceSheet()
+        case .shadow: ShadowStudyView(bookID: bookID)
+        case .reading: ReadingControls()
+        case .details: DetailsSheet(bookID: bookID)
+        case .log: ListenLogSheet(bookID: bookID)
+        case .find: FindInBookSheet(bookID: bookID)
+        }
+    }
+}
+
+/// The "…" menu for a book, the same in the player and on the book page.
+struct BookMoreItems: View {
+    let bookID: UUID
+    let open: (PlayerSheet) -> Void
+    let askReconvert: () -> Void
+    let askDelete: () -> Void
+
+    @Environment(ConversionQueue.self) private var conversion
+    @Environment(Library.self) private var library
+    @Environment(SpeechPlayer.self) private var player
+
+    var body: some View {
+        if let book = library.book(id: bookID) {
+            let here = player.isActive(for: bookID) ? player.position : book.position
+            Button(library.isFinished(bookID) ? "Mark as not finished" : "Mark as finished", systemImage: "checkmark.circle") {
+                library.setFinished(bookID, !library.isFinished(bookID))
+            }
+            Menu {
+                ForEach(library.shelves) { shelf in
+                    Button {
+                        library.move(bookID: bookID, toShelf: shelf.id)
+                    } label: {
+                        if library.shelf(containing: bookID)?.id == shelf.id {
+                            Label(shelf.name, systemImage: "checkmark")
+                        } else {
+                            Text(shelf.name)
+                        }
+                    }
+                }
+                if library.shelf(containing: bookID) != nil {
+                    Button("Take off shelf") { library.move(bookID: bookID, toShelf: nil) }
+                }
+            } label: {
+                Label("Move to shelf", systemImage: "books.vertical")
+            }
+            Button("Want to read more (+\(library.wantCount(bookID)))", systemImage: "plus.circle") { library.plusOne(bookID) }
+            let other: LibraryKind = library.kind(of: book) == .book ? .document : .book
+            Button("Mark as \(other.title.lowercased())", systemImage: other.systemImage) { library.setKind(other, for: bookID) }
+            Divider()
+            Button("Find in book", systemImage: "magnifyingglass") { open(.find) }
+            Button("Details", systemImage: "info.circle") { open(.details) }
+            Button("Listen log", systemImage: "clock.arrow.circlepath") { open(.log) }
+            if let passage = library.passage(bookID: bookID, at: here), !passage.isEmpty {
+                ShareLink(item: QuoteCardImage(text: passage, bookTitle: book.title),
+                          preview: SharePreview("Quote card", image: Image(systemName: "quote.opening"))) {
+                    Label("Share a quote card", systemImage: "square.and.arrow.up")
+                }
+            }
+            if book.convertedCount > 0 && !library.isEPUB(bookID) {
+                Button("Convert again with pictures", systemImage: "arrow.triangle.2.circlepath", action: askReconvert)
+                    .disabled(conversion.isConverting(bookID) || conversion.isWaiting(bookID) || library.isReconverting(bookID))
+            }
+            Button("Shadow study", systemImage: "list.number") { open(.shadow) }
+            Button("Voice", systemImage: "waveform") { open(.voice) }
+            Button("Text size and theme", systemImage: "textformat.size") { open(.reading) }
+            Divider()
+            Button("Delete from this iPhone", systemImage: "trash", role: .destructive, action: askDelete)
+        }
+    }
+}
+
+/// The confirmations behind the "…" menu's Convert again and Delete.
+struct BookActionAlerts: ViewModifier {
+    let bookID: UUID
+    @Binding var confirmReconvert: Bool
+    @Binding var confirmDelete: Bool
+    let onDeleted: () -> Void
+
+    @Environment(Library.self) private var library
+    @Environment(ConversionQueue.self) private var conversion
+    @Environment(SpeechPlayer.self) private var player
+
+    func body(content: Content) -> some View {
+        content
+            .alert("Convert again with pictures?", isPresented: $confirmReconvert) {
+                Button("Convert again") {
+                    if player.isActive(for: bookID) { player.stop() }
+                    library.startReconvert(bookID: bookID)
+                    conversion.start(bookID: bookID)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Every page is sent to Claude again, at about the same cost as the first time. Nothing is erased: each page keeps its current text until its new version is ready. Your place in the book is kept.")
+            }
+            .alert("Delete this item?", isPresented: $confirmDelete) {
+                Button("Delete", role: .destructive) {
+                    conversion.remove(bookID: bookID)
+                    if player.isActive(for: bookID) { player.stop() }
+                    onDeleted()
+                    // Let the screen close before the book disappears from under it.
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 400_000_000)
+                        library.delete(bookID: bookID)
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("“\(library.book(id: bookID)?.title ?? "")” will be deleted from this iPhone, including its file, converted text, notes and conversations.")
+            }
+    }
+}
+
+extension View {
+    func bookActionAlerts(bookID: UUID, confirmReconvert: Binding<Bool>, confirmDelete: Binding<Bool>,
+                          onDeleted: @escaping () -> Void) -> some View {
+        modifier(BookActionAlerts(bookID: bookID, confirmReconvert: confirmReconvert, confirmDelete: confirmDelete,
+                                  onDeleted: onDeleted))
+    }
+}
+
+/// About the book: a recap and the people so far, then the facts.
+struct DetailsSheet: View {
+    let bookID: UUID
+
+    @Environment(Library.self) private var library
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            if let book = library.book(id: bookID) {
+                List {
+                    Section {
+                        StorySoFarCard(bookID: bookID, showsAllPeople: true)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
+                    Section("Facts") {
+                        LabeledContent(library.isEPUB(bookID) ? "Chapters" : "Pages", value: "\(book.pageCount)")
+                        if !library.isEPUB(bookID) {
+                            LabeledContent("Turned into text", value: "\(book.convertedCount) of \(book.pageCount)")
+                        }
+                        if library.hasChapters(bookID) {
+                            LabeledContent("Chapters found", value: "\(library.chapterCount(for: bookID))")
+                        }
+                        LabeledContent("Listening time", value: "About \(ListeningTime.label(totalSeconds(book))) at \(AppSettings.speedLabel(settings.speedMultiplier))")
+                        LabeledContent("Type", value: library.kind(of: book).title)
+                        LabeledContent("Shelf", value: library.shelf(containing: bookID)?.name ?? "None")
+                        LabeledContent("Added", value: book.createdAt.formatted(date: .abbreviated, time: .omitted))
+                        LabeledContent("From", value: library.isEPUB(bookID) ? "EPUB" : "Scanned PDF")
+                        LabeledContent("Want to read", value: library.wantCount(bookID) > 0 ? "+\(library.wantCount(bookID))" : "Not counted")
+                        LabeledContent("Finished", value: library.isFinished(bookID) ? "Yes" : "Not yet")
+                        LabeledContent("Notes", value: "\(library.notes(for: bookID).count)")
+                    }
+                }
+                .navigationTitle(book.title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                }
+            }
+        }
+    }
+
+    private func totalSeconds(_ book: Book) -> Double {
+        ListeningTime.estimate(book: book, at: .start, speed: settings.speedMultiplier).bookLeft
+    }
+}
+
+/// Every play, pause, move and timer stop, newest first. Tap a line to go back to that spot.
+struct ListenLogSheet: View {
+    let bookID: UUID
+
+    @Environment(Library.self) private var library
+    @Environment(SpeechPlayer.self) private var player
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmClear = false
+
+    var body: some View {
+        NavigationStack {
+            let log = library.listenLog(for: bookID)
+            let days = Dictionary(grouping: log) { Calendar.current.startOfDay(for: $0.date) }
+                .sorted { $0.key > $1.key }
+            List {
+                Section {
+                    Text("Tap a line to go back to that spot. Handy when you dozed off or a skip went too far.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondary)
+                }
+                if log.isEmpty {
+                    Text("Nothing yet. Plays, pauses, moves and sleep timer stops show here.")
+                        .foregroundStyle(Theme.secondary)
+                }
+                ForEach(days, id: \.key) { day in
+                    Section(day.key.formatted(date: .abbreviated, time: .omitted)) {
+                        ForEach(day.value) { event in
+                            Button { go(to: event.position) } label: {
+                                HStack(alignment: .firstTextBaseline) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(event.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                                        Text("\(place(event.position)) · \(event.date.formatted(date: .omitted, time: .shortened))")
+                                            .font(.subheadline)
+                                            .foregroundStyle(Theme.secondary)
+                                    }
+                                    Spacer()
+                                    if let from = event.from {
+                                        Text("from \(place(from))")
+                                            .font(.caption)
+                                            .foregroundStyle(Theme.secondary)
+                                            .multilineTextAlignment(.trailing)
+                                    }
+                                }
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .accessibilityHint("Goes back to this spot")
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Listen log")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Clear") { confirmClear = true }.disabled(log.isEmpty)
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .alert("Clear the listen log?", isPresented: $confirmClear) {
+                Button("Clear", role: .destructive) { library.clearLog(for: bookID) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This book's log is erased. Your place in the book stays.")
+            }
+        }
+    }
+
+    private func place(_ position: ReadingPosition) -> String {
+        if library.hasChapters(bookID), let found = library.section(for: bookID, page: position.page) {
+            return "\(found.section.title), page \(position.page + 1)"
+        }
+        return "\(library.unitName(for: bookID)) \(position.page + 1)"
+    }
+
+    private func go(to position: ReadingPosition) {
+        if player.isActive(for: bookID) {
+            player.go(to: position, in: bookID)
+        } else {
+            library.setPosition(bookID: bookID, position: position)
+        }
+        dismiss()
+    }
+}
+
+/// Search the converted text and jump to a match.
+struct FindInBookSheet: View {
+    let bookID: UUID
+
+    @Environment(Library.self) private var library
+    @Environment(SpeechPlayer.self) private var player
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var results: [BookSearch.Match] = []
+    @State private var searched = false
+    @State private var searching = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    TextField("Word or phrase", text: $query)
+                        .focused($focused)
+                        .submitLabel(.search)
+                        .onSubmit(search)
+                        .frame(minHeight: 44)
+                }
+                if searching {
+                    HStack(spacing: 8) { ProgressView(); Text("Searching…").foregroundStyle(Theme.secondary) }
+                } else if searched {
+                    Section(BookSearch.countLabel(results.count)) {
+                        ForEach(results) { match in
+                            Button { go(to: match.position) } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("\(library.unitName(for: bookID)) \(match.position.page + 1)")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(Theme.secondary)
+                                    Text(match.snippet)
+                                        .font(.system(.body, design: .serif))
+                                        .foregroundStyle(Theme.ink)
+                                        .lineLimit(3)
+                                }
+                                .frame(minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Find in book")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .onAppear { focused = true }
+        }
+    }
+
+    private func search() {
+        guard let book = library.book(id: bookID) else { return }
+        let needle = query
+        searching = true
+        Task { @MainActor in
+            let found = await Task.detached(priority: .userInitiated) { BookSearch.find(needle, in: book) }.value
+            results = found
+            searched = true
+            searching = false
+        }
+    }
+
+    private func go(to position: ReadingPosition) {
+        if player.isActive(for: bookID) {
+            player.go(to: position, in: bookID)
+        } else {
+            library.setPosition(bookID: bookID, position: position)
+        }
+        dismiss()
+    }
+}
+
+enum BookSearch {
+    struct Match: Identifiable, Hashable {
+        var position: ReadingPosition
+        var snippet: String
+        var id: String { "\(position.page)-\(position.chunk)" }
+    }
+
+    static let limit = 200
+
+    static func countLabel(_ n: Int) -> String {
+        switch n {
+        case 0: return "No matches"
+        case 1: return "1 match"
+        default: return "\(n)\(n == limit ? "+" : "") matches"
+        }
+    }
+
+    /// Paragraphs containing the words, ignoring case and accents, in book order. Searches only on the phone.
+    static func find(_ query: String, in book: Book) -> [Match] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard needle.count >= 2 else { return [] }
+        var matches: [Match] = []
+        for page in book.pages {
+            guard let text = page.text else { continue }
+            for (i, chunk) in TextChunker.chunks(from: text).enumerated() {
+                let plain = FigureMarkup.plainText(chunk)
+                guard let range = plain.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) else { continue }
+                matches.append(Match(position: ReadingPosition(page: page.index, chunk: i), snippet: snippet(plain, around: range)))
+                if matches.count >= limit { return matches }
+            }
+        }
+        return matches
+    }
+
+    static func snippet(_ text: String, around range: Range<String.Index>) -> String {
+        let start = text.index(range.lowerBound, offsetBy: -60, limitedBy: text.startIndex) ?? text.startIndex
+        let end = text.index(range.upperBound, offsetBy: 100, limitedBy: text.endIndex) ?? text.endIndex
+        return (start > text.startIndex ? "…" : "") + String(text[start..<end]) + (end < text.endIndex ? "…" : "")
+    }
+}

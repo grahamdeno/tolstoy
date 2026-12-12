@@ -120,6 +120,47 @@ final class Library {
         return Array(pool.shuffled().prefix(count)).map { RevisitPick(bookID: $0.0, note: $0.1) }
     }
 
+    // MARK: Listen log
+
+    @ObservationIgnored private var logs: [UUID: [ListenEvent]] = [:]
+    private(set) var logVersion = 0
+
+    /// Newest first.
+    func listenLog(for bookID: UUID) -> [ListenEvent] {
+        _ = logVersion
+        if let cached = logs[bookID] { return cached }
+        let loaded = store.loadLog(for: bookID)
+        logs[bookID] = loaded
+        return loaded
+    }
+
+    func record(_ event: ListenEvent, for bookID: UUID) {
+        guard book(id: bookID) != nil else { return }
+        var log = listenLog(for: bookID)
+        // Two of the same thing at the same spot within a few seconds (pause, play, pause) is noise.
+        if let last = log.first, last.kind == event.kind, last.position == event.position,
+           event.date.timeIntervalSince(last.date) < 5 { return }
+        if event.kind == .moved, let last = log.first, last.kind == .moved, event.date.timeIntervalSince(last.date) < 10 {
+            // Several quick skips are one move, from where they started.
+            var merged = event
+            merged.from = last.from
+            log[0] = merged
+        } else {
+            log.insert(event, at: 0)
+        }
+        if log.count > ListenEvent.keep { log.removeLast(log.count - ListenEvent.keep) }
+        logs[bookID] = log
+        logVersion += 1
+        try? store.saveLog(log, for: bookID)
+    }
+
+    func clearLog(for bookID: UUID) {
+        guard book(id: bookID) != nil else { return }
+        logs[bookID] = []
+        logVersion += 1
+        try? store.saveLog([], for: bookID)
+    }
+
     // MARK: Chapters and sections
 
     @ObservationIgnored private var chapterMaps: [UUID: ChapterMap] = [:]
@@ -573,6 +614,7 @@ final class Library {
         }
         notesByBook.removeValue(forKey: bookID)
         chapterMaps.removeValue(forKey: bookID)
+        logs.removeValue(forKey: bookID)
         headingCache.removeValue(forKey: bookID)
         sectionCache.removeValue(forKey: bookID)
         epubCache.removeValue(forKey: bookID)
