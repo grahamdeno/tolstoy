@@ -18,6 +18,7 @@ struct BookPageView: View {
         let id: UUID
     }
     @State private var readAlong = false
+    @State private var goBack: Sitting?
     @State private var chatOpen: ChatOpening?
     @State private var showShadowStudy = false
     @State private var showContents = false
@@ -72,6 +73,22 @@ struct BookPageView: View {
                             .multilineTextAlignment(.center)
                     }
 
+                    // Bound: a line the reader left for the next time they read this.
+                    let leftNote = library.bound(for: bookID).note
+                    if !leftNote.isEmpty, !library.isFinished(bookID) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("From last time").font(.caption.weight(.semibold)).foregroundStyle(Theme.secondary)
+                            Text(leftNote).font(.system(.body, design: .serif).italic()).foregroundStyle(Theme.ink)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(Spacing.l)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                    }
+
+                    if library.isFinished(bookID) {
+                        BoundView(bookID: bookID)
+                    }
+
                     if !book.isFullyConverted || conversion.isConverting(bookID) {
                         conversionCard(book)
                     }
@@ -92,6 +109,29 @@ struct BookPageView: View {
                     if book.convertedCount > 0 {
                         if !isAudio { StorySoFarCard(bookID: bookID) }
                         contentsPreview(book, position: position)
+                    }
+
+                    let sittings = library.sittings(for: bookID)
+                    if sittings.contains(where: { $0.duration >= 60 }), !library.isFinished(bookID) {
+                        VStack(alignment: .leading, spacing: Spacing.s) {
+                            Text("Your sittings").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+                                .accessibilityAddTraits(.isHeader)
+                            StrataView(sittings: sittings,
+                                       progress: Double(position.page + 1) / Double(max(book.pageCount, 1)),
+                                       moments: library.notes(for: bookID).filter { $0.kind == .moment }.map(\.createdAt)) { sitting in
+                                goBack = sitting
+                            }
+                            .frame(height: 140)
+                            Text("Touch and hold, then drag across to find a sitting; let go to go back there.")
+                                .font(.footnote).foregroundStyle(Theme.secondary)
+                        }
+                        .confirmationDialog(goBack.map { "Go back to \(SittingLog.label($0))?" } ?? "",
+                                            isPresented: Binding(get: { goBack != nil }, set: { if !$0 { goBack = nil } }),
+                                            titleVisibility: .visible, presenting: goBack) { sitting in
+                            Button("Go back there") {
+                                player.go(to: sitting.to, in: bookID)
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, 20)

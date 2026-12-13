@@ -11,7 +11,17 @@ import Observation
 final class SpeechPlayer: NSObject {
     private(set) var bookID: UUID?
     private(set) var isPlaying = false {
-        didSet { if isPlaying != oldValue { ListeningHooks.listeningChanged() } }
+        didSet {
+            guard isPlaying != oldValue else { return }
+            // Strata: one sitting from play to pause or stop, saved once (not every paragraph).
+            if isPlaying {
+                sittingStart = Date()
+            } else if let start = sittingStart, let bookID {
+                library.recordSitting(bookID: bookID, start: start, end: Date(), at: position)
+                sittingStart = nil
+            }
+            ListeningHooks.listeningChanged()
+        }
     }
     private(set) var position: ReadingPosition = .start
     private(set) var notice: String?
@@ -32,6 +42,8 @@ final class SpeechPlayer: NSObject {
     @ObservationIgnored private var timerTask: Task<Void, Never>?
     @ObservationIgnored private var pausedAt: Date?
     @ObservationIgnored private var speakingSince: Date?
+    @ObservationIgnored private var sittingStart: Date?
+    @ObservationIgnored private var lastSittingSave = Date.distantPast
     @ObservationIgnored private var stoppedByTimerAt: Date?
     /// Drift: where listening was when the quiet check played. Cleared if the listener answers.
     @ObservationIgnored private var driftCandidate: ReadingPosition?
@@ -103,6 +115,11 @@ final class SpeechPlayer: NSObject {
     func isActive(for id: UUID) -> Bool { bookID == id }
 
     func play(bookID: UUID, from start: ReadingPosition? = nil) {
+        // Switching books while playing: the open sitting belongs to the book being left.
+        if let current = self.bookID, current != bookID, isPlaying, let began = sittingStart {
+            library.recordSitting(bookID: current, start: began, end: Date(), at: position)
+            sittingStart = Date()
+        }
         answeredDrift()
         pausedStart = nil
         narratorLoadToken = nil
@@ -428,7 +445,14 @@ final class SpeechPlayer: NSObject {
     // MARK: Time spent listening
 
     private func accountListening() {
-        if let since = speakingSince { library.logListening(seconds: Date().timeIntervalSince(since)) }
+        if let since = speakingSince {
+            library.logListening(seconds: Date().timeIntervalSince(since))
+            // A checkpoint every few minutes, so closing the app mid-listen keeps the sitting (it joins, never doubles).
+            if let began = sittingStart, let bookID, Date().timeIntervalSince(lastSittingSave) > 180 {
+                library.recordSitting(bookID: bookID, start: began, end: Date(), at: position)
+                lastSittingSave = Date()
+            }
+        }
         speakingSince = isPlaying ? Date() : nil
     }
 

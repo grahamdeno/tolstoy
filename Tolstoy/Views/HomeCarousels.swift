@@ -191,7 +191,7 @@ struct ShelfRow: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(items) { book in
-                            WantableCover(book: book, width: 104) { dialogs.rankingBook = $0 }
+                            WantableCover(book: book, width: 104, rank: { dialogs.rankingBook = $0 }, reorderable: true)
                                 .coverActions(book, dialogs: $dialogs)
                         }
                     }

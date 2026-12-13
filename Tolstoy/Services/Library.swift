@@ -693,6 +693,45 @@ final class Library {
         try? store.saveStorySoFar(recap, for: bookID)
     }
 
+    // MARK: Strata and Bound
+
+    @ObservationIgnored private var sittingCache: [UUID: [Sitting]] = [:]
+    private(set) var sittingsVersion = 0
+
+    func sittings(for bookID: UUID) -> [Sitting] {
+        _ = sittingsVersion
+        if let cached = sittingCache[bookID] { return cached }
+        let loaded = store.loadSittings(for: bookID)
+        sittingCache[bookID] = loaded
+        return loaded
+    }
+
+    /// A stretch of listening or reading, joined onto the last sitting if it was less than ten minutes ago.
+    func recordSitting(bookID: UUID, start: Date, end: Date, at position: ReadingPosition) {
+        guard book(id: bookID) != nil else { return }
+        let updated = SittingLog.adding(sittings(for: bookID), start: start, end: end, to: position)
+        sittingCache[bookID] = updated
+        try? store.saveSittings(updated, for: bookID)
+        sittingsVersion += 1
+    }
+
+    @ObservationIgnored private var boundCache: [UUID: BoundNote] = [:]
+
+    func bound(for bookID: UUID) -> BoundNote {
+        _ = sittingsVersion
+        if let cached = boundCache[bookID] { return cached }
+        let loaded = store.loadBound(for: bookID) ?? BoundNote()
+        boundCache[bookID] = loaded
+        return loaded
+    }
+
+    func saveBound(_ note: BoundNote, for bookID: UUID) {
+        guard boundCache[bookID] != note else { return }
+        boundCache[bookID] = note
+        try? store.saveBound(note, for: bookID)
+        sittingsVersion += 1
+    }
+
     // MARK: Reading activity
 
     func logListening(seconds: Double, at date: Date = Date()) {
@@ -706,6 +745,8 @@ final class Library {
     }
 
     func isFinished(_ bookID: UUID) -> Bool { activity.finished[bookID.uuidString] != nil }
+
+    func finishedDate(_ bookID: UUID) -> Date? { activity.finished[bookID.uuidString] }
 
     func setFinished(_ bookID: UUID, _ finished: Bool, at date: Date = Date()) {
         activity.finished[bookID.uuidString] = finished ? date : nil

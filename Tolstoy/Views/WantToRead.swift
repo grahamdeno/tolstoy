@@ -5,11 +5,46 @@ struct WantableCover: View {
     let book: Book
     var width: CGFloat? = nil
     let rank: (Book) -> Void
+    /// In the home rows, hold the ribbon and drag it up or down to reorder. Off in the grid, where it would fight scrolling.
+    var reorderable = false
 
     @Environment(Library.self) private var library
     @Environment(ConversionQueue.self) private var conversion
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(SpeechPlayer.self) private var player
     @Environment(\.coverZoom) private var coverZoom
+    @State private var ribbonDrag: CGFloat = 0
+
+    @ViewBuilder
+    private func ribbon(_ place: Int) -> some View {
+        let shown = WantRibbon(place: place)
+            .padding(.trailing, 10)
+            .offset(y: -3 + ribbonDrag)
+            .transition(.move(edge: .top).combined(with: .opacity))
+        if reorderable {
+            // Hold first, then drag: a plain scroll or tap never reorders. One place per 30 points.
+            shown.highPriorityGesture(LongPressGesture(minimumDuration: 0.3)
+                .sequenced(before: DragGesture(minimumDistance: 0))
+                .onChanged { value in
+                    // A light tap when the hold takes, so you know you can drag.
+                    if case .second(true, nil) = value { Haptics.tap(.light) }
+                    if case .second(true, let drag?) = value {
+                        ribbonDrag = max(-24, min(24, drag.translation.height / 3))
+                    }
+                }
+                .onEnded { value in
+                    withAnimation(reduceMotion ? nil : .snappy) { ribbonDrag = 0 }
+                    guard case .second(true, let drag?) = value else { return }
+                    let steps = Int((drag.translation.height / 30).rounded(.towardZero))
+                    for _ in 0..<abs(steps) {
+                        if steps < 0 { library.moveWantUp(book.id) } else { library.moveWantDown(book.id) }
+                    }
+                    if steps != 0 { Haptics.tap(.rigid) }
+                })
+        } else {
+            shown
+        }
+    }
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -23,17 +58,16 @@ struct WantableCover: View {
                 )
                 .frame(width: width)
                 .coverZoomSource(book.id, in: coverZoom)
+                // Only wanted books carry anything: a cloth ribbon with their place on the list. It sits inside the link,
+                // so a tap on it opens the book like the rest of the cover.
+                .overlay(alignment: .topTrailing) {
+                    if let place = library.wantRank(book.id) {
+                        ribbon(place)
+                    }
+                }
             }
             .accessibilityValue(library.wantRank(book.id).map { "Want to read, number \($0)" } ?? "")
             .buttonStyle(.plain)
-            // Only wanted books carry anything: a cloth ribbon with their place on the list.
-            if let place = library.wantRank(book.id) {
-                WantRibbon(place: place)
-                    .padding(.trailing, 10)
-                    .offset(y: -3)
-                    .allowsHitTesting(false)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
         }
         .animation(.snappy, value: library.wantRank(book.id))
         .accessibilityElement(children: .contain)
@@ -61,19 +95,24 @@ struct WantableCover: View {
     }
 }
 
-/// The ribbon hanging from a wanted book's cover, like a real bookmark ribbon, with its place on the list.
+/// Ribbons: the one cloth ribbon for everything you mark. On a wanted book it hangs from the cover, longer the higher
+/// it is on the list (number 1 is longest), with its place on it.
 struct WantRibbon: View {
     let place: Int
+    /// Fixed length (Bound, the reader's bookmark); by default it follows the place.
+    var length: CGFloat? = nil
+    var label = true
     @ScaledMetric(relativeTo: .caption2) private var width: CGFloat = 20
 
+    static func length(for place: Int) -> CGFloat { 30 + 5 * CGFloat(max(0, 6 - place)) }
+
     var body: some View {
-        Text("\(place)")
+        Text(label ? "\(place)" : "")
             .font(.caption2.weight(.bold).monospacedDigit())
             .foregroundStyle(Theme.onAccent)
             .minimumScaleFactor(0.6)
             .lineLimit(1)
-            .frame(width: width)
-            .padding(.top, 8)
+            .frame(width: width, height: length ?? Self.length(for: place), alignment: .bottom)
             .padding(.bottom, 10)
             .background(Theme.accent, in: RibbonShape())
             .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
@@ -106,6 +145,10 @@ struct WantMenu: View {
         if library.isWanted(bookID) {
             if library.wantAbove(bookID) != nil {
                 Button("Rank in Want to read", systemImage: "arrow.up.arrow.down") { rank() }
+                Button("Move up", systemImage: "arrow.up") { library.moveWantUp(bookID) }
+            }
+            if let place = library.wantRank(bookID), place < library.wantCountOnList {
+                Button("Move down", systemImage: "arrow.down") { library.moveWantDown(bookID) }
             }
             Button("Remove from Want to read", systemImage: "bookmark.slash") { library.toggleWant(bookID) }
         } else {

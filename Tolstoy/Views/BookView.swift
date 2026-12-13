@@ -86,6 +86,12 @@ struct BookView: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(theme == .ink ? .dark : .light, for: .navigationBar)
         .toolbar {
+            // Ribbons: the reader's ribbon hangs from the bar, clear of the text. Pull it down, or tap it, to bookmark.
+            if book.convertedCount > 0 {
+                ToolbarItem(placement: .topBarLeading) {
+                    BookmarkRibbon { saveBookmark(book) }
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     chatOpen = ChatOpening(position: currentPosition(book), quote: nil)
@@ -319,10 +325,20 @@ struct BookView: View {
     }
 
     /// Time on the page counts as reading only when the book isn't also playing (that counts as listening).
+    /// Ribbons: pulling the reader's ribbon down saves this place as a moment.
+    private func saveBookmark(_ book: Book) {
+        let here = currentPosition(book)
+        library.addNote(ReadingNote(kind: .moment, position: here, text: library.passage(bookID: bookID, at: here) ?? ""), to: bookID)
+        Haptics.tap(.heavy)
+        UIAccessibility.post(notification: .announcement, argument: "Bookmark saved")
+    }
+
     private func logReading() {
         defer { readingSince = nil }
         guard let since = readingSince else { return }
-        library.logReading(seconds: min(Date().timeIntervalSince(since), 2 * 3600))
+        let end = min(Date(), since.addingTimeInterval(2 * 3600))
+        library.logReading(seconds: end.timeIntervalSince(since))
+        if let book = library.book(id: bookID) { library.recordSitting(bookID: bookID, start: since, end: end, at: book.position) }
     }
 
     private func startReadingClock() {
@@ -659,6 +675,47 @@ enum WordHit {
         case .heavy: return .heavy
         case .black: return .black
         default: return .regular
+        }
+    }
+}
+
+
+/// The reader's ribbon: pull it down to save a bookmark (or tap it). It stretches as you pull and springs back.
+struct BookmarkRibbon: View {
+    let save: () -> Void
+    @State private var pull: CGFloat = 0
+    @State private var saved = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        WantRibbon(place: 0, length: 26 + pull, label: false)
+            .overlay(alignment: .bottom) {
+                Image(systemName: saved ? "checkmark" : "bookmark")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Theme.onAccent)
+                    .padding(.bottom, 12)
+            }
+            .frame(minWidth: 44, minHeight: 44, alignment: .top)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 4)
+                .onChanged { drag in pull = max(0, min(60, drag.translation.height)) }
+                .onEnded { _ in
+                    if pull >= 40 { done() }
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.4)) { pull = 0 }
+                })
+            .onTapGesture { done() }
+            .accessibilityElement()
+            .accessibilityLabel("Save a bookmark here")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { done() }
+    }
+
+    private func done() {
+        save()
+        withAnimation { saved = true }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            withAnimation { saved = false }
         }
     }
 }
