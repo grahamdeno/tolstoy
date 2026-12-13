@@ -52,6 +52,8 @@ struct LibraryView: View {
     /// (not a separate flag) means the sheet always gets the list just made, never an older empty one.
     @State private var coverQueue: CoverQueue?
     @State private var checkingCovers = false
+    @State private var exportingList = false
+    @State private var bookList: BookListFile?
     struct CoverQueue: Identifiable { let id = UUID(); let bookIDs: [UUID] }
     /// A book to open, from a widget link handled by the tabs.
     @Binding var opening: UUID?
@@ -104,6 +106,14 @@ struct LibraryView: View {
                                 }
                             }
                             .disabled(checkingCovers)
+                            Button("Export book list", systemImage: "list.bullet.rectangle") {
+                                exportingList = true
+                                Task {
+                                    bookList = BookListFile(text: await library.bookListText())
+                                    exportingList = false
+                                }
+                            }
+                            .disabled(exportingList)
                         } label: {
                             Image(systemName: "plus")
                         }
@@ -167,16 +177,17 @@ struct LibraryView: View {
             }
             .alert("No duplicates found", isPresented: $noDuplicates) { Button("OK", role: .cancel) {} }
             .sheet(item: $coverQueue) { CoverPickerSheet(bookIDs: $0.bookIDs) }
+            .sheet(item: $bookList) { BookListSheet(file: $0) }
             .overlay(alignment: .top) {
-                if checkingCovers {
-                    HStack(spacing: 8) { ProgressView(); Text("Checking covers…") }
+                if checkingCovers || exportingList {
+                    HStack(spacing: 8) { ProgressView(); Text(exportingList ? "Making the list…" : "Checking covers…") }
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.ink)
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background(Theme.surface, in: Capsule())
                         .padding(.top, 8)
                         .accessibilityElement(children: .combine)
-                        .onAppear { UIAccessibility.post(notification: .announcement, argument: "Checking covers") }
+                        .onAppear { UIAccessibility.post(notification: .announcement, argument: exportingList ? "Making the list" : "Checking covers") }
                 }
             }
             .importNoticeAlert($importNotice)

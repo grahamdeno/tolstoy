@@ -34,3 +34,48 @@ final class AudibleTests: XCTestCase {
         XCTAssertEqual(data.days["2026-12-12"] ?? 0, 3600, accuracy: 0.1)
     }
 }
+
+final class BookListExportTests: XCTestCase {
+    func testListHasThreePartsSortedWithAuthorsAndFormats() {
+        let text = BookListExport.text(
+            paired: [.init(ebook: .init(title: "War and Peace", author: "Leo Tolstoy", format: "EPUB"),
+                           audiobook: .init(title: "War and Peace (Unabridged)", author: nil, format: "audiobook"))],
+            ebooksAlone: [.init(title: "Walden", author: nil, format: "scanned PDF", isbn: "9780140390445"),
+                          .init(title: "Anna Karenina", author: "Leo Tolstoy", format: "EPUB")],
+            audiobooksAlone: [.init(title: "Dune", author: "Frank Herbert", format: "audiobook")])
+        XCTAssertTrue(text.contains("4 books: 1 with both an ebook and an audiobook, 2 ebooks without an audiobook, 1 audiobooks without an ebook."))
+        XCTAssertTrue(text.contains("- War and Peace by Leo Tolstoy (EPUB); audiobook: War and Peace (Unabridged)"))
+        XCTAssertTrue(text.contains("- Dune by Frank Herbert\n"))
+        let anna = text.range(of: "- Anna Karenina")!, walden = text.range(of: "- Walden (scanned PDF, ISBN 9780140390445)")!
+        XCTAssertLessThan(anna.lowerBound, walden.lowerBound)
+        XCTAssertLessThan(text.range(of: "## Ebooks without")!.lowerBound, anna.lowerBound)
+        XCTAssertLessThan(walden.lowerBound, text.range(of: "## Audiobooks without")!.lowerBound)
+    }
+}
+
+final class ISBNFinderTests: XCTestCase {
+    func testValidISBNsOnly() {
+        XCTAssertEqual(ISBNFinder.normalized("urn:isbn:978-0-14-044417-9"), "9780140444179")
+        XCTAssertEqual(ISBNFinder.normalized("0-306-40615-2"), "0306406152")
+        XCTAssertEqual(ISBNFinder.normalized("080442957X"), "080442957X")
+        XCTAssertNil(ISBNFinder.normalized("978-0-14-044417-5"))
+        XCTAssertNil(ISBNFinder.normalized("urn:uuid:12345678-1234-1234-1234-123456789012"))
+        XCTAssertNil(ISBNFinder.normalized("http://www.gutenberg.org/1399"))
+    }
+
+    func testFindsISBNOnCopyrightPagePreferringThirteenDigits() {
+        let page = "Copyright 1996. ISBN 0-306-40615-2 (paperback)\nISBN-13: 978-0-306-40615-7"
+        XCTAssertEqual(ISBNFinder.inText(["Chapter one", page]), "9780306406157")
+        XCTAssertNil(ISBNFinder.inText(["Call 555 123 4567 for more."]))
+    }
+
+    func testReadsIdentifiersFromPackage() {
+        let opf = Data("""
+        <package xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata>
+        <dc:identifier id="uid">urn:uuid:0b1c</dc:identifier>
+        <dc:identifier>urn:isbn:9780140444179</dc:identifier>
+        </metadata></package>
+        """.utf8)
+        XCTAssertEqual(ISBNFinder.identifiers(inOPF: opf).compactMap(ISBNFinder.normalized), ["9780140444179"])
+    }
+}
