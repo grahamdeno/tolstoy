@@ -93,7 +93,7 @@ struct ListeningSheet: View {
                 } header: {
                     Text("Speed")
                 } footer: {
-                    Text("Steps of 0.05. A new speed starts with the next paragraph. After a pause of two minutes or more, listening starts the paragraph again.")
+                    Text("Steps of 0.05. A new speed starts within a paragraph or two. After a pause of two minutes or more, listening starts the paragraph again.")
                 }
                 }
             }
@@ -186,7 +186,7 @@ struct VoiceSheet: View {
                         .accessibilityAddTraits(settings.voiceIdentifier == voice.identifier ? .isSelected : [])
                     }
                 } footer: {
-                    Text("Tap a voice to hear it. For the most natural sound, download a Premium or Enhanced voice in your iPhone's Settings: Accessibility, then Spoken Content (Read & Speak on newer iPhones), then Voices. The new voice starts with the next paragraph.")
+                    Text("Tap a voice to hear it. For the most natural sound, download a Premium or Enhanced voice in your iPhone's Settings: Accessibility, then Spoken Content (Read & Speak on newer iPhones), then Voices. The new voice starts within a paragraph or two.")
                 }
             }
             .navigationTitle(firstListen ? "Choose a voice" : "Voice")
