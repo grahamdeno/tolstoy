@@ -51,6 +51,7 @@ struct LibraryView: View {
     /// The books to find covers for, taken when the menu item is tapped. Opening the sheet from this value
     /// (not a separate flag) means the sheet always gets the list just made, never an older empty one.
     @State private var coverQueue: CoverQueue?
+    @State private var checkingCovers = false
     struct CoverQueue: Identifiable { let id = UUID(); let bookIDs: [UUID] }
     /// A book to open, from a widget link handled by the tabs.
     @Binding var opening: UUID?
@@ -96,8 +97,13 @@ struct LibraryView: View {
                             Button("Find a free book", systemImage: "magnifyingglass") { findingFree = true }
                             Button("Find missing covers", systemImage: "photo.on.rectangle") {
                                 // Taken once, so keeping one skips none.
-                                Task { coverQueue = CoverQueue(bookIDs: await library.findBooksLackingCovers()) }
+                                checkingCovers = true
+                                Task {
+                                    coverQueue = CoverQueue(bookIDs: await library.findBooksLackingCovers())
+                                    checkingCovers = false
+                                }
                             }
+                            .disabled(checkingCovers)
                         } label: {
                             Image(systemName: "plus")
                         }
@@ -161,6 +167,18 @@ struct LibraryView: View {
             }
             .alert("No duplicates found", isPresented: $noDuplicates) { Button("OK", role: .cancel) {} }
             .sheet(item: $coverQueue) { CoverPickerSheet(bookIDs: $0.bookIDs) }
+            .overlay(alignment: .top) {
+                if checkingCovers {
+                    HStack(spacing: 8) { ProgressView(); Text("Checking covers…") }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(Theme.surface, in: Capsule())
+                        .padding(.top, 8)
+                        .accessibilityElement(children: .combine)
+                        .onAppear { UIAccessibility.post(notification: .announcement, argument: "Checking covers") }
+                }
+            }
             .importNoticeAlert($importNotice)
             .libraryDialogs($dialogs)
         }

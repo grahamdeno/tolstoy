@@ -6,6 +6,7 @@ struct CoverPickerSheet: View {
     let bookIDs: [UUID]
     @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var index = 0
     @State private var candidates: [CoverFinder.Candidate] = []
     @State private var previews: [URL: UIImage] = [:]
@@ -49,7 +50,11 @@ struct CoverPickerSheet: View {
             .background(Theme.ground)
             .navigationTitle(bookIDs.count > 1 ? "Find covers" : "Find a cover")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { if auto == nil { Button("Done") { dismiss() } } }
+            }
+            // Requests fail while the app is away: stop, and leave the rest in the list rather than counting them missed.
+            .onChange(of: scenePhase) { _, phase in if phase != .active { stopAuto() } }
             .task(id: index) { if auto == nil { await search() } }
             .onDisappear { auto?.cancel(); UIApplication.shared.isIdleTimerDisabled = false }
             .interactiveDismissDisabled(auto != nil)
@@ -61,8 +66,11 @@ struct CoverPickerSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 if bookIDs.count > 1 {
                     Text("\(index + 1) of \(bookIDs.count)").font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary)
+                }
+                if bookIDs.count - index > 1 {
                     Button("Use the best match for all \(bookIDs.count - index)") { startAuto() }
                         .buttonStyle(.tolstoySecondary)
+                        .disabled(saving != nil)
                         .accessibilityHint("Keeps the first cover found for each remaining book. You can change any of them later.")
                 }
                 Text(book.title).font(.system(.title2, design: .serif).weight(.semibold)).foregroundStyle(Theme.ink)
@@ -113,6 +121,8 @@ struct CoverPickerSheet: View {
         VStack(spacing: 14) {
             ProgressView(value: Double(autoDone), total: Double(max(1, bookIDs.count - index)))
                 .frame(maxWidth: 260)
+                .accessibilityLabel("Finding covers")
+                .accessibilityValue("\(autoDone) of \(bookIDs.count - index)")
             Text("Finding covers, \(autoDone) of \(bookIDs.count - index)")
                 .font(.headline).foregroundStyle(Theme.ink)
             Text("Kept \(Plural.count(kept, "cover", "covers")) so far. Keep this screen open.")
@@ -132,10 +142,10 @@ struct CoverPickerSheet: View {
         auto = Task {
             for id in remaining {
                 if Task.isCancelled { break }
+                var saved = false
                 if let book = library.book(id: id) {
                     let found = await CoverFinder.search(title: book.title, author: library.author(of: id),
                                                          audiobook: library.isAudio(id))
-                    var saved = false
                     for c in found {   // best first; the next one if a picture won't load
                         if Task.isCancelled { break }
                         if let jpeg = await CoverFinder.download(c), (try? library.saveFoundCover(jpeg, for: id)) != nil {
@@ -145,12 +155,18 @@ struct CoverPickerSheet: View {
                     }
                     if saved { kept += 1 } else if !Task.isCancelled { autoMissed += 1 }
                 }
-                if !Task.isCancelled { autoDone += 1 }
+                if saved || !Task.isCancelled { autoDone += 1 }
+                // A short pause between books, so the sites aren't hit back to back.
+                if !Task.isCancelled { try? await Task.sleep(for: .milliseconds(500)) }
             }
             index = start + autoDone
             if autoDone == remaining.count { index = bookIDs.count }
             UIApplication.shared.isIdleTimerDisabled = false
             if kept > 0 { Haptics.success() }
+            UIAccessibility.post(notification: .announcement, argument:
+                [kept > 0 ? "Kept \(Plural.count(kept, "cover", "covers"))." : "No covers kept.",
+                 autoMissed > 0 ? "No cover found for \(Plural.count(autoMissed, "book", "books"))." : nil]
+                    .compactMap { $0 }.joined(separator: " "))
             auto = nil
         }
     }
