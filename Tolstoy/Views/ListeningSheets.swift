@@ -43,7 +43,7 @@ struct ListeningSheet: View {
                 } header: {
                     Text("Sleep timer")
                 } footer: {
-                    Text("The timer counts only while the book is playing. Shaking works while listening, even with the screen locked. The quiet check plays a soft chime two minutes before the end: touch Night Glass or shake to keep listening, or let it go and Tolstoy marks where you drifted off.")
+                    Text("The timer counts only while the book is playing. Shaking works while listening, even with the screen locked. The quiet check plays a soft chime two minutes before the end: touch Night Glass, press play or pause, or shake (when shaking is on, the only way with the screen locked) to keep listening. Let it go and Tolstoy marks where you drifted off.")
                 }
                 }
                 if focus == .speed {
@@ -161,7 +161,7 @@ struct VoiceSheet: View {
                             .foregroundStyle(Theme.ink)
                     }
                 }
-                if !voices.contains(where: { $0.quality == .premium || $0.quality == .enhanced }) {
+                if !voices.isEmpty, !voices.contains(where: { $0.quality == .premium || $0.quality == .enhanced }) {
                     Section {
                         Label("More natural voices are free from Apple. In Settings, open Accessibility, then Spoken Content (Read & Speak on newer iPhones), then Voices, and download one marked Premium or Enhanced.", systemImage: "arrow.down.circle")
                             .foregroundStyle(Theme.ink)

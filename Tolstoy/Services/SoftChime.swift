@@ -4,9 +4,10 @@ import AVFoundation
 @MainActor
 enum SoftChime {
     private static var player: AVAudioPlayer?
+    private static let sound = wav()
 
     static func play(volume: Float = 0.12) {
-        guard let data = wav() else { return }
+        guard let data = sound else { return }
         player = try? AVAudioPlayer(data: data)
         player?.volume = volume
         player?.play()
@@ -21,7 +22,8 @@ enum SoftChime {
             let first = Int(note.start * Double(sampleRate)), count = Int(note.length * Double(sampleRate))
             for i in 0..<count where first + i < total {
                 let t = Double(i) / Double(sampleRate)
-                let envelope = min(1, t / 0.02) * exp(-t * 5)
+                // Fade in, decay, and reach zero at the note's end so it never clicks.
+                let envelope = min(1, t / 0.02) * exp(-t * 5) * min(1, (note.length - t) / 0.05)
                 let value = sin(2 * .pi * note.freq * t) * envelope * 0.5
                 samples[first + i] = Int16(clamping: Int(Double(samples[first + i]) + value * Double(Int16.max)))
             }

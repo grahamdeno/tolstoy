@@ -155,6 +155,7 @@ final class SpeechPlayer: NSObject {
             notice = nil
         }
         guard isPlaying else { return }
+        if !pausingForTimer { answeredDrift() }
         if let narrator {
             narrator.pause()
             saveNarratorPlace(force: true)
@@ -169,6 +170,7 @@ final class SpeechPlayer: NSObject {
     }
 
     func resume() {
+        answeredDrift()
         narratorLoadToken = nil
         guard let bookID else { return }
         let longPause = pausedAt.map { Date().timeIntervalSince($0) >= Self.smartRewindAfter } ?? false
@@ -195,26 +197,58 @@ final class SpeechPlayer: NSObject {
     static let smartRewindAfter: TimeInterval = 120
 
     /// Moves back or forward by paragraphs, crossing into the previous or next page or chapter.
-    /// Night Glass: moves by whole sentences. Narrator audio has no sentence timings, so it moves 15 seconds a step.
+    /// Night Glass: moves by whole sentences, across paragraphs. Narrator audio has no sentence timings, so it moves
+    /// 15 seconds a step. Paused, it only moves the place (to the paragraph); playing, it speaks from the sentence.
     func skipSentences(_ delta: Int) {
         guard delta != 0 else { return }
+        answeredDrift()
         if narrator != nil {
             seekNarrator(to: audioSeconds + Double(delta) * Self.narratorSkip)
             return
         }
-        guard let bookID, let book = library.book(id: bookID),
-              let text = spokenText ?? library.passage(bookID: bookID, at: position) else { return }
-        let here = spokenRange?.location ?? spokenOffset
-        switch Sentences.target(in: text, at: here, moving: delta) {
-        case .within(let offset):
-            play(bookID: bookID, from: position, atCharacter: offset)
-        case .nextParagraph:
-            jump(to: Self.position(book: book, from: position, movingParagraphs: 1))
-        case .previousParagraph:
-            let previous = Self.position(book: book, from: position, movingParagraphs: -1)
-            guard previous != position, let earlier = library.passage(bookID: bookID, at: previous) else { return }
-            play(bookID: bookID, from: previous, atCharacter: Sentences.starts(in: earlier).last ?? 0)
+        guard let bookID, let book = library.book(id: bookID) else { return }
+        // A page still being converted has no sentences yet: move by paragraph instead.
+        guard library.passage(bookID: bookID, at: position) != nil else { skipParagraphs(delta); return }
+        // The spoken offset belongs to this paragraph only while it is being spoken.
+        let offset = currentUtterance != nil ? (spokenRange?.location ?? spokenOffset) : 0
+        let target = Self.position(book: book, from: position, offset: offset, movingSentences: delta) { [library] in
+            library.passage(bookID: bookID, at: $0)
         }
+        if isPlaying {
+            play(bookID: bookID, from: target.position, atCharacter: target.offset)
+        } else {
+            jump(to: target.position)
+        }
+    }
+
+    /// Where moving `delta` sentences lands, carrying the count across paragraph ends. Stops at the book's first
+    /// sentence or its last.
+    nonisolated static func position(book: Book, from start: ReadingPosition, offset: Int, movingSentences delta: Int,
+                                     passage: (ReadingPosition) -> String?) -> (position: ReadingPosition, offset: Int) {
+        func starts(_ p: ReadingPosition) -> [Int] {
+            guard let text = passage(p) else { return [0] }
+            // A picture's caption is one step.
+            if text.hasPrefix("[Figure:") { return [0] }
+            return Sentences.starts(in: text)
+        }
+        var here = start
+        var list = starts(here)
+        var goal = (list.lastIndex { $0 <= offset } ?? 0) + delta
+        while goal >= list.count {
+            let next = Self.position(book: book, from: here, movingParagraphs: 1)
+            if next == here { return (here, list.last ?? 0) }
+            goal -= list.count
+            here = next
+            list = starts(here)
+        }
+        while goal < 0 {
+            let previous = Self.position(book: book, from: here, movingParagraphs: -1)
+            if previous == here { return (here, 0) }
+            here = previous
+            list = starts(here)
+            goal += list.count
+        }
+        return (here, list[goal])
     }
 
     func skipParagraphs(_ delta: Int) {
@@ -273,6 +307,12 @@ final class SpeechPlayer: NSObject {
                 self?.tick()
             }
         }
+    }
+
+    /// Any deliberate listening action (play, pause, a skip, a move) shows the listener is awake: no drift mark.
+    private func answeredDrift() {
+        guard driftCheckActive else { return }
+        stillHere()
     }
 
     /// The listener answered the Drift check (a touch in Night Glass, or a shake): ten more minutes, no drift mark.
@@ -457,6 +497,7 @@ final class SpeechPlayer: NSObject {
 
     private func jump(to target: ReadingPosition) {
         guard let bookID else { return }
+        answeredDrift()
         if target != position { library.record(ListenEvent(kind: .moved, position: target, from: position), for: bookID) }
         if narrator != nil, let info = library.audioInfo(for: bookID) {
             seekNarrator(to: info.start(of: target.page))

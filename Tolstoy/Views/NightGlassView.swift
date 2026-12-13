@@ -18,6 +18,8 @@ struct NightGlassView: View {
     @State private var showsControls = false
     @State private var flash: String?
     @State private var pulse = false
+    /// Sentence starts for the paragraph being spoken, worked out once per paragraph.
+    @State private var starts: [Int] = [0]
     @AppStorage("nightGlassFirstOpened") private var firstOpened: Double = 0
 
     private var active: Bool { player.isActive(for: bookID) }
@@ -31,14 +33,14 @@ struct NightGlassView: View {
             Color.black.opacity(0.35).ignoresSafeArea()
 
             NightGestureSurface(
-                tap: tap, twoFingerTap: save, hold: { withAnimation { showsControls.toggle() } },
+                tap: tap, twoFingerTap: save, hold: { answerDrift(); withAnimation { showsControls.toggle() } },
                 slide: slide, slideEnded: slideEnded)
                 .ignoresSafeArea()
 
             VStack(spacing: 28) {
                 HStack {
                     Spacer()
-                    Button("Done") { dismiss() }
+                    Button("Done") { answerDrift(); dismiss() }
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(minWidth: 44, minHeight: 44)
@@ -55,6 +57,7 @@ struct NightGlassView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 18).padding(.vertical, 10)
                         .glass(Capsule())
+                        .allowsHitTesting(false)
                         .transition(.opacity)
                 }
                 if showsControls { controls.transition(.move(edge: .bottom).combined(with: .opacity)) }
@@ -77,24 +80,33 @@ struct NightGlassView: View {
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                     .onAppear {
+                        UIAccessibility.post(notification: .announcement, argument: "The sleep timer ends soon. Touch the screen to keep listening.")
                         guard !reduceMotion else { pulse = true; return }
                         withAnimation(.easeInOut(duration: 1.6).repeatForever()) { pulse = true }
                     }
+                    .onDisappear { pulse = false }
             }
         }
         .environment(\.colorScheme, .dark)
         .fontDesign(.rounded)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
-        .onAppear { if firstOpened == 0 { firstOpened = Date().timeIntervalSince1970 } }
+        .onAppear {
+            if firstOpened == 0 { firstOpened = Date().timeIntervalSince1970 }
+            starts = Sentences.starts(in: player.spokenText ?? "")
+        }
+        .onChange(of: player.spokenText) { _, text in starts = Sentences.starts(in: text ?? "") }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Night Glass")
-        .accessibilityValue(player.spokenText ?? (playing ? "Playing" : "Paused"))
+        .accessibilityValue(currentSentence.map { String($0.characters) } ?? (playing ? "Playing" : "Paused"))
         .accessibilityHint("Swipe up or down to move by sentence.")
+        .accessibilityAction { tap() }
+        .accessibilityAction(.magicTap) { tap() }
+        .accessibilityAction(.escape) { dismiss() }
         .accessibilityAdjustableAction { direction in
             switch direction {
-            case .increment: player.skipSentences(1)
-            case .decrement: player.skipSentences(-1)
+            case .increment: answerDrift(); player.skipSentences(1)
+            case .decrement: answerDrift(); player.skipSentences(-1)
             @unknown default: break
             }
         }
@@ -107,43 +119,61 @@ struct NightGlassView: View {
 
     // MARK: Pieces
 
+    /// Only the sentence being spoken, with its word in the pill, so it always fits.
+    private var currentSentence: AttributedString? {
+        guard active, let spoken = player.spokenText else { return nil }
+        let ns = spoken as NSString
+        let here = player.spokenRange?.location ?? 0
+        let index = starts.lastIndex { $0 <= here } ?? 0
+        let start = min(starts[safe: index] ?? 0, ns.length)
+        let end = min(starts[safe: index + 1] ?? ns.length, ns.length)
+        let piece = ns.substring(with: NSRange(location: start, length: max(0, end - start)))
+        let word = player.spokenRange.flatMap { r -> NSRange? in
+            let local = NSRange(location: r.location - start, length: r.length)
+            return local.location >= 0 && NSMaxRange(local) <= (piece as NSString).length ? local : nil
+        }
+        return ReadAlong.attributed(piece.trimmingCharacters(in: .newlines), current: word,
+                                    mark: PlayerStyle.indigoDark.color, ink: PlayerStyle.onIndigo)
+    }
+
     private var sentence: some View {
-        let text: AttributedString = {
-            if active, let spoken = player.spokenText {
-                return ReadAlong.attributed(spoken, current: player.spokenRange, mark: PlayerStyle.indigoDark.color, ink: PlayerStyle.onIndigo)
-            }
-            return AttributedString(library.book(id: bookID).flatMap { library.passage(bookID: bookID, at: $0.position) } ?? "")
-        }()
-        return Text(text)
+        let fallback = AttributedString(library.book(id: bookID).flatMap { library.passage(bookID: bookID, at: $0.position) }
+            .map { VoiceSheet.firstSentence($0) } ?? "")
+        return Text(currentSentence ?? fallback)
             .font(.system(.title, design: .serif))
             .foregroundStyle(.white)
             .multilineTextAlignment(.center)
-            .lineLimit(8)
             .minimumScaleFactor(0.6)
             .allowsHitTesting(false)
     }
 
-    /// One dot per sentence in the paragraph; the current one glows.
+    /// One dot per sentence in the paragraph (up to 12), the current one glowing; beyond that, "3 of 27".
     private var ticks: some View {
-        let text = player.spokenText ?? ""
-        let starts = text.isEmpty ? [0] : Sentences.starts(in: text)
         let here = player.spokenRange?.location ?? 0
         let current = starts.lastIndex { $0 <= here } ?? 0
-        return HStack(spacing: 8) {
-            ForEach(starts.indices, id: \.self) { i in
-                Capsule()
-                    .fill(i == current ? PlayerStyle.indigoDark.color : Color.white.opacity(0.3))
-                    .frame(width: i == current ? 22 : 8, height: 8)
-                    .shadow(color: i == current ? PlayerStyle.indigoDark.color : .clear, radius: 6)
+        return Group {
+            if starts.count > 12 {
+                Text("Sentence \(current + 1) of \(starts.count)")
+                    .font(.footnote.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.85))
+            } else {
+                HStack(spacing: 8) {
+                    ForEach(starts.indices, id: \.self) { i in
+                        Capsule()
+                            .fill(i == current ? PlayerStyle.indigoDark.color : Color.white.opacity(0.3))
+                            .frame(width: i == current ? 22 : 8, height: 8)
+                            .shadow(color: i == current ? PlayerStyle.indigoDark.color : .clear, radius: 6)
+                    }
+                }
+                .animation(reduceMotion ? nil : .snappy, value: current)
             }
         }
-        .animation(reduceMotion ? nil : .snappy, value: current)
         .allowsHitTesting(false)
     }
 
     private var controls: some View {
         HStack(spacing: 24) {
-            Button { player.skipParagraphs(-1) } label: { Image(systemName: "gobackward").frame(width: 52, height: 52) }
+            Button { answerDrift(); player.skipParagraphs(-1) } label: { Image(systemName: "gobackward").frame(width: 52, height: 52) }
                 .accessibilityLabel("Back one paragraph")
             Button(action: tap) {
                 Image(systemName: playing ? "pause.fill" : "play.fill")
@@ -154,7 +184,7 @@ struct NightGlassView: View {
                     .background(PlayerStyle.indigoDark.color, in: Circle())
             }
             .accessibilityLabel(playing ? "Pause" : "Play")
-            Button { player.skipParagraphs(1) } label: { Image(systemName: "goforward").frame(width: 52, height: 52) }
+            Button { answerDrift(); player.skipParagraphs(1) } label: { Image(systemName: "goforward").frame(width: 52, height: 52) }
                 .accessibilityLabel("Forward one paragraph")
         }
         .font(.title2.weight(.semibold))
@@ -251,6 +281,8 @@ struct NightGestureSurface: UIViewRepresentable {
         hold.minimumPressDuration = 0.6
         let pan = UIPanGestureRecognizer(target: c, action: #selector(Coordinator.panned(_:)))
         pan.maximumNumberOfTouches = 1
+        // A slightly staggered two-finger tap must not count as a one-finger tap.
+        one.require(toFail: two)
         [one, two, hold, pan].forEach(view.addGestureRecognizer)
         return view
     }

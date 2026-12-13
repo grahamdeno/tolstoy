@@ -153,6 +153,7 @@ struct PlayerView: View {
     @State private var dozedHandled = false
     @State private var nightGlass = false
     @State private var choosingVoice = false
+    @State private var nightGlassAfterSheet = false
     @State private var scrub: Double?
     @State private var confirmReconvert = false
     @State private var confirmDelete = false
@@ -280,21 +281,32 @@ struct PlayerView: View {
         }
         .fontDesign(.rounded)
         .background { CloudBackdrop(bookID: bookID, title: book.title) }
-        .sheet(item: $sheet) { which in which.view(bookID: bookID, clouds: true) }
+        .sheet(item: $sheet, onDismiss: {
+            // Night Glass opens after the Timer sheet closes, never on top of it.
+            if nightGlassAfterSheet { nightGlassAfterSheet = false; nightGlass = true }
+        }) { which in which.view(bookID: bookID, clouds: true) }
         .fullScreenCover(isPresented: $nightGlass) { NightGlassView(bookID: bookID) }
         .sheet(isPresented: $choosingVoice, onDismiss: { settings.markTipShown("chooseVoice") }) {
             VoiceSheet(firstListen: true, sampleText: library.passage(bookID: bookID, at: book.position))
                 .presentationDetents([.medium, .large])
         }
         .task {
-            // Before the first listen to a text book, once: choose a voice (skipped if one is already chosen).
-            if audio == nil, settings.voiceIdentifier == nil, !settings.hasShownTip("chooseVoice"), !active {
+            // Before the very first listen, once: choose a voice. Not for anyone who has listened before, or has a voice.
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            if audio == nil, settings.voiceIdentifier == nil, !settings.hasShownTip("chooseVoice"), !active,
+               library.books.allSatisfy({ library.listenLog(for: $0.id).isEmpty }) {
                 choosingVoice = true
+            } else if !settings.hasShownTip("chooseVoice"), library.books.contains(where: { !library.listenLog(for: $0.id).isEmpty }) {
+                settings.markTipShown("chooseVoice")
             }
         }
         .onChange(of: player.sleepTimer) { old, new in
             // Starting a sleep timer can open Night Glass on its own (a setting under Sleep timer).
-            if old == .off, new != .off, settings.nightGlassWithTimer, active { nightGlass = true }
+            // Only when the reader starts it from the Timer sheet, not when a shake restarts a stopped timer.
+            if old == .off, new != .off, settings.nightGlassWithTimer, active, sheet == .timer {
+                nightGlassAfterSheet = true
+                sheet = nil
+            }
         }
         .bookActionAlerts(bookID: bookID, confirmReconvert: $confirmReconvert, confirmDelete: $confirmDelete) {
             // Close the screen behind first; the player goes with it. With nothing behind, just close the player.
