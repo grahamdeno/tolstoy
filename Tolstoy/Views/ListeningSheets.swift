@@ -49,51 +49,51 @@ struct ListeningSheet: View {
                 if focus == .speed {
 
                 Section {
-                    HStack(spacing: 16) {
+                    VStack(spacing: 4) {
+                        Text(AppSettings.speedLabel(settings.speedMultiplier))
+                            .font(.largeTitle.weight(.bold).monospacedDigit())
+                            .foregroundStyle(Theme.ink)
+                        Text(bookLeftLine)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 6)
+                    .accessibilityElement(children: .combine)
+                    // Drag for any speed in steps of 0.05; the small buttons nudge one step.
+                    HStack(spacing: 8) {
                         Button {
                             settings.speedMultiplier = max(AppSettings.speedRange.lowerBound,
                                                            settings.speedMultiplier - AppSettings.speedStep)
                         } label: {
-                            Image(systemName: "minus").frame(width: 44, height: 44)
+                            Image(systemName: "tortoise.fill").frame(width: 44, height: 44)
                         }
-                        .buttonStyle(.bordered)
                         .accessibilityLabel("Slower")
-                        VStack(spacing: 2) {
-                            Text(AppSettings.speedLabel(settings.speedMultiplier))
-                                .font(.title.weight(.bold).monospacedDigit())
-                            Text(bookLeftLine)
-                                .font(.footnote)
-                                .foregroundStyle(Theme.secondary)
-                                .multilineTextAlignment(.center)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .accessibilityElement(children: .combine)
+                        Slider(value: $settings.speedMultiplier, in: AppSettings.speedRange, step: AppSettings.speedStep)
+                            .accessibilityLabel("Speed")
+                            .accessibilityValue(AppSettings.speedLabel(settings.speedMultiplier))
                         Button {
                             settings.speedMultiplier = min(AppSettings.speedRange.upperBound,
                                                            settings.speedMultiplier + AppSettings.speedStep)
                         } label: {
-                            Image(systemName: "plus").frame(width: 44, height: 44)
+                            Image(systemName: "hare.fill").frame(width: 44, height: 44)
                         }
-                        .buttonStyle(.bordered)
                         .accessibilityLabel("Faster")
                     }
                     .buttonStyle(.borderless)
-                    HStack {
-                        ForEach([0.8, 1.0, 1.2, 1.5, 2.0], id: \.self) { preset in
-                            Button(AppSettings.speedLabel(preset).replacingOccurrences(of: ".00", with: "")) {
-                                settings.speedMultiplier = preset
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                            .frame(maxWidth: .infinity)
-                        }
+                    .foregroundStyle(Theme.accent)
+                    // Common speeds, one line, each label kept whole.
+                    ViewThatFits(in: .horizontal) {
+                        presetRow(columns: 5)
+                        presetRow(columns: 3)
                     }
                     Toggle("Rewind a little after a long pause", isOn: $settings.smartRewind)
                         .frame(minHeight: 44)
                 } header: {
                     Text("Speed")
                 } footer: {
-                    Text("Steps of 0.05. A new speed starts within a paragraph or two. After a pause of two minutes or more, listening starts the paragraph again.")
+                    Text("Drag for any speed in steps of 0.05, or tap the tortoise or hare for one step. A new speed starts within a paragraph or two. After a pause of two minutes or more, listening starts the paragraph again.")
                 }
                 }
             }
@@ -122,6 +122,36 @@ struct ListeningSheet: View {
         let at = player.isActive(for: id) ? player.position : book.position
         let left = ListeningTime.estimate(book: book, at: at, speed: settings.speedMultiplier).bookLeft
         return "About \(ListeningTime.label(left)) left at this speed"
+    }
+
+    private static let presets: [Double] = [0.8, 1.0, 1.2, 1.5, 2.0]
+
+    /// "0.8×", "1×", "1.5×": no trailing zeros.
+    private static func presetLabel(_ speed: Double) -> String {
+        var s = String(format: "%.2f", speed)
+        while s.hasSuffix("0") { s.removeLast() }
+        if s.hasSuffix(".") { s.removeLast() }
+        return s + "×"
+    }
+
+    private func presetRow(columns: Int) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
+            ForEach(Self.presets, id: \.self) { preset in
+                let on = abs(settings.speedMultiplier - preset) < 0.001
+                Button { settings.speedMultiplier = preset } label: {
+                    Text(Self.presetLabel(preset))
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .lineLimit(1)
+                        .fixedSize()
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .foregroundStyle(on ? Theme.onAccent : Theme.accent)
+                        .background(on ? Theme.accent : Theme.accent.opacity(0.14), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(AppSettings.speedLabel(preset))
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
     }
 
     private func choiceRow(_ title: String, selected: Bool, detail: String? = nil,
