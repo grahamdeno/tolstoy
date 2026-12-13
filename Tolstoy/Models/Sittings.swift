@@ -60,6 +60,15 @@ enum SittingLog {
         return "\(day) \(TimeOfDay(s.start).rawValue), \(ListeningTime.label(s.duration))"
     }
 
+    /// The part of the day with the most time, for Bound's "Evenings, mostly".
+    static func mostlyPart(_ sittings: [Sitting]) -> String? {
+        guard !sittings.isEmpty else { return nil }
+        var time: [TimeOfDay: TimeInterval] = [:]
+        for s in sittings { time[TimeOfDay(s.start), default: 0] += s.duration }
+        guard let most = time.max(by: { $0.value < $1.value })?.key else { return nil }
+        return most == .night ? "Late nights" : most.rawValue.capitalized + "s"
+    }
+
     /// For VoiceOver: "34 sittings, mostly evenings".
     static func summary(_ sittings: [Sitting]) -> String {
         guard !sittings.isEmpty else { return "No sittings yet" }

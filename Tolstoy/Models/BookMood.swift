@@ -42,6 +42,33 @@ struct BookMood: Codable, Equatable {
         return page[safe: position.chunk] ?? page.last
     }
 
+    /// Where the mood next changes, ahead of a place: the new mood's word and how many words until it, looking no
+    /// further than `limit` words and not past `lastPage` (the chapter's end). Nil when it holds steady.
+    func turn(after here: ReadingPosition, in book: Book, lastPage: Int, limit: Int = 3000) -> (word: String, words: Int)? {
+        guard let now = score(at: here) else { return nil }
+        let current = MoodPalette.word(now)
+        var words = 0
+        var page = here.page, chunk = here.chunk + 1
+        while page <= min(lastPage, book.pageCount - 1), words <= limit {
+            guard let text = book.pages[safe: page]?.text else { return nil }
+            let chunks = TextChunker.chunks(from: text)
+            while chunk < chunks.count {
+                // A turn counts only if the new mood holds for the next three paragraphs, so noise isn't announced.
+                if let s = (scores[safe: page] ?? nil)?[safe: chunk], MoodPalette.word(s) != current {
+                    let next = (1...2).compactMap { (scores[safe: page] ?? nil)?[safe: chunk + $0] }
+                    if next.count == 2, next.allSatisfy({ MoodPalette.word($0) == MoodPalette.word(s) }) {
+                        return (MoodPalette.word(s), words)
+                    }
+                }
+                words += ListeningTime.words(in: chunks[chunk])
+                if words > limit { return nil }
+                chunk += 1
+            }
+            page += 1; chunk = 0
+        }
+        return nil
+    }
+
     /// The scores for a run of pages, in reading order (for the ribbon).
     func scores(pages: ClosedRange<Int>) -> [Double] {
         pages.flatMap { (scores[safe: $0] ?? nil) ?? [] }

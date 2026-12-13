@@ -9,6 +9,8 @@ struct StrataView: View {
     /// Saved moments, drawn as small ribbon ends on the layer they were saved in.
     var moments: [Date] = []
     var onPick: ((Sitting) -> Void)? = nil
+    /// Used as a fill (Bound's volume): no corners or outline of its own.
+    var bare = false
 
     @State private var picked: Sitting?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -83,8 +85,9 @@ struct StrataView: View {
                 })
             .allowsHitTesting(onPick != nil)
         }
-        .clipShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).stroke(Theme.ink.opacity(0.35), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: bare ? 0 : Radius.control, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+            .stroke(Theme.ink.opacity(bare ? 0 : 0.35), lineWidth: 1))
         .accessibilityElement()
         .accessibilityLabel("Your sittings with this book")
         .accessibilityValue(SittingLog.summary(sittings))

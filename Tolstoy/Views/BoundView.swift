@@ -12,8 +12,10 @@ struct BoundView: View {
     var body: some View {
         if let book = library.book(id: bookID) {
             VStack(alignment: .leading, spacing: Spacing.m) {
+                header(book)
                 BoundFace(book: book, sittings: library.sittings(for: bookID), mood: library.mood(for: bookID)?.coverLine ?? [],
                           finished: library.finishedDate(bookID), hideDates: note.hideDates)
+                stats
                 TextField("A line for the next time you read this", text: $note.note, axis: .vertical)
                     .font(.system(.body, design: .serif).italic())
                     .lineLimit(1...4)
@@ -23,11 +25,19 @@ struct BoundView: View {
                     .onSubmit { library.saveBound(note, for: bookID) }
                 Toggle("Hide dates when sharing", isOn: $note.hideDates)
                     .frame(minHeight: 44)
-                ShareLink(item: BoundCard(render: { shareImage(book) }),
-                          preview: SharePreview(book.title, image: Image(systemName: "book.closed"))) {
-                    Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                HStack(spacing: Spacing.s) {
+                    ShareLink(item: BoundCard(render: { shareImage(book) }),
+                              preview: SharePreview(book.title, image: Image(systemName: "book.closed"))) {
+                        Text("Share the volume").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.tolstoySecondary)
+                    if let next = nextBook {
+                        NavigationLink(value: LibraryRoute.book(next.id)) {
+                            Text("Next: \(next.title)").lineLimit(1).frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.tolstoyPrimary)
+                    }
                 }
-                .buttonStyle(.tolstoySecondary)
             }
             .onAppear { note = library.bound(for: bookID) }
             .onDisappear { library.saveBound(note, for: bookID) }
@@ -42,13 +52,57 @@ struct BoundView: View {
         }
     }
 
+    private var sittings: [Sitting] { library.sittings(for: bookID) }
+
+    /// The first book on Want to read, other than this one.
+    private var nextBook: Book? {
+        library.wantOrder.lazy.filter { $0 != bookID && !library.isFinished($0) }.compactMap { library.book(id: $0) }.first
+    }
+
+    private func header(_ book: Book) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let finished = library.finishedDate(bookID) {
+                Text(Calendar.current.isDateInToday(finished) ? "FINISHED TODAY"
+                     : "FINISHED \(finished.formatted(date: .abbreviated, time: .omitted).uppercased())")
+                    .font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.accent)
+            }
+            Text(book.title).font(.system(.largeTitle, design: .serif).weight(.semibold)).foregroundStyle(Theme.ink)
+            if let begun = sittings.map(\.start).min() {
+                Text("begun \(begun.formatted(.dateTime.day().month(.wide)))").font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var stats: some View {
+        let total = sittings.reduce(0) { $0 + $1.duration }
+        let marks = library.notes(for: bookID).filter { $0.kind == .moment }.count
+        return HStack(alignment: .top) {
+            stat("\(sittings.count)", sittings.count == 1 ? "sitting" : "sittings")
+            stat(ListeningTime.short(total), "together")
+            stat("\(marks)", marks == 1 ? "bookmark" : "bookmarks")
+            if let part = SittingLog.mostlyPart(sittings) { stat(part, "mostly") }
+        }
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.system(.title2, design: .serif).weight(.semibold)).foregroundStyle(Theme.ink)
+                .minimumScaleFactor(0.7).lineLimit(1)
+            Text(label).font(.footnote).foregroundStyle(Theme.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
     /// The share card, drawn on the phone. Shows times only when dates aren't hidden; never compares with others.
     @MainActor
     private func shareImage(_ book: Book) -> UIImage? {
         let renderer = ImageRenderer(content: BoundFace(book: book, sittings: library.sittings(for: bookID),
                                                         mood: library.mood(for: bookID)?.coverLine ?? [],
                                                         finished: library.finishedDate(bookID), hideDates: note.hideDates)
-            .frame(width: 360, height: 520)
+            .frame(width: 400, height: 440)
+            .background(Color(red: 0.06, green: 0.06, blue: 0.09))
             .environment(library))
         renderer.scale = 3
         return renderer.uiImage
@@ -65,37 +119,58 @@ struct BoundFace: View {
 
     var body: some View {
         let total = sittings.reduce(0) { $0 + $1.duration }
+        // The sittings are the volume itself, edge to edge; the title is pressed on, the mood line runs across it,
+        // and the ribbon hangs out below, as a real bound book's would.
         ZStack(alignment: .topTrailing) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(book.title)
-                    .font(.system(.title2, design: .serif).weight(.semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(3)
+            ZStack(alignment: .topLeading) {
+                StrataView(sittings: sittings, progress: 1, bare: true)
+                    .allowsHitTesting(false)
+                // Dark at the top and bottom, where the words sit, so white text reads over any time of day.
+                LinearGradient(stops: [.init(color: .black.opacity(0.6), location: 0), .init(color: .black.opacity(0.5), location: 0.3),
+                                       .init(color: .clear, location: 0.45), .init(color: .clear, location: 0.72),
+                                       .init(color: .black.opacity(0.6), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
                 if !mood.isEmpty {
-                    MoodRibbon(scores: mood, played: 1, ink: .white).frame(height: 16)
+                    MoodWave(scores: mood, played: 1, points: 7, thumb: false)
+                        .frame(height: 70)
+                        .opacity(0.9)
+                        .frame(maxHeight: .infinity, alignment: .center)
+                        .offset(y: -40)
                 }
-                StrataView(sittings: sittings, progress: 1)
-                    .frame(maxHeight: .infinity)
-                HStack {
-                    Text(ListeningTime.label(total)).monospacedDigit()
-                    Spacer()
-                    if !hideDates, let finished {
-                        Text("Finished \(finished.formatted(date: .abbreviated, time: .omitted))")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(book.title)
+                        .font(.system(.title2, design: .serif).weight(.semibold))
+                        .lineLimit(3)
+                    if !sittings.isEmpty {
+                        Text("bound from \(sittings.count) \(sittings.count == 1 ? "sitting" : "sittings")")
+                            .font(.footnote.weight(.medium))
                     }
+                    Spacer()
+                    HStack {
+                        Text(ListeningTime.label(total)).monospacedDigit()
+                        Spacer()
+                        if !hideDates, let finished {
+                            Text("Finished \(finished.formatted(date: .abbreviated, time: .omitted))")
+                        }
+                    }
+                    .font(.footnote.weight(.semibold))
                 }
-                .font(.footnote.weight(.semibold))
                 .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.7), radius: 6, y: 1)
+                .padding(.leading, 26).padding(.vertical, 20).padding(.trailing, 70)
             }
-            .padding(18)
-            WantRibbon(place: 1, length: 64, label: false)
-                .padding(.trailing, 22)
-                .offset(y: -2)
+            .background(Color(red: 0.1, green: 0.11, blue: 0.2))
+            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: 4, bottomTrailingRadius: Radius.card,
+                                              topTrailingRadius: Radius.card, style: .continuous))
+            .shadow(color: .black.opacity(0.45), radius: 18, y: 12)
+            WantRibbon(place: 1, length: 380, label: false)
+                .padding(.trailing, 40)
+                .offset(y: -10)
                 .accessibilityHidden(true)
         }
-        .frame(minHeight: 300)
-        .background(LinearGradient(colors: [Color(red: 0.1, green: 0.11, blue: 0.2), Color(red: 0.05, green: 0.05, blue: 0.1)],
-                                   startPoint: .top, endPoint: .bottom),
-                    in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .frame(height: 340, alignment: .top)
+        .padding(.horizontal, 30)
+        .padding(.bottom, 40)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(book.title), finished. \(ListeningTime.label(total)) in \(SittingLog.summary(sittings)).")
     }

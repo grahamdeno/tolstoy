@@ -154,7 +154,7 @@ struct ThickScrubber: View {
         GeometryReader { geo in
             Group {
                 if let ribbon, !ribbon.isEmpty {
-                    MoodRibbon(scores: ribbon, played: fraction).frame(height: 20)
+                    MoodWave(scores: ribbon, played: fraction).frame(height: 52)
                 } else {
                     ZStack(alignment: .leading) {
                         Capsule().fill(Theme.secondary.opacity(0.3))
@@ -211,6 +211,73 @@ struct ThickScrubber: View {
 
 /// The mood ribbon: one slice per paragraph, coloured by mood and taller where the feeling is stronger.
 /// The part already heard is solid; the rest is faint.
+/// Atmosphere as the scrubber itself: the book's mood drawn as one smooth wave, coloured by mood where it's been heard
+/// and faded ahead, with the place as a ringed thumb on the line. Rises with lighter passages, dips with darker ones.
+struct MoodWave: View {
+    let scores: [Double]
+    let played: Double
+    var points = 24
+    /// Bound draws the whole line with no place marker.
+    var thumb = true
+
+    /// The mood, averaged into a few points so it reads as a wave, scaled to -1...1.
+    static func levels(_ scores: [Double], points: Int) -> [Double] {
+        guard !scores.isEmpty else { return [] }
+        let n = min(points, scores.count)
+        return (0..<n).map { i in
+            let a = i * scores.count / n, b = max(a + 1, (i + 1) * scores.count / n)
+            let mean = scores[a..<b].reduce(0, +) / Double(b - a)
+            return min(max(mean * 2.5, -1), 1)
+        }
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            let levels = Self.levels(scores, points: points)
+            guard levels.count > 1 else { return }
+            let line: CGFloat = 9
+            let mid = size.height / 2, amp = size.height / 2 - line
+            let pts = levels.enumerated().map { i, v in
+                CGPoint(x: line / 2 + (size.width - line) * CGFloat(i) / CGFloat(levels.count - 1), y: mid - CGFloat(v) * amp)
+            }
+            var path = Path()
+            path.move(to: pts[0])
+            for i in 1..<pts.count {
+                let m = CGPoint(x: (pts[i - 1].x + pts[i].x) / 2, y: (pts[i - 1].y + pts[i].y) / 2)
+                path.addQuadCurve(to: m, control: pts[i - 1])
+            }
+            path.addLine(to: pts[pts.count - 1])
+            let stops = levels.enumerated().map { i, v in
+                Gradient.Stop(color: MoodPalette.color(v / 2.5), location: Double(i) / Double(levels.count - 1))
+            }
+            let shading = GraphicsContext.Shading.linearGradient(Gradient(stops: stops), startPoint: .zero,
+                                                                  endPoint: CGPoint(x: size.width, y: 0))
+            let style = StrokeStyle(lineWidth: line, lineCap: .round, lineJoin: .round)
+            let x = line / 2 + (size.width - line) * min(max(played, 0), 1)
+            context.drawLayer { ahead in
+                ahead.clip(to: Path(CGRect(x: x, y: 0, width: size.width - x, height: size.height)))
+                ahead.opacity = 0.3
+                ahead.stroke(path, with: shading, style: style)
+            }
+            context.drawLayer { heard in
+                heard.clip(to: Path(CGRect(x: 0, y: 0, width: x, height: size.height)))
+                heard.stroke(path, with: shading, style: style)
+            }
+            // The thumb sits on the line: the wave's height at the place.
+            guard thumb else { return }
+            let t = Double(levels.count - 1) * min(max(played, 0), 1)
+            let i = min(Int(t), levels.count - 2)
+            let v = levels[i] + (levels[i + 1] - levels[i]) * (t - Double(i))
+            let r: CGFloat = 11
+            let thumbX: CGFloat = min(max(x, r), size.width - r)
+            let ring = CGRect(x: thumbX - r, y: mid - CGFloat(v) * amp - r, width: r * 2, height: r * 2)
+            context.fill(Path(ellipseIn: ring), with: .color(.white))
+            context.stroke(Path(ellipseIn: ring), with: .color(PlayerStyle.indigo), lineWidth: 5)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 struct MoodRibbon: View {
     let scores: [Double]
     let played: Double

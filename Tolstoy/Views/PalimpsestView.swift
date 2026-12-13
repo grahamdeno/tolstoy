@@ -11,6 +11,9 @@ struct PalimpsestView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(NarrationSync.self) private var narration
+    /// Page: the scans, with the spoken word glowing. Text: the clean text. Both: the text over the scan, slid aside
+    /// page by page.
+    @AppStorage("printedPagesMode") private var mode: PrintedMode = .page
 
     /// The paired audiobook, when its narrator is playing: the pages follow the narrator.
     private var narratorID: UUID? {
@@ -30,7 +33,7 @@ struct PalimpsestView: View {
                     ScrollView {
                         LazyVStack(spacing: Spacing.xl) {
                             ForEach(0..<book.pageCount, id: \.self) { index in
-                                PalimpsestPage(bookID: bookID, index: index, narrated: narratorID != nil)
+                                PalimpsestPage(bookID: bookID, index: index, narrated: narratorID != nil, mode: mode)
                                     .id(index)
                             }
                         }
@@ -65,6 +68,13 @@ struct PalimpsestView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarColorScheme(.dark, for: .navigationBar)
                 .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        Picker("Show", selection: $mode) {
+                            ForEach(PrintedMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 210)
+                    }
                     ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 }
             }
@@ -102,11 +112,17 @@ struct PalimpsestView: View {
 }
 
 /// One page: the scan underneath, the text sheet on top (at its natural height, no scrolling of its own).
+enum PrintedMode: String, CaseIterable {
+    case page, both, text
+    var title: String { rawValue.capitalized }
+}
+
 private struct PalimpsestPage: View {
     let bookID: UUID
     let index: Int
     /// Following a narrator: the print shows, and the spoken word glows on it.
     var narrated = false
+    var mode: PrintedMode = .both
 
     @Environment(Library.self) private var library
     @Environment(SpeechPlayer.self) private var player
@@ -130,6 +146,9 @@ private struct PalimpsestPage: View {
                 .aspectRatio(scanRatio, contentMode: .fit)
             if text != nil {
                 sheet
+                    .frame(maxHeight: mode == .page ? 0 : nil, alignment: .top)
+                    .clipped()
+                    .opacity(mode == .page ? 0 : 1)
                     .offset(x: (aside ? -(width + 32) : 0) + drag)
                     .allowsHitTesting(!aside)
                     .accessibilityHidden(aside)
@@ -165,6 +184,7 @@ private struct PalimpsestPage: View {
                 }
                 .accessibilityLabel("Page \(index + 1) options")
                 // Solid and dark, so it reads on paper and on print alike.
+                if mode == .both {
                 Button(aside ? "Show the text" : "Show the page") {
                     withAnimation(reduceMotion ? nil : .snappy) { aside.toggle() }
                     if aside { library.findAnchors(for: bookID, page: index) }
@@ -175,6 +195,7 @@ private struct PalimpsestPage: View {
                 .frame(minHeight: 44)
                 .background(.black.opacity(0.78), in: Capsule())
                 }
+                }
                 .padding(8)
             }
         }
@@ -184,14 +205,29 @@ private struct PalimpsestPage: View {
         }
         .onAppear {
             chunks = text.map { TextChunker.chunks(from: $0) } ?? []
-            if narrated, text != nil { aside = true; library.findAnchors(for: bookID, page: index) }
+            apply(mode)
+            if narrated, text != nil, mode != .text { aside = true; library.findAnchors(for: bookID, page: index) }
         }
+        .onChange(of: mode) { _, new in withAnimation(reduceMotion ? nil : .snappy) { apply(new) } }
         .onChange(of: narrated) { _, on in
-            if on, text != nil { withAnimation { aside = true }; library.findAnchors(for: bookID, page: index) }
+            if on, text != nil, mode != .text { withAnimation { aside = true }; library.findAnchors(for: bookID, page: index) }
         }
-        .onChange(of: text) { _, new in chunks = new.map { TextChunker.chunks(from: $0) } ?? [] }
+        .onChange(of: text) { _, new in
+            chunks = new.map { TextChunker.chunks(from: $0) } ?? []
+            if mode != .both { apply(mode) }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Page \(index + 1)")
+    }
+
+    /// Page shows the scan (the text slid aside); Text shows the text; Both leaves it to the reader, page by page.
+    private func apply(_ mode: PrintedMode) {
+        guard text != nil else { return }
+        switch mode {
+        case .page: aside = true; library.findAnchors(for: bookID, page: index)
+        case .text: aside = false
+        case .both: break
+        }
     }
 
     private var scanRatio: CGFloat {

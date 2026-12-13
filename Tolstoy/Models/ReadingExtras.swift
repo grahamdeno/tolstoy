@@ -134,6 +134,12 @@ enum ListeningTime {
     /// Paragraph counts for whole pages, remembered the same way (for the chapter-wide scrubber).
     static func cachedParagraphs(in text: String) -> Int { WordCountCache.paragraphs.count(in: text) }
 
+    /// "31 h", "45 min": for a stat that must fit one short line.
+    static func short(_ seconds: Double) -> String {
+        let minutes = Int(seconds / 60)
+        return minutes >= 60 ? "\(minutes / 60) h" : "\(max(minutes, seconds > 0 ? 1 : 0)) min"
+    }
+
     static func seconds(words: Int, speed: Double) -> Double {
         Double(words) / (wordsPerMinute * max(speed, 0.1)) * 60
     }

@@ -2,15 +2,18 @@
 # Privacy guard for Tolstoy.
 # Promise: page images go only to Anthropic; books, text and listening stay on the phone.
 # Enforced here:
-#   1. The only network host in app code is api.anthropic.com (console.anthropic.com is allowed as a plain link).
-#   2. Only ClaudeTranscriber.swift may use a network API (URLSession, web views, sockets and so on).
+#   1. The only network host in app code is api.anthropic.com (console.anthropic.com is allowed as a plain link),
+#      except BookFinder.swift, which may also use www.gutenberg.org and librivox.org (reader-initiated search).
+#   2. Only ClaudeTranscriber.swift and BookFinder.swift may use a network API (URLSession, web views, sockets...).
 #   3. No analytics or tracking SDK names appear anywhere in app code.
 # Usage: scripts/privacy-guard.sh [source-dir]   (default: Tolstoy)
 #        scripts/privacy-guard.sh --self-test
 set -euo pipefail
 
 ALLOWED_HOSTS='^(api\.anthropic\.com|console\.anthropic\.com)$'
-NETWORK_FILE='ClaudeTranscriber.swift'
+NETWORK_FILES='^(ClaudeTranscriber\.swift|BookFinder\.swift)$'
+FINDER_FILE='BookFinder.swift'
+FINDER_HOSTS='^(www\.gutenberg\.org|librivox\.org)$'
 # Other ways to reach the network. None may appear outside the transcriber.
 NETWORK_APIS='URLSession|NWConnection|CFNetwork|NSURLConnection|AsyncImage|WKWebView|SFSafariViewController|import Network|import WebKit|NSStream|CFStream'
 BANNED='Firebase|Amplitude|Mixpanel|Segment|Sentry|Crashlytics|AppsFlyer|Adjust|FacebookSDK|GoogleAnalytics|TelemetryDeck'
@@ -23,6 +26,7 @@ check() {
     file="${line%%:*}"
     host=$(echo "$line" | grep -oE '(https?|wss?)://[^/"[:space:])]+' | sed -E 's#(https?|wss?)://##')
     for h in $host; do
+      if [[ "$(basename "$file")" == "$FINDER_FILE" && "$h" =~ $FINDER_HOSTS ]]; then continue; fi
       if ! [[ "$h" =~ $ALLOWED_HOSTS ]]; then
         echo "FAIL: $file uses host $h (not on the allowed list)"
         fail=1
@@ -32,8 +36,8 @@ check() {
 
   # 2. URLSession only in the transcriber
   while IFS= read -r file; do
-    if [[ "$(basename "$file")" != "$NETWORK_FILE" ]]; then
-      echo "FAIL: $file uses a network API (only $NETWORK_FILE may)"
+    if ! [[ "$(basename "$file")" =~ $NETWORK_FILES ]]; then
+      echo "FAIL: $file uses a network API (only ClaudeTranscriber.swift and BookFinder.swift may)"
       fail=1
     fi
   done < <(grep -rlE "$NETWORK_APIS" "$dir" --include='*.swift' || true)
@@ -85,7 +89,19 @@ EOF
   echo 'let u = URL(string: "wss://evil.example.com/socket")!' > "$tmp/ws/Socket.swift"
   if check "$tmp/ws" >/dev/null; then echo "SELF-TEST FAIL: websocket host not caught"; return 1; fi
 
-  echo "Privacy guard self-test passed (6 cases)."
+  # The finder may use its two sites, and nothing else.
+  mkdir -p "$tmp/finder"
+  echo 'let u = URL(string: "https://www.gutenberg.org/ebooks/search.opds/")!; let s = URLSession.shared' > "$tmp/finder/BookFinder.swift"
+  if ! check "$tmp/finder" >/dev/null; then echo "SELF-TEST FAIL: finder's own sites rejected"; return 1; fi
+  echo 'let u = URL(string: "https://evil.example.com/collect")!' >> "$tmp/finder/BookFinder.swift"
+  if check "$tmp/finder" >/dev/null; then echo "SELF-TEST FAIL: other host in the finder not caught"; return 1; fi
+
+  # The finder's sites must fail anywhere else.
+  mkdir -p "$tmp/elsewhere"
+  echo 'let u = URL(string: "https://librivox.org/api/feed/audiobooks")!' > "$tmp/elsewhere/Library.swift"
+  if check "$tmp/elsewhere" >/dev/null; then echo "SELF-TEST FAIL: finder host outside the finder not caught"; return 1; fi
+
+  echo "Privacy guard self-test passed (9 cases)."
 }
 
 if [[ "${1:-}" == "--self-test" ]]; then
