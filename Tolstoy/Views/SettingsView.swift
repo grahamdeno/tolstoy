@@ -180,7 +180,7 @@ struct SettingsView: View {
 
                 Section {
                     Picker("Voice", selection: $settings.voiceIdentifier) {
-                        Text("System default").tag(String?.none)
+                        Text("Best available").tag(String?.none)
                         ForEach(voices, id: \.identifier) { voice in
                             Text(VoiceList.label(for: voice)).tag(Optional(voice.identifier))
                         }
@@ -306,18 +306,35 @@ struct SettingsView: View {
 }
 
 enum VoiceList {
-    /// Voices for the phone's language, best quality first, Personal Voice at the top.
+    /// Only voices worth listening to a book in: Premium and Enhanced voices and your Personal Voice, best first.
+    /// The basic compact voices, the older Eloquence voices (Eddy, Flo, Grandma and the rest) and the novelty voices
+    /// (Albert, Bells, Whisper, Zarvox and the rest) are left out. If none of the good ones is downloaded yet, the
+    /// three best of what's there are shown, with a note on downloading better ones.
     static func available(language: String = AVSpeechSynthesisVoice.currentLanguageCode()) -> [AVSpeechSynthesisVoice] {
         let prefix = String(language.prefix(2))
-        return AVSpeechSynthesisVoice.speechVoices()
-            .filter { $0.language.hasPrefix(prefix) }
+        let all = AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language.hasPrefix(prefix) && !isNoveltyOrEloquence($0.identifier) }
             .sorted { a, b in
                 let ap = a.voiceTraits.contains(.isPersonalVoice), bp = b.voiceTraits.contains(.isPersonalVoice)
                 if ap != bp { return ap }
                 if a.quality != b.quality { return a.quality.rawValue > b.quality.rawValue }
                 return a.name < b.name
             }
+        let good = all.filter { isGood($0) }
+        return good.isEmpty ? Array(all.prefix(3)) : good
     }
+
+    static func isGood(_ voice: AVSpeechSynthesisVoice) -> Bool {
+        voice.voiceTraits.contains(.isPersonalVoice) || voice.quality == .premium || voice.quality == .enhanced
+    }
+
+    /// Apple's novelty voices live under com.apple.speech.synthesis.voice.*, and the Eloquence ones under *.eloquence.*.
+    static func isNoveltyOrEloquence(_ identifier: String) -> Bool {
+        identifier.contains("speech.synthesis.voice.") || identifier.contains(".eloquence.")
+    }
+
+    /// The voice to use when none is chosen, or the chosen one has been removed: the best good one there is.
+    static func preferred() -> AVSpeechSynthesisVoice? { available().first }
 
     static func label(for voice: AVSpeechSynthesisVoice) -> String {
         if voice.voiceTraits.contains(.isPersonalVoice) { return "\(voice.name) (Personal Voice)" }

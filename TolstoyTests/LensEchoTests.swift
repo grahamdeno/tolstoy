@@ -13,3 +13,17 @@ final class LensEchoTests: XCTestCase {
         XCTAssertEqual(LensView.Depth.allCases.map(\.title), ["Shelf", "Book", "Sentence"])
     }
 }
+
+final class VoiceFilterTests: XCTestCase {
+    func testNoveltyAndEloquenceVoicesAreLeftOut() {
+        XCTAssertTrue(VoiceList.isNoveltyOrEloquence("com.apple.speech.synthesis.voice.Zarvox"))
+        XCTAssertTrue(VoiceList.isNoveltyOrEloquence("com.apple.eloquence.en-US.Grandpa"))
+        XCTAssertFalse(VoiceList.isNoveltyOrEloquence("com.apple.voice.premium.en-US.Zoe"))
+    }
+
+    func testListOnlyHoldsAllowedVoices() {
+        for voice in VoiceList.available() {
+            XCTAssertFalse(VoiceList.isNoveltyOrEloquence(voice.identifier))
+        }
+    }
+}

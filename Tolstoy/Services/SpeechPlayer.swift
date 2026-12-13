@@ -642,7 +642,8 @@ final class SpeechPlayer: NSObject {
         if let id = settings.voiceIdentifier, let voice = AVSpeechSynthesisVoice(identifier: id) {
             utterance.voice = voice
         } else {
-            utterance.voice = AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
+            // No voice chosen: the best natural voice on the phone, never a robotic default.
+            utterance.voice = VoiceList.preferred() ?? AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
         }
         currentUtterance = utterance
         spokenText = paragraph ?? text
