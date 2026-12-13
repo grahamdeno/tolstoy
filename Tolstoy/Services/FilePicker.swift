@@ -16,7 +16,10 @@ final class FilePicker {
 
     func pick(_ types: [UTType], multiple: Bool = false, done: @escaping (Result<[URL], Error>) -> Void) {
         current = Request(types: types, multiple: multiple, done: done)
-        presented = true
+        // Present on the next turn, so the picker opens with these types; and if an earlier request never
+        // showed (asked from inside a sheet, say), clear it first instead of staying stuck.
+        presented = false
+        Task { @MainActor in self.presented = true }
     }
 
     /// For places that take one item.
