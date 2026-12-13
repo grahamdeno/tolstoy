@@ -27,19 +27,30 @@ struct NarrationMap: Codable, Equatable {
 enum NarrationAligner {
     /// Matches spoken words to printed words in order, looking a little way ahead for each one (narrators skip front
     /// matter and footnotes; recognizers mishear). Returns [time, page, word] for every match.
+    /// Below this share of spoken words matched, the pages aren't the ones being read.
+    static let minimumShare = 0.5
+
     static func align(spoken: [(String, Double)], printed: [(String, Int, Int)], lookahead: Int = 40) -> [[Double]] {
         let p = printed.map { Anchoring.normalize($0.0) }
         var j = 0
         var out: [[Double]] = []
+        var missed = 0
         for (word, time) in spoken {
             let w = Anchoring.normalize(word)
             guard !w.isEmpty, j < p.count else { continue }
+            // After a run of misses (the narrator skipped a passage), look further ahead, but only for a longer
+            // word, so a common short word far ahead can't pull the place off.
+            let wide = missed >= 12
             var k = j
-            let limit = min(p.count, j + lookahead)
+            let limit = min(p.count, j + (wide ? lookahead * 10 : lookahead))
             while k < limit, p[k] != w { k += 1 }
+            if k < limit, wide, k >= j + lookahead, w.count < 5 { k = limit }
             if k < limit {
                 out.append([time, Double(printed[k].1), Double(printed[k].2)])
                 j = k + 1
+                missed = 0
+            } else {
+                missed += 1
             }
         }
         return out
@@ -53,6 +64,8 @@ final class NarrationSync {
 
     private(set) var state: [String: State] = [:]
     private var maps: [String: NarrationMap] = [:]
+    private var misses: Set<String> = []
+    private var pageTries: [String: Int] = [:]
     private let library: Library
     private let onDevice: OnDeviceQueue
 
@@ -68,7 +81,8 @@ final class NarrationSync {
     func map(audioID: UUID, chapter: Int) -> NarrationMap? {
         let k = key(audioID, chapter)
         if let hit = maps[k] { return hit }
-        guard let loaded = library.store.loadNarration(for: audioID, chapter: chapter) else { return nil }
+        if misses.contains(k) { return nil }
+        guard let loaded = library.store.loadNarration(for: audioID, chapter: chapter) else { misses.insert(k); return nil }
         maps[k] = loaded
         return loaded
     }
@@ -82,11 +96,17 @@ final class NarrationSync {
             return
         }
         guard let textID = library.pairedText(forAudio: audioID), let text = library.book(id: textID),
-              let info = library.audioInfo(for: audioID) else { return }
+              let info = library.audioInfo(for: audioID), info.chapters.indices.contains(chapter) else { return }
         let sections = library.sections(for: textID)
         guard !sections.isEmpty else { return }
         let pages = sections[min(chapter, sections.count - 1)].pages
         if pages.contains(where: { text.pages[safe: $0]?.text == nil }) {
+            // One go at reading the pages; if some still can't be read, say so rather than trying for ever.
+            guard pageTries[k, default: 0] < 1 else {
+                state[k] = .unavailable("Some of this chapter's pages couldn't be read on the iPhone. The chapter still follows along.")
+                return
+            }
+            pageTries[k, default: 0] += 1
             state[k] = .readingPages
             onDevice.read(bookID: textID, pages: pages) { [weak self] in
                 self?.state[k] = .idle
@@ -125,7 +145,9 @@ final class NarrationSync {
                 failure = status == .authorized ? "The narration couldn't be worked out on this iPhone."
                     : "Following the narrator needs Speech Recognition, which you can turn on for Tolstoy in Settings."
             }
-            let map = NarrationMap(entries: NarrationAligner.align(spoken: spoken, printed: printed))
+            var map = NarrationMap(entries: NarrationAligner.align(spoken: spoken, printed: printed))
+            // A weak match means the wrong pages (another edition, or chapters that don't line up): don't follow it.
+            if Double(map.entries.count) < Double(spoken.count) * NarrationAligner.minimumShare { map.entries = [] }
             if failure == nil, !map.entries.isEmpty { try? store.saveNarration(map, for: audioID, chapter: chapter) }
             await MainActor.run {
                 if let failure { self.state[k] = .unavailable(failure); return }
@@ -134,6 +156,7 @@ final class NarrationSync {
                     return
                 }
                 self.maps[k] = map
+                self.misses.remove(k)
                 self.state[k] = .ready
             }
         }

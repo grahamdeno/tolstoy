@@ -31,6 +31,17 @@ final class OnPhoneTests: XCTestCase {
         XCTAssertEqual(map.map { Int($0[2]) }, [0, 2, 3, 4])
     }
 
+    func testAlignerPicksUpAfterASkippedPassage() {
+        var printed: [(String, Int, Int)] = [("Opening", 1, 0)]
+        for i in 0..<100 { printed.append(("skipped\(i)", 1, i + 1)) }
+        printed += [("remarkable", 2, 0), ("afternoon", 2, 1)]
+        var spoken: [(String, Double)] = [("opening", 0)]
+        for i in 0..<12 { spoken.append(("noise\(i)", Double(i + 1))) }
+        spoken += [("remarkable", 20), ("afternoon", 21)]
+        let map = NarrationAligner.align(spoken: spoken, printed: printed)
+        XCTAssertEqual(map.last.map { Int($0[1]) }, 2)
+    }
+
     func testMapFindsTheWordAtATime() {
         let map = NarrationMap(entries: [[1, 4, 0], [2, 4, 3], [3, 5, 0]])
         XCTAssertNil(map.word(at: 0.5))

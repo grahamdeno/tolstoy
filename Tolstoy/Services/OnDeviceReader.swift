@@ -23,7 +23,7 @@ enum OnDeviceReader {
     }
 
     /// Recognizes the lines on a page, top to bottom, with each word's box (origin top left, 0 to 1).
-    static func lines(in image: CGImage) -> [Line] {
+    static func lines(in image: CGImage) -> [Line]? {
         var found: [Line] = []
         let request = VNRecognizeTextRequest { request, _ in
             for case let observation as VNRecognizedTextObservation in request.results ?? [] {
@@ -43,7 +43,8 @@ enum OnDeviceReader {
         }
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
-        try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+        // A failed read is nil, never an empty page (an empty page would be saved as read).
+        do { try VNImageRequestHandler(cgImage: image, options: [:]).perform([request]) } catch { return nil }
         return found.sorted { $0.box.minY < $1.box.minY }
     }
 
@@ -69,7 +70,8 @@ enum OnDeviceReader {
         let edges = lines.filter { $0.box.minY < 0.08 || $0.box.maxY > 0.92 }
             .map { normalizedEdge($0.words.map(\.0).joined(separator: " ")) }.filter { !$0.isEmpty }
         let body = lines.filter { !isRunningEdge($0, recentEdges: recentEdges) && !$0.words.isEmpty }
-        guard !body.isEmpty else { return Page(text: "", anchors: PageAnchors(boxes: [], chunkStarts: []), confidence: 1, edges: edges) }
+        // No body text (a blank page, or one the iPhone couldn't make out): flagged as hard to read, so Claude is offered.
+        guard !body.isEmpty else { return Page(text: "", anchors: PageAnchors(boxes: [], chunkStarts: []), confidence: 0, edges: edges) }
         let heights = body.map(\.box.height).sorted()
         let lineHeight = heights[heights.count / 2]
         let widest = body.map(\.box.maxX).max() ?? 1
@@ -154,7 +156,9 @@ final class OnDeviceQueue {
     }
 
     func stop(bookID: UUID) {
+        let dropped = jobs.filter { $0.bookID == bookID }
         jobs.removeAll { $0.bookID == bookID }
+        dropped.forEach { $0.then?() }
         if activeBookID == bookID { task?.cancel() }
     }
 
@@ -175,7 +179,7 @@ final class OnDeviceQueue {
                 let edges = recent.suffix(3).reduce(into: Set<String>()) { $0.formUnion($1) }
                 let image = await ScanRenderer.shared.image(url: url, page: index, maxDimension: 2000)
                 let result = await Task.detached(priority: .utility) {
-                    image?.cgImage.map { OnDeviceReader.page(from: OnDeviceReader.lines(in: $0), recentEdges: edges) }
+                    image?.cgImage.flatMap { OnDeviceReader.lines(in: $0) }.map { OnDeviceReader.page(from: $0, recentEdges: edges) }
                 }.value
                 guard let self else { return }
                 guard let result else { continue }
@@ -184,9 +188,8 @@ final class OnDeviceQueue {
                 self.done += 1
             }
             guard let self else { return }
-            let cancelled = Task.isCancelled
             self.task = nil
-            if !cancelled { job.then?() }
+            job.then?()   // also when stopped, so whoever is waiting can say what happened
             self.next()
         }
     }

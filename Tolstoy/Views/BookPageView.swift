@@ -279,7 +279,10 @@ struct BookPageView: View {
                 }
                 .buttonStyle(.tolstoyPrimary)
             }
-            Button("Convert the whole book with Claude") { claudeAccess(.convert([bookID], now: true, again: true)) }
+            Button("Convert the whole book with Claude") {
+                onDevice.stop(bookID: bookID)
+                claudeAccess(.convert([bookID], now: true, again: true))
+            }
                 .buttonStyle(.tolstoySecondary)
             Text("Claude is more accurate for old type, columns, footnotes and pictures. Each page keeps the iPhone's text until Claude's arrives.")
                 .font(.footnote).foregroundStyle(Theme.secondary)
