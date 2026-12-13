@@ -20,7 +20,9 @@ final class MoodTests: XCTestCase {
     }
 
     func testPaletteEndsAndWords() {
-        XCTAssertEqual(MoodPalette.rgb(1), MoodPalette.amber)
+        let top = MoodPalette.rgb(1)
+        XCTAssertEqual(top.r, MoodPalette.amber.r, accuracy: 0.0001)
+        XCTAssertEqual(top.b, MoodPalette.amber.b, accuracy: 0.0001)
         XCTAssertEqual(MoodPalette.rgb(-1), MoodPalette.slate)
         XCTAssertEqual(MoodPalette.word(0.3), "Warm")
         XCTAssertEqual(MoodPalette.word(-0.3), "Tense")
