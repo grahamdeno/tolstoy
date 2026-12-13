@@ -76,7 +76,7 @@ struct BoundView: View {
 
     private var stats: some View {
         let total = sittings.reduce(0) { $0 + $1.duration }
-        let marks = library.notes(for: bookID).count
+        let marks = library.notes(for: bookID).filter { $0.kind == .moment }.count
         return HStack(alignment: .top) {
             stat("\(sittings.count)", sittings.count == 1 ? "sitting" : "sittings")
             stat(ListeningTime.short(total), "together")

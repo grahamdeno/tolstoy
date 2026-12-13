@@ -117,6 +117,15 @@ enum BookFinder {
         return named
     }
 
+    /// Removes a download's own temporary folder, and never anything else.
+    static func removeDownload(_ file: URL) {
+        let folder = file.deletingLastPathComponent().standardizedFileURL
+        guard folder.lastPathComponent.hasPrefix("found-"),
+              folder.deletingLastPathComponent().standardizedFileURL.path
+                == FileManager.default.temporaryDirectory.standardizedFileURL.path else { return }
+        try? FileManager.default.removeItem(at: folder)
+    }
+
     /// Reports bytes as they arrive, and refuses a redirect to any other site.
     private final class Watcher: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
         private let report: @Sendable (Int64, Int64) -> Void

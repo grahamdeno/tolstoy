@@ -146,6 +146,9 @@ private struct PalimpsestPage: View {
                 .aspectRatio(scanRatio, contentMode: .fit)
             if text != nil {
                 sheet
+                    .frame(maxHeight: mode == .page ? 0 : nil, alignment: .top)
+                    .clipped()
+                    .opacity(mode == .page ? 0 : 1)
                     .offset(x: (aside ? -(width + 32) : 0) + drag)
                     .allowsHitTesting(!aside)
                     .accessibilityHidden(aside)
@@ -209,7 +212,10 @@ private struct PalimpsestPage: View {
         .onChange(of: narrated) { _, on in
             if on, text != nil, mode != .text { withAnimation { aside = true }; library.findAnchors(for: bookID, page: index) }
         }
-        .onChange(of: text) { _, new in chunks = new.map { TextChunker.chunks(from: $0) } ?? [] }
+        .onChange(of: text) { _, new in
+            chunks = new.map { TextChunker.chunks(from: $0) } ?? []
+            if mode != .both { apply(mode) }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Page \(index + 1)")
     }

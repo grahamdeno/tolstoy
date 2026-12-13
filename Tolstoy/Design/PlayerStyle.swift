@@ -251,7 +251,7 @@ struct MoodWave: View {
             let shading = GraphicsContext.Shading.linearGradient(Gradient(stops: stops), startPoint: .zero,
                                                                   endPoint: CGPoint(x: size.width, y: 0))
             let style = StrokeStyle(lineWidth: line, lineCap: .round, lineJoin: .round)
-            let x = size.width * min(max(played, 0), 1)
+            let x = line / 2 + (size.width - line) * min(max(played, 0), 1)
             context.drawLayer { ahead in
                 ahead.clip(to: Path(CGRect(x: x, y: 0, width: size.width - x, height: size.height)))
                 ahead.opacity = 0.3
@@ -265,7 +265,8 @@ struct MoodWave: View {
             let t = Double(levels.count - 1) * min(max(played, 0), 1)
             let i = min(Int(t), levels.count - 2)
             let v = levels[i] + (levels[i + 1] - levels[i]) * (t - Double(i))
-            let thumb = CGRect(x: x - 11, y: mid - CGFloat(v) * amp - 11, width: 22, height: 22)
+            let thumbX = min(max(x, 11), size.width - 11)
+            let thumb = CGRect(x: thumbX - 11, y: mid - CGFloat(v) * amp - 11, width: 22, height: 22)
             context.fill(Path(ellipseIn: thumb), with: .color(.white))
             context.stroke(Path(ellipseIn: thumb), with: .color(PlayerStyle.indigo), lineWidth: 5)
         }

@@ -163,7 +163,7 @@ final class Library {
     /// PDF or an ebook that has no audiobook yet, or a found EPUB with an audiobook that has no text yet.
     /// Returns the book added, and the one it duplicates if it's already in the library (then nothing is paired).
     func addFoundEdition(at file: URL, for bookID: UUID) async throws -> (book: Book, duplicateOf: UUID?) {
-        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        defer { BookFinder.removeDownload(file) }
         let added = try await importFile(from: file)
         if let same = duplicate(of: added.id) { return (added, same.existing) }
         if isAudio(added.id), !isAudio(bookID), pairedAudio(forText: bookID) == nil {

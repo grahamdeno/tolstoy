@@ -113,7 +113,7 @@ struct FindEditionSheet: View {
                             : fmt.string(fromByteCount: done)
                     }
                 }
-                try Task.checkCancellation()
+                if Task.isCancelled { BookFinder.removeDownload(file); throw CancellationError() }
                 let result = try await library.addFoundEdition(at: file, for: bookID)
                 if let existing = result.duplicateOf {
                     let name = library.book(id: existing)?.title ?? "another book"

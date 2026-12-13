@@ -53,8 +53,12 @@ struct BookMood: Codable, Equatable {
             guard let text = book.pages[safe: page]?.text else { return nil }
             let chunks = TextChunker.chunks(from: text)
             while chunk < chunks.count {
+                // A turn counts only if the new mood holds for the next three paragraphs, so noise isn't announced.
                 if let s = (scores[safe: page] ?? nil)?[safe: chunk], MoodPalette.word(s) != current {
-                    return (MoodPalette.word(s), words)
+                    let next = (1...2).compactMap { (scores[safe: page] ?? nil)?[safe: chunk + $0] }
+                    if next.count == 2, next.allSatisfy({ MoodPalette.word($0) == MoodPalette.word(s) }) {
+                        return (MoodPalette.word(s), words)
+                    }
                 }
                 words += ListeningTime.words(in: chunks[chunk])
                 if words > limit { return nil }
