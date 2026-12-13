@@ -27,21 +27,25 @@ enum AuthorFinder {
         return creators(inOPF: opf)
     }
 
-    /// The first dc:creator in an EPUB package (names only; roles are ignored).
+    /// The book's author from an EPUB package's dc:creator entries (translators and editors skipped).
     static func creators(inOPF data: Data) -> String? {
         final class Reader: NSObject, XMLParserDelegate {
-            var found: [String] = []
+            var found: [(name: String, author: Bool)] = []
             var text = ""
             var inCreator = false
+            var role: String?
             func parser(_ p: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?,
                         attributes: [String: String] = [:]) {
-                if name == "dc:creator" || name.hasSuffix(":creator") || name == "creator" { inCreator = true; text = "" }
+                if name == "dc:creator" || name.hasSuffix(":creator") || name == "creator" {
+                    inCreator = true; text = ""
+                    role = attributes.first { $0.key.hasSuffix("role") }?.value
+                }
             }
             func parser(_ p: XMLParser, foundCharacters s: String) { if inCreator { text += s } }
             func parser(_ p: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
                 if inCreator, name == "dc:creator" || name.hasSuffix(":creator") || name == "creator" {
                     inCreator = false
-                    if let c = AuthorFinder.clean(text) { found.append(c) }
+                    if let c = AuthorFinder.clean(text) { found.append((c, role == nil || role == "aut")) }
                 }
             }
         }
@@ -50,8 +54,8 @@ enum AuthorFinder {
         parser.shouldResolveExternalEntities = false
         parser.delegate = reader
         parser.parse()
-        guard !reader.found.isEmpty else { return nil }
-        return reader.found.prefix(2).joined(separator: " and ")
+        // The author, not a translator or editor: the first entry marked as author, else the first entry.
+        return (reader.found.first { $0.author } ?? reader.found.first)?.name
     }
 
     static func audioAuthor(_ url: URL) async -> String? {

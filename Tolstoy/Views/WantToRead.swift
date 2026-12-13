@@ -119,7 +119,7 @@ struct WantRibbon: View {
             .frame(width: width, height: length ?? Self.length(for: place), alignment: .bottom)
             .padding(.bottom, 10)
             .background(Paper.pigment(Self.red), in: RibbonShape())
-            .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+            .shadow(color: Look.shared.paper ? .clear : .black.opacity(0.25), radius: 2, y: 1)
             .accessibilityHidden(true)
     }
 }

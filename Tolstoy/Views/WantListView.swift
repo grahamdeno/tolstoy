@@ -4,7 +4,6 @@ import SwiftUI
 /// new place; swipe to take a book off; tap to open it. VoiceOver moves rows with actions instead of dragging.
 struct WantListView: View {
     @Environment(Library.self) private var library
-    @Environment(\.editMode) private var editMode
     @State private var naming: Book?
     @State private var typed = ""
 
@@ -70,6 +69,7 @@ struct WantListView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.accent)
                             .buttonStyle(.borderless)
+                            .accessibilityHidden(true)   // the row's "Add author" action covers it
                     }
                     if let d = detail(book) { Text("· \(d)") }
                 }
@@ -78,8 +78,8 @@ struct WantListView: View {
                 .lineLimit(1)
             }
             Spacer(minLength: 0)
-            NavigationLink(value: LibraryRoute.book(book.id)) { EmptyView() }.frame(width: 0).opacity(0)
         }
+        .background(NavigationLink(value: LibraryRoute.book(book.id)) { EmptyView() }.opacity(0))
         .frame(minHeight: 64)
         .contentShape(Rectangle())
         .contextMenu {

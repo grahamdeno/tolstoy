@@ -27,8 +27,8 @@ final class Library {
     /// The want-to-read list in the reader's order: first is the book they want to read most.
     private(set) var wantOrder: [UUID] = []
     private var authors: [UUID: String] = [:]
-    private var authorsLoaded = false
-    private var findingAuthors = false
+    @ObservationIgnored private var authorsLoaded = false
+    @ObservationIgnored private var findingAuthors = false
     /// A score per wanted book for sorting (higher is wanted more), from `wantOrder`.
     var wants: [UUID: Int] { WantList.scores(visibleWantOrder) }
     /// The list without books that didn't load (a damaged book.json keeps its place in the saved order).
@@ -61,6 +61,9 @@ final class Library {
 
     /// Reads the whole library from disk again, as after restoring a backup. Every cache is dropped.
     func reloadFromDisk() {
+        // A restore brings its own authors file: forget the old names so they aren't saved over it.
+        authors = [:]
+        authorsLoaded = false
         notesByBook = [:]
         logs = [:]
         chapterMaps = [:]

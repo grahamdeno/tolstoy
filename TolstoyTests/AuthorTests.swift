@@ -11,11 +11,11 @@ final class AuthorTests: XCTestCase {
 
     func testCreatorsFromAnEPUBPackage() {
         let opf = """
-        <package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-        <dc:title>Anna Karenina</dc:title><dc:creator opf:role="aut">Tolstoy, Leo</dc:creator>
-        <dc:creator>Constance Garnett</dc:creator></metadata></package>
+        <package xmlns="http://www.idpf.org/2007/opf" xmlns:opf="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+        <dc:title>Anna Karenina</dc:title><dc:creator opf:role="trl">Constance Garnett</dc:creator>
+        <dc:creator opf:role="aut">Tolstoy, Leo</dc:creator></metadata></package>
         """
-        XCTAssertEqual(AuthorFinder.creators(inOPF: Data(opf.utf8)), "Leo Tolstoy and Constance Garnett")
+        XCTAssertEqual(AuthorFinder.creators(inOPF: Data(opf.utf8)), "Leo Tolstoy")
     }
 
     func testAuthorsFileRoundTrips() throws {
