@@ -508,7 +508,8 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Words: no "item"; real plurals; Talk becomes Ask; the Continue card is "Now reading"; "Want to read" keeps its name.
 - "You dozed off?": after the sleep timer stops a book, offer where you last pressed play, where the timer stopped, or the start of the chapter (scanned and EPUB books).
 - Design tokens (radius, spacing), one button system (primary, secondary, quiet), covers scale their corner, spine and monogram with width, Reduce Transparency respected on floating chrome.
-- Held until Graham picks one of four design directions (requested 2026-12-13): colour changes and the final look of components.
+- New player look (Graham chose 2026-12-13, player only): colour clouds from the book's cover and indigo, a glass control panel (Liquid Glass on iOS 26, frosted on iOS 18, solid under Reduce Transparency), rounded labels, the spoken word in indigo, a thick bar with no knob, an indigo play button. The player now follows light and dark.
+- The rest of the app's colour and components wait for Graham's pick (five new ideas requested 2026-12-13).
 
 ## v0.21.0 Bigger moments (approved by Graham 2026-12-13, from the Fable design review)
 

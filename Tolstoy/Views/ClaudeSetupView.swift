@@ -4,6 +4,8 @@ import SwiftUI
 /// permission to send to Anthropic. Nothing goes to Anthropic until the reader taps Allow.
 struct ClaudeSetupView: View {
     let start: ClaudeSetupStep
+    /// Set when Claude rejected the key, so whatever asked for setup doesn't carry on with it.
+    var keyRejected: Binding<Bool> = .constant(false)
 
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
@@ -11,13 +13,17 @@ struct ClaudeSetupView: View {
     @State private var step: ClaudeSetupStep
     @ScaledMetric(relativeTo: .subheadline) private var stepCircle: CGFloat = 26
 
-    init(start: ClaudeSetupStep) {
+    init(start: ClaudeSetupStep, keyRejected: Binding<Bool> = .constant(false)) {
         self.start = start
+        self.keyRejected = keyRejected
         _step = State(initialValue: start)
     }
     @State private var keyInput = ""
     @State private var saveFailed = false
-    @State private var showsList = false
+    @State private var showsList = true
+    @State private var retest = false
+    /// The last failure was the network or Claude being busy, not the key.
+    @State private var canContinueAnyway = false
     @State private var checking = false
     /// Set when the key test after Allow fails, with the reason.
     @State private var keyProblem: String?
@@ -35,6 +41,7 @@ struct ClaudeSetupView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(Theme.ground)
+            .interactiveDismissDisabled(checking)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // The permission page has its own Not now button; one is enough.
@@ -134,7 +141,9 @@ struct ClaudeSetupView: View {
         keyInput = ""
         saveFailed = false
         settings.refreshKeyState()
-        if settings.sendsToAnthropic { dismiss() } else { step = .permission }
+        // A new key after a failed test goes back to the test; otherwise on to permission (or done).
+        if retest { retest = false; step = .permission; allowAndCheck() }
+        else if settings.sendsToAnthropic { dismiss() } else { step = .permission }
     }
 
     /// The last four characters of a pasted key, so the reader can check it's the right one without showing it.
@@ -190,7 +199,11 @@ struct ClaudeSetupView: View {
             .buttonStyle(.tolstoyPrimary)
             .disabled(checking)
             if keyProblem != nil {
-                Button("Change key") { keyProblem = nil; step = .key }
+                if canContinueAnyway {
+                    Button("Continue anyway") { keyRejected.wrappedValue = false; dismiss() }
+                        .buttonStyle(.tolstoySecondary)
+                }
+                Button("Change key") { keyProblem = nil; retest = true; step = .key }
                     .buttonStyle(.tolstoyQuiet)
                     .frame(maxWidth: .infinity)
             }
@@ -212,10 +225,15 @@ struct ClaudeSetupView: View {
             let result = await ClaudeTranscriber.checkKey(key)
             checking = false
             if result == .works {
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                keyRejected.wrappedValue = false
+                Haptics.success()
                 dismiss()
             } else {
                 keyProblem = result.message
+                let reason = result.message
+                canContinueAnyway = reason == ClaudeTranscriber.keyCheckReason(for: .network(""))
+                    || reason == ClaudeTranscriber.keyCheckReason(for: .overloaded)
+                keyRejected.wrappedValue = !canContinueAnyway
                 AccessibilityNotification.Announcement("Key test failed. \(result.message)").post()
             }
         }

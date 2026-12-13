@@ -50,7 +50,6 @@ struct LibraryView: View {
             // No word shown at the top; "Library" still names the screen for VoiceOver and the back button.
             .navigationTitle("Library")
             .navigationBarTitleDisplayMode(.inline)
-            .environment(\.coverZoom, coverZoom)
             .navigationDestination(for: LibraryRoute.self) { route in
                 switch route {
                 case .book(let id): BookPageView(bookID: id).navigationTransition(.zoom(sourceID: id, in: coverZoom))
@@ -105,15 +104,16 @@ struct LibraryView: View {
             }
             .sheet(isPresented: $showInsights) { ReadingInsightsView().claudeAccessGate() }
             .safeAreaInset(edge: .bottom) {
-                // The book that's loaded stays one tap away on the home screen and every shelf.
-                if path.isEmpty, let id = player.bookID, let book = library.book(id: id) {
+                // The book that's loaded stays one tap away on the home screen (not while searching).
+                if path.isEmpty, query.isEmpty, let id = player.bookID, let book = library.book(id: id) {
                     MiniPlayer(book: book, openPlayer: { homePlayer = .init(id: id) }, talk: {}, canTalk: false)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
             .animation(.snappy, value: player.bookID)
             .fullScreenCover(item: $homePlayer) { target in
-                PlayerView(bookID: target.id, onDeleted: { homePlayer = nil }).claudeAccessGate()
+                PlayerView(bookID: target.id, onReadAlong: { path = [.book(target.id)] },
+                           onDeleted: { homePlayer = nil }).claudeAccessGate()
             }
             .onOpenURL { url in
                 // A widget opens its book's page.
@@ -122,6 +122,8 @@ struct LibraryView: View {
             .importNoticeAlert($importNotice)
             .libraryDialogs($dialogs)
         }
+        // On the stack, so pushed shelves get it too.
+        .environment(\.coverZoom, coverZoom)
     }
 
     // MARK: Home
@@ -444,6 +446,7 @@ struct ContinueCard: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Continue \(book.title), \(place)")
             Button {
+                Haptics.tap()
                 if active {
                     player.toggle(bookID: listeningID)
                 } else if narratorID != nil, let start = library.narratorStart(forText: book.id) {
@@ -460,7 +463,6 @@ struct ContinueCard: View {
                     .background(Theme.ink, in: Circle())
             }
             .disabled(book.convertedCount == 0)
-            .sensoryFeedback(.impact(weight: .light), trigger: playing)
             .accessibilityLabel(playing ? "Pause" : "Resume listening")
         }
         .padding(14)

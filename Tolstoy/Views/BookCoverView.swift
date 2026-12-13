@@ -12,7 +12,7 @@ struct BookCover: View {
 
     var body: some View {
         ZStack {
-            ClothCover(title: title)
+            ClothCover(title: title, width: width)
             if let thumbnail {
                 Image(uiImage: thumbnail)
                     .resizable()
@@ -36,6 +36,7 @@ struct BookCover: View {
 
 private struct ClothCover: View {
     let title: String
+    let width: CGFloat
 
     var body: some View {
         let cloth = CoverCloth.cloth(for: title)

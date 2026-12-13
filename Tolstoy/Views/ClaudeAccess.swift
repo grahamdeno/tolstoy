@@ -91,6 +91,7 @@ struct ClaudeAccessGate: ViewModifier {
     @State private var pending: ClaudeRequest?
     @State private var setup: ClaudeSetupStep?
     @State private var ask: ConvertAsk?
+    @State private var keyRejected = false
 
     func body(content: Content) -> some View {
         content
@@ -99,7 +100,7 @@ struct ClaudeAccessGate: ViewModifier {
                 proceed()
             })
             .sheet(item: $setup, onDismiss: afterSetup) { step in
-                ClaudeSetupView(start: step)
+                ClaudeSetupView(start: step, keyRejected: $keyRejected)
             }
             .sheet(item: $ask) { ask in
                 ConvertSheet(ask: ask) { trial in convert(ask, trialPages: trial) }
@@ -122,6 +123,8 @@ struct ClaudeAccessGate: ViewModifier {
 
     private func afterSetup() {
         settings.refreshKeyState()
+        // A key Claude just rejected doesn't go on to the price or the feature.
+        if keyRejected { keyRejected = false; pending = nil; return }
         if settings.canUseClaude { proceed() } else { pending = nil }
     }
 

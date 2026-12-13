@@ -52,7 +52,7 @@ struct ListeningSheet: View {
                         } label: {
                             Image(systemName: "minus").frame(width: 44, height: 44)
                         }
-                        .buttonStyle(.tolstoySecondary)
+                        .buttonStyle(.bordered)
                         .accessibilityLabel("Slower")
                         VStack(spacing: 2) {
                             Text(AppSettings.speedLabel(settings.speedMultiplier))
@@ -70,7 +70,7 @@ struct ListeningSheet: View {
                         } label: {
                             Image(systemName: "plus").frame(width: 44, height: 44)
                         }
-                        .buttonStyle(.tolstoySecondary)
+                        .buttonStyle(.bordered)
                         .accessibilityLabel("Faster")
                     }
                     .buttonStyle(.borderless)

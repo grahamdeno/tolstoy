@@ -33,7 +33,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .multilineTextAlignment(.center)
             .foregroundStyle(Theme.ground)
             .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            .padding(.vertical, 4)
             .frame(maxWidth: .infinity, minHeight: 50)
             .background(Theme.ink.opacity(configuration.isPressed ? 0.82 : 1), in: Capsule())
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
@@ -52,7 +52,7 @@ struct SecondaryButtonStyle: ButtonStyle {
             .multilineTextAlignment(.center)
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            .padding(.vertical, 4)
             .frame(maxWidth: .infinity, minHeight: 50)
             .overlay(Capsule().stroke(Theme.ink.opacity(configuration.isPressed ? 0.3 : 0.5), lineWidth: 1.5))
             .contentShape(Capsule())
@@ -117,4 +117,14 @@ struct ChromeBackground: ViewModifier {
 
 extension View {
     func chrome(radius: CGFloat = Radius.card) -> some View { modifier(ChromeBackground(radius: radius)) }
+}
+
+/// Haptics fired from the tap itself, never from shared player state, so one tap gives one tap.
+enum Haptics {
+    @MainActor static func tap(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+        UIImpactFeedbackGenerator(style: style).impactOccurred()
+    }
+    @MainActor static func success() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
 }

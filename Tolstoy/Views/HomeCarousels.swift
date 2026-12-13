@@ -72,6 +72,7 @@ private struct NowReadingCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if book.convertedCount > 0 {
                     Button {
+                        Haptics.tap()
                         player.toggle(bookID: book.id)
                     } label: {
                         Image(systemName: playing ? "pause.fill" : "play.fill")
@@ -81,7 +82,6 @@ private struct NowReadingCard: View {
                             .frame(width: 44, height: 44)
                             .background(Theme.ink, in: Circle())
                     }
-                    .sensoryFeedback(.impact(weight: .light), trigger: playing)
                     .accessibilityLabel(playing ? "Pause \(book.title)" : "Listen to \(book.title)")
                 }
             }

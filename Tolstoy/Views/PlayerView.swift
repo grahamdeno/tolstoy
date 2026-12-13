@@ -93,7 +93,7 @@ struct MiniPlayer: View {
             .disabled(!active)
             .accessibilityLabel(player.isNarrating && active ? "Back 15 seconds" : "Back one paragraph")
 
-            Button { player.toggle(bookID: book.id) } label: {
+            Button { Haptics.tap(); player.toggle(bookID: book.id) } label: {
                 Image(systemName: playing ? "pause.fill" : "play.fill")
                     .contentTransition(.symbolEffect(.replace))
                     .font(.body.weight(.bold))
@@ -102,7 +102,6 @@ struct MiniPlayer: View {
                     .background(Theme.ink, in: Circle())
             }
             .disabled(book.convertedCount == 0)
-            .sensoryFeedback(.impact(weight: .light), trigger: playing)
             .accessibilityLabel(playing ? "Pause" : "Listen")
 
             if canTalk { talkButton }
@@ -160,7 +159,7 @@ struct PlayerView: View {
     var body: some View {
         if let book = library.book(id: bookID) {
             content(book)
-                .environment(\.colorScheme, .dark)
+                .fontDesign(.rounded)
         }
     }
 
@@ -240,13 +239,21 @@ struct PlayerView: View {
                        let dozed = DozedOff.find(in: library.listenLog(for: bookID)) {
                         dozedCard(dozed, book: book)
                     }
-                    if let audio {
-                        audioScrubber(audio)
-                    } else {
-                        scrubber(book, here: here, layout: layout, times: times)
+                    // The controls sit together on one glass panel, over the colour clouds.
+                    VStack(spacing: 10) {
+                        if let audio {
+                            audioScrubber(audio)
+                        } else {
+                            scrubber(book, here: here, layout: layout, times: times)
+                        }
+                        controls(book)
+                        bottomRow(book)
                     }
-                    controls(book)
-                    bottomRow(book)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 14)
+                    .padding(.bottom, 8)
+                    .glass(RoundedRectangle(cornerRadius: 36, style: .continuous))
+                    .padding(.top, 8)
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 24)
@@ -256,17 +263,17 @@ struct PlayerView: View {
             if saved {
                 Text("Saved to notes")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.onAccent)
+                    .foregroundStyle(PlayerStyle.onIndigo)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
-                    .background(Theme.accent, in: Capsule())
+                    .background(PlayerStyle.indigo, in: Capsule())
                     .frame(maxHeight: .infinity, alignment: .top)
                     .padding(.top, 8)
                     .transition(.opacity)
                     .accessibilityAddTraits(.updatesFrequently)
             }
         }
-        .background { CoverBackdrop(bookID: bookID, title: book.title) }
+        .background { CloudBackdrop(bookID: bookID, title: book.title) }
         .sheet(item: $sheet) { which in which.view(bookID: bookID) }
         .bookActionAlerts(bookID: bookID, confirmReconvert: $confirmReconvert, confirmDelete: $confirmDelete) {
             // Close the screen behind first; the player goes with it. With nothing behind, just close the player.
@@ -286,14 +293,14 @@ struct PlayerView: View {
                 Image(systemName: "chevron.down")
                     .font(.body.weight(.semibold))
                     .frame(width: 44, height: 44)
-                    .background(Theme.surface.opacity(0.7), in: Circle())
+                    .glass(Circle())
             }
             .foregroundStyle(Theme.ink)
             .accessibilityLabel("Close player")
             Spacer()
             AirPlayButton()
                 .frame(width: 44, height: 44)
-                .background(Theme.surface.opacity(0.7), in: Circle())
+                .glass(Circle())
                 .accessibilityLabel("Play on another speaker")
             Menu {
                 BookMoreItems(bookID: bookID, open: { sheet = $0 },
@@ -302,10 +309,10 @@ struct PlayerView: View {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
                     .frame(width: 44, height: 44)
-                    .background(Theme.surface.opacity(0.7), in: Circle())
+                    .glass(Circle())
             }
             .foregroundStyle(Theme.ink)
-            .accessibilityLabel("More")
+            .accessibilityLabel("Book options")
         }
         .padding(.top, 8)
     }
@@ -316,21 +323,18 @@ struct PlayerView: View {
         let current = SectionScrub.offset(of: here, in: layout)
         return VStack(spacing: 6) {
             if count > 1 {
-                Slider(
-                    value: Binding(get: { scrub ?? Double(min(current, count - 1)) }, set: { scrub = $0 }),
-                    in: 0...Double(count - 1), step: 1,
-                    onEditingChanged: { editing in
-                        if !editing, let value = scrub {
-                            player.go(to: SectionScrub.position(at: Int(value), in: layout), in: bookID)
-                            scrub = nil
-                        }
-                    }
-                )
-                .tint(Theme.accent)
-                .accessibilityLabel("Place in this \(unit(book).lowercased())")
-                .accessibilityValue("Paragraph \(Int(scrub ?? Double(current)) + 1) of \(count)")
+                let shown = scrub ?? Double(min(current, count - 1))
+                ThickScrubber(
+                    value: shown, range: 0...Double(count - 1), step: 1,
+                    label: "Place in this \(unit(book).lowercased())",
+                    valueText: "Paragraph \(Int(shown) + 1) of \(count)",
+                    onDrag: { scrub = $0 },
+                    onCommit: { value in
+                        player.go(to: SectionScrub.position(at: Int(value), in: layout), in: bookID)
+                        scrub = nil
+                    })
             } else {
-                ProgressView(value: 0).tint(Theme.accent).accessibilityHidden(true)
+                Capsule().fill(Theme.secondary.opacity(0.22)).frame(height: 10).frame(height: 44).accessibilityHidden(true)
             }
             HStack {
                 Text(ListeningTime.label(times.unitDone))
@@ -356,16 +360,16 @@ struct PlayerView: View {
                 if active { player.skipParagraphs(-1) } else { move(book, paragraphs: -1) }
             }
             Spacer()
-            Button { player.toggle(bookID: bookID) } label: {
+            Button { Haptics.tap(.medium); player.toggle(bookID: bookID) } label: {
                 Image(systemName: active && player.isPlaying ? "pause.fill" : "play.fill")
                     .contentTransition(.symbolEffect(.replace))
                     .font(.system(size: 32, weight: .bold))
-                    .foregroundStyle(Theme.ground)
+                    .foregroundStyle(PlayerStyle.onIndigo)
                     .frame(width: 84, height: 84)
-                    .background(Theme.ink, in: Circle())
+                    .background(PlayerStyle.indigo, in: Circle())
+                    .shadow(color: PlayerStyle.indigo.opacity(0.45), radius: 18, y: 8)
             }
             .disabled(book.convertedCount == 0)
-            .sensoryFeedback(.impact(weight: .medium), trigger: active && player.isPlaying)
             .accessibilityLabel(active && player.isPlaying ? "Pause" : "Listen")
             Spacer()
             iconButton(audio == nil ? "goforward" : "goforward.15", size: 30,
@@ -410,7 +414,7 @@ struct PlayerView: View {
                 .font(.subheadline)
                 .foregroundStyle(Theme.secondary)
             if let touched = dozed.lastTouched {
-                dozedChoice("Where you last pressed play", touched)
+                dozedChoice("Where you were before", touched)
             }
             dozedChoice("Where the timer stopped", dozed.stopped)
             if let chapterStart, chapterStart != dozed.stopped, chapterStart != dozed.lastTouched {
@@ -455,8 +459,9 @@ struct PlayerView: View {
                 .foregroundStyle(Theme.ink)
                 .frame(maxWidth: .infinity, minHeight: 56)
             }
-            .accessibilityLabel("More")
+            .accessibilityLabel("Notes, Ask and more")
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityShowsLargeContentViewer()
         .padding(.top, 4)
     }
@@ -475,9 +480,9 @@ struct PlayerView: View {
                 } else if let systemImage {
                     Image(systemName: systemImage).font(.title3)
                 }
-                Text(title).font(.caption.monospacedDigit())
+                Text(title).font(.caption.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .foregroundStyle(highlighted ? Theme.accent : Theme.ink)
+            .foregroundStyle(highlighted ? PlayerStyle.indigo : Theme.ink)
             .frame(maxWidth: .infinity, minHeight: 56)
         }
         .accessibilityLabel(value.map { "\(title), \($0)" } ?? title)
@@ -495,19 +500,15 @@ struct PlayerView: View {
         let start = audio.start(of: chapter), end = max(audio.end(of: chapter), start + 1)
         let speed = max(settings.speedMultiplier, 0.1)
         return VStack(spacing: 6) {
-            Slider(
-                value: Binding(get: { min(max(scrub ?? seconds, start), end) }, set: { scrub = $0 }),
-                in: start...end,
-                onEditingChanged: { editing in
-                    if !editing, let value = scrub {
-                        player.seek(toSeconds: value, in: bookID)
-                        scrub = nil
-                    }
-                }
-            )
-            .tint(Theme.accent)
-            .accessibilityLabel("Place in this chapter")
-            .accessibilityValue("\(ListeningTime.label((scrub ?? seconds) - start)) of \(ListeningTime.label(end - start))")
+            ThickScrubber(
+                value: min(max(scrub ?? seconds, start), end), range: start...end, step: 15,
+                label: "Place in this chapter",
+                valueText: "\(ListeningTime.label((scrub ?? seconds) - start)) of \(ListeningTime.label(end - start))",
+                onDrag: { scrub = $0 },
+                onCommit: { value in
+                    player.seek(toSeconds: value, in: bookID)
+                    scrub = nil
+                })
             HStack {
                 Text(ListeningTime.label(max(0, (scrub ?? seconds) - start)))
                 Spacer()
@@ -574,7 +575,7 @@ private struct LiveSentence: View {
     var body: some View {
         let text: AttributedString? = {
             if player.isActive(for: bookID), let spoken = player.spokenText {
-                return ReadAlong.attributed(spoken, current: player.spokenRange, mark: Theme.accent, ink: Theme.ground)
+                return ReadAlong.attributed(spoken, current: player.spokenRange, mark: PlayerStyle.indigo, ink: PlayerStyle.onIndigo)
             }
             return library.passage(bookID: bookID, at: here).map { AttributedString($0) }
         }()
@@ -588,7 +589,7 @@ private struct LiveSentence: View {
                         .lineLimit(5)
                     Text("Read along")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(PlayerStyle.indigo)
                 }
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
@@ -618,8 +619,8 @@ struct AirPlayButton: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
         view.prioritizesVideoDevices = false
-        view.tintColor = .white
-        view.activeTintColor = UIColor(Theme.accent)
+        view.tintColor = .label
+        view.activeTintColor = UIColor(PlayerStyle.indigo)
         return view
     }
 

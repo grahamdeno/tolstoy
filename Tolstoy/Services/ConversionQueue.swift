@@ -68,6 +68,8 @@ final class ConversionQueue {
 
     /// Adds books to the line (skipping any already converting or waiting) and starts if idle.
     func enqueue(_ bookIDs: [UUID]) {
+        // A book added to the line converts in full; an old trial count never carries over.
+        for id in bookIDs { pagesLeftInTrial[id] = nil }
         waiting = Self.merged(waiting: waiting, adding: bookIDs, active: activeBookID)
         if task == nil { startNext() }
     }
@@ -81,6 +83,7 @@ final class ConversionQueue {
 
     /// Takes a removed book out of the line, or stops it if it is converting now. Other books carry on.
     func remove(bookID: UUID) {
+        pagesLeftInTrial[bookID] = nil
         waiting.removeAll { $0 == bookID }
         if activeBookID == bookID { task?.cancel() }
     }

@@ -15,6 +15,11 @@ final class DozedOffTests: XCTestCase {
         XCTAssertEqual(found?.lastTouched, at(7, 2))
     }
 
+    func testAMoveCountsAsTheLastPlace() {
+        let log = [event(.timerStopped, at(12), ago: 60), event(.moved, at(10, 4), ago: 1200), event(.play, at(3), ago: 5000)]
+        XCTAssertEqual(DozedOff.find(in: log, now: now)?.lastTouched, at(10, 4))
+    }
+
     func testNothingWhenListenerHasPlayedSince() {
         let log = [event(.play, at(9, 3), ago: 10), event(.timerStopped, at(9, 3), ago: 60)]
         XCTAssertNil(DozedOff.find(in: log, now: now))
@@ -49,7 +54,7 @@ final class DesignFoundationTests: XCTestCase {
     }
 
     @MainActor
-    func testTrialStopsAfterItsPages() {
+    func testPlainStartOrEnqueueLiftsTrialLimit() {
         // The trial limit is lifted by a plain start, so converting the rest has no limit.
         let library = Library(store: BookStore(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)))
         let queue = ConversionQueue(library: library, settings: AppSettings(defaults: UserDefaults(suiteName: UUID().uuidString)!))
@@ -57,6 +62,9 @@ final class DesignFoundationTests: XCTestCase {
         queue.startTrial(bookID: id, pages: 20)
         XCTAssertEqual(queue.pagesLeftInTrial[id], 20)
         queue.start(bookID: id)
+        XCTAssertNil(queue.pagesLeftInTrial[id])
+        queue.startTrial(bookID: id, pages: 20)
+        queue.enqueue([id])
         XCTAssertNil(queue.pagesLeftInTrial[id])
     }
 }
