@@ -19,6 +19,7 @@ struct BookPageView: View {
         let id: UUID
     }
     @State private var readAlong = false
+    @State private var findingEdition = false
     @State private var goBack: Sitting?
     @State private var chatOpen: ChatOpening?
     @State private var showShadowStudy = false
@@ -95,6 +96,15 @@ struct BookPageView: View {
                     }
                     if !library.onPhone(for: bookID).read.isEmpty, !conversion.isConverting(bookID) {
                         onPhoneCard(book)
+                    }
+                    if !library.isEPUB(bookID) {
+                        Button { findingEdition = true } label: {
+                            Label(library.isAudio(bookID) ? "Find a free ebook of this" : "Find a free edition", systemImage: "magnifyingglass")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                        .tint(Theme.ink)
+                        .accessibilityHint("Searches Project Gutenberg and LibriVox for a free public-domain ebook or audiobook.")
                     }
 
                     if book.convertedCount > 0 {
@@ -180,6 +190,7 @@ struct BookPageView: View {
             PlayerView(bookID: target.id, onReadAlong: isAudio ? nil : { readAlong = true }, onDeleted: { dismiss() })
                 .claudeAccessGate()
         }
+        .sheet(isPresented: $findingEdition) { FindEditionSheet(bookID: bookID).bookSheetStyle(bookID: bookID) }
         .sheet(item: $chatOpen) { opening in
             ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote,
                      initialPersona: opening.persona).claudeAccessGate()

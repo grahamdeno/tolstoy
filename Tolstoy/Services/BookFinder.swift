@@ -1,0 +1,168 @@
+import Foundation
+
+/// Finds free, public-domain editions of a book: an EPUB from Project Gutenberg, or an audiobook from LibriVox.
+/// Only when the reader taps Search, and only the words in the search box are sent, to those two sites. No Claude
+/// key, no account, nothing about the reader's library. Downloads come straight from them.
+/// The second file (after ClaudeTranscriber.swift) allowed to touch the network; the privacy guard checks its hosts.
+enum BookFinder {
+    struct Found: Identifiable, Hashable {
+        enum Kind: Hashable { case epub, audiobook }
+        var id: String
+        var kind: Kind
+        var title: String
+        var author: String
+        var seconds: Int?
+        var download: URL
+    }
+
+    enum FinderError: LocalizedError {
+        case unreachable, badReply
+        var errorDescription: String? {
+            switch self {
+            case .unreachable: return "Couldn't reach the site. Check your connection and try again."
+            case .badReply: return "The site sent back something Tolstoy couldn't read."
+            }
+        }
+    }
+
+    private static let agent = "Tolstoy (iPhone app; a reader's own search)"
+
+    private static func get(_ url: URL) async throws -> Data {
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.setValue(agent, forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: request) else { throw FinderError.unreachable }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw FinderError.badReply }
+        return data
+    }
+
+    // MARK: Project Gutenberg (OPDS search; its XML feeds are due to be retired in 2027)
+
+    static func gutenberg(_ query: String) async throws -> [Found] {
+        var parts = URLComponents(string: "https://www.gutenberg.org/ebooks/search.opds/")!
+        parts.queryItems = [URLQueryItem(name: "query", value: query)]
+        let data = try await get(parts.url!)
+        return OPDSEntries.parse(data).compactMap { entry -> Found? in
+            guard let number = entry.links.lazy.compactMap(Self.gutenbergNumber).first else { return nil }
+            return Found(id: "pg\(number)", kind: .epub, title: entry.title, author: entry.author, seconds: nil,
+                         download: URL(string: "https://www.gutenberg.org/ebooks/\(number).epub3.images")!)
+        }
+        .reduce(into: [Found]()) { list, item in if !list.contains(where: { $0.id == item.id }) { list.append(item) } }
+    }
+
+    static func gutenbergNumber(in link: String) -> Int? {
+        guard let range = link.range(of: #"/ebooks/(\d+)"#, options: .regularExpression) else { return nil }
+        return Int(link[range].dropFirst("/ebooks/".count))
+    }
+
+    // MARK: LibriVox (its own API; each book's audio is one zip, hosted at the Internet Archive)
+
+    private struct LibriVoxReply: Decodable {
+        struct Book: Decodable {
+            struct Author: Decodable { var first_name: String?; var last_name: String? }
+            var id: String
+            var title: String
+            var authors: [Author]?
+            var url_zip_file: String?
+            var totaltimesecs: Int?
+        }
+        var books: [Book]?
+    }
+
+    static func librivox(_ query: String) async throws -> [Found] {
+        var parts = URLComponents(string: "https://librivox.org/api/feed/audiobooks/")!
+        parts.queryItems = [URLQueryItem(name: "title", value: query), URLQueryItem(name: "format", value: "json"),
+                            URLQueryItem(name: "limit", value: "20"),
+                            URLQueryItem(name: "fields", value: "{id,title,authors,url_zip_file,totaltimesecs}")]
+        let data = try await get(parts.url!)
+        // No match comes back as {"error": ...}, which is simply no results.
+        let reply = (try? JSONDecoder().decode(LibriVoxReply.self, from: data))?.books ?? []
+        return reply.compactMap { book in
+            guard let zip = book.url_zip_file.flatMap(URL.init(string:)), zip.scheme == "https" || zip.scheme == "http" else { return nil }
+            let author = (book.authors ?? []).map { [$0.first_name, $0.last_name].compactMap { $0 }.joined(separator: " ") }
+                .joined(separator: ", ")
+            var secure = URLComponents(url: zip, resolvingAgainstBaseURL: false)
+            secure?.scheme = "https"
+            return Found(id: "lv\(book.id)", kind: .audiobook, title: book.title, author: author,
+                         seconds: book.totaltimesecs, download: secure?.url ?? zip)
+        }
+    }
+
+    // MARK: Download
+
+    /// Downloads a found edition to a temporary file named so the importer knows what it is.
+    static func download(_ found: Found, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
+        var request = URLRequest(url: found.download)
+        request.setValue(agent, forHTTPHeaderField: "User-Agent")
+        let watcher = ProgressWatcher(progress)
+        let (temp, response) = try await URLSession.shared.download(for: request, delegate: watcher)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw FinderError.badReply }
+        let ext = found.kind == .epub ? "epub" : "zip"
+        let named = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(UUID().uuidString)-\(FileNames.safe(found.title)).\(ext)")
+        try FileManager.default.moveItem(at: temp, to: named)
+        return named
+    }
+
+    private final class ProgressWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        private let report: @Sendable (Double) -> Void
+        private var observation: NSKeyValueObservation?
+        init(_ report: @escaping @Sendable (Double) -> Void) { self.report = report }
+        func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+            observation = task.progress.observe(\.fractionCompleted) { [report] p, _ in report(p.fractionCompleted) }
+        }
+    }
+}
+
+enum FileNames {
+    /// Letters, digits, spaces and . _ - only.
+    static func safe(_ s: String) -> String {
+        let kept = s.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || " ._-".unicodeScalars.contains($0) }
+        let name = String(String.UnicodeScalarView(kept)).trimmingCharacters(in: .whitespaces)
+        return String((name.isEmpty ? "Book" : name).prefix(60))
+    }
+}
+
+/// Reads the entries of an OPDS (Atom) feed: title, author and every link.
+final class OPDSEntries: NSObject, XMLParserDelegate {
+    struct Entry { var title = ""; var author = ""; var links: [String] = [] }
+    private var entries: [Entry] = []
+    private var current: Entry?
+    private var text = ""
+    private var inAuthor = false
+
+    static func parse(_ data: Data) -> [Entry] {
+        let reader = OPDSEntries()
+        let parser = XMLParser(data: data)
+        parser.delegate = reader
+        parser.shouldResolveExternalEntities = false
+        parser.parse()
+        return reader.entries.filter { !$0.title.isEmpty }
+    }
+
+    func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?,
+                attributes: [String: String] = [:]) {
+        text = ""
+        switch name {
+        case "entry": current = Entry()
+        case "author": inAuthor = true
+        case "link": if let href = attributes["href"] { current?.links.append(href) }
+        default: break
+        }
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
+
+    func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch name {
+        case "title": if current != nil, current?.title.isEmpty == true { current?.title = value }
+        case "name": if inAuthor, current != nil { current?.author = value }
+        case "content": if current?.author.isEmpty == true, !value.isEmpty { current?.author = value }
+        case "id": if !value.isEmpty { current?.links.append(value) }
+        case "author": inAuthor = false
+        case "entry": if let entry = current { entries.append(entry) }; current = nil
+        default: break
+        }
+        text = ""
+    }
+}
