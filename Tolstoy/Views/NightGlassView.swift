@@ -27,65 +27,18 @@ struct NightGlassView: View {
     private var showsHints: Bool { firstOpened == 0 || Date().timeIntervalSince1970 - firstOpened < 7 * 86_400 }
 
     var body: some View {
+        accessible(screen)
+    }
+
+    /// The layers, split out so the compiler can check them quickly.
+    private var screen: some View {
         ZStack {
             CloudBackdrop(bookID: bookID, title: library.book(id: bookID)?.title ?? "")
                 .environment(\.colorScheme, .dark)
             Color.black.opacity(0.35).ignoresSafeArea()
-
-            NightGestureSurface(
-                tap: tap, twoFingerTap: save, hold: { answerDrift(); withAnimation { showsControls.toggle() } },
-                slide: slide, slideEnded: slideEnded)
-                .ignoresSafeArea()
-
-            VStack(spacing: 28) {
-                HStack {
-                    Spacer()
-                    Button("Done") { answerDrift(); dismiss() }
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .padding(.horizontal, 6)
-                        .glass(Capsule())
-                }
-                Spacer()
-                sentence
-                ticks
-                Spacer()
-                if let flash {
-                    Text(flash)
-                        .font(.headline.monospacedDigit())
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 18).padding(.vertical, 10)
-                        .glass(Capsule())
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
-                }
-                if showsControls { controls.transition(.move(edge: .bottom).combined(with: .opacity)) }
-                if showsHints && !showsControls {
-                    Text("Tap to pause. Slide right or left for the next or last sentence. Slide up or down for speed. Two fingers to save. Hold for controls.")
-                        .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.85))
-                        .multilineTextAlignment(.center)
-                        .allowsHitTesting(false)
-                }
-            }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 20)
-
-            if player.driftCheckActive {
-                // The Drift check, seen as well as heard: a soft glow; any touch answers it.
-                RoundedRectangle(cornerRadius: 40)
-                    .stroke(Color.white.opacity(pulse ? 0.55 : 0.2), lineWidth: 6)
-                    .blur(radius: 8)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-                    .onAppear {
-                        UIAccessibility.post(notification: .announcement, argument: "The sleep timer ends soon. Touch the screen to keep listening.")
-                        guard !reduceMotion else { pulse = true; return }
-                        withAnimation(.easeInOut(duration: 1.6).repeatForever()) { pulse = true }
-                    }
-                    .onDisappear { pulse = false }
-            }
+            surface
+            foreground
+            driftRing
         }
         .environment(\.colorScheme, .dark)
         .fontDesign(.rounded)
@@ -96,20 +49,110 @@ struct NightGlassView: View {
             starts = Sentences.starts(in: player.spokenText ?? "")
         }
         .onChange(of: player.spokenText) { _, text in starts = Sentences.starts(in: text ?? "") }
+    }
+
+    private var surface: some View {
+        NightGestureSurface(tap: tap, twoFingerTap: save, hold: hold, slide: slide, slideEnded: slideEnded)
+            .ignoresSafeArea()
+    }
+
+    private func hold() {
+        answerDrift()
+        withAnimation { showsControls.toggle() }
+    }
+
+    private var doneButton: some View {
+        Button("Done") { answerDrift(); dismiss() }
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.white)
+            .frame(minWidth: 44, minHeight: 44)
+            .padding(.horizontal, 6)
+            .glass(Capsule())
+    }
+
+    private var foreground: some View {
+        VStack(spacing: 28) {
+            HStack {
+                Spacer()
+                doneButton
+            }
+            Spacer()
+            sentence
+            ticks
+            Spacer()
+            flashLabel
+            if showsControls { controls.transition(.move(edge: .bottom).combined(with: .opacity)) }
+            if showsHints && !showsControls { hints }
+        }
+        .padding(.horizontal, 24)
+        .padding(.bottom, 20)
+    }
+
+    @ViewBuilder
+    private var flashLabel: some View {
+        if let flash {
+            Text(flash)
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(.white)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 10)
+                .glass(Capsule())
+                .allowsHitTesting(false)
+                .transition(.opacity)
+        }
+    }
+
+    private var hints: some View {
+        Text("Tap to pause. Slide right or left for the next or last sentence. Slide up or down for speed. Two fingers to save. Hold for controls.")
+            .font(.footnote)
+            .foregroundStyle(.white.opacity(0.85))
+            .multilineTextAlignment(.center)
+            .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private var driftRing: some View {
+        if player.driftCheckActive {
+            // The Drift check, seen as well as heard: a soft glow; any touch answers it.
+            RoundedRectangle(cornerRadius: 40)
+                .stroke(Color.white.opacity(pulse ? 0.55 : 0.2), lineWidth: 6)
+                .blur(radius: 8)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .onAppear(perform: startPulse)
+                .onDisappear { pulse = false }
+        }
+    }
+
+    private func startPulse() {
+        UIAccessibility.post(notification: .announcement, argument: "The sleep timer ends soon. Touch the screen to keep listening.")
+        guard !reduceMotion else { pulse = true; return }
+        withAnimation(.easeInOut(duration: 1.6).repeatForever()) { pulse = true }
+    }
+
+    private var spokenValue: String {
+        currentSentence.map { String($0.characters) } ?? (playing ? "Playing" : "Paused")
+    }
+
+    private func adjust(_ direction: AccessibilityAdjustmentDirection) {
+        answerDrift()
+        switch direction {
+        case .increment: player.skipSentences(1)
+        case .decrement: player.skipSentences(-1)
+        @unknown default: break
+        }
+    }
+
+    private func accessible<V: View>(_ view: V) -> some View {
+        view
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Night Glass")
-        .accessibilityValue(currentSentence.map { String($0.characters) } ?? (playing ? "Playing" : "Paused"))
+        .accessibilityValue(spokenValue)
         .accessibilityHint("Swipe up or down to move by sentence.")
         .accessibilityAction { tap() }
         .accessibilityAction(.magicTap) { tap() }
         .accessibilityAction(.escape) { answerDrift(); dismiss() }
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: answerDrift(); player.skipSentences(1)
-            case .decrement: answerDrift(); player.skipSentences(-1)
-            @unknown default: break
-            }
-        }
+        .accessibilityAdjustableAction(adjust)
         .accessibilityAction(named: playing ? "Pause" : "Play") { tap() }
         .accessibilityAction(named: "Save this moment") { save() }
         .accessibilityAction(named: "Faster") { nudgeSpeed(1) }
