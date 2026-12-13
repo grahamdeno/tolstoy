@@ -85,7 +85,7 @@ struct BookView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(theme.paper.color, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarColorScheme(theme == .ink ? .dark : .light, for: .navigationBar)
+        .toolbarColorScheme(theme == .ink || theme == .matteNight ? .dark : .light, for: .navigationBar)
         .fullScreenCover(isPresented: $showPrinted) { PalimpsestView(bookID: bookID).claudeAccessGate() }
         .toolbar {
             // Ribbons: the reader's ribbon hangs from the bar, clear of the text. Pull it down, or tap it, to bookmark.

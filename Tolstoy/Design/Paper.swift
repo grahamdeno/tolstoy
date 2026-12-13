@@ -74,7 +74,11 @@ enum PaperGrain {
             let key = ObjectIdentifier(scene)
             if on, windows[key] == nil {
                 let window = UIWindow(windowScene: scene)
-                window.windowLevel = .alert + 1
+                window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue + 1)
+                // Clear of the status bar, so this window never decides the status bar's colour or whether it shows.
+                let top = scene.statusBarManager?.statusBarFrame.height ?? 54
+                let bounds = scene.coordinateSpace.bounds
+                window.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top))
                 window.isUserInteractionEnabled = false
                 window.accessibilityElementsHidden = true
                 window.backgroundColor = .clear
@@ -107,9 +111,11 @@ enum PaperGrain {
             if value == 255 { bytes[i * 4] = alpha; bytes[i * 4 + 1] = alpha; bytes[i * 4 + 2] = alpha }
         }
         let space = CGColorSpaceCreateDeviceRGB()
-        let ctx = CGContext(data: &bytes, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
-                            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        return UIImage(cgImage: ctx.makeImage()!, scale: 2, orientation: .up)
+        let image: CGImage? = bytes.withUnsafeMutableBytes { buffer in
+            CGContext(data: buffer.baseAddress, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
+                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
+        }
+        return image.map { UIImage(cgImage: $0, scale: 2, orientation: .up) } ?? UIImage()
     }()
 }
 

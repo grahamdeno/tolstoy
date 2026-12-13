@@ -118,6 +118,7 @@ struct SettingsView: View {
                     page("Scanned books and Claude", systemImage: "doc.viewfinder", tint: 0x7F9474, summary: scannedSummary) { scannedPage }
                     page("Backup", systemImage: "arrow.triangle.2.circlepath", tint: 0x6F86A3, summary: backupSummary) {
                         Form { backupSection }.settingsPage("Backup").backupDialogs(self)
+                            .navigationBarBackButtonHidden(backup.isRestoring)
                     }
                 } header: { Text("Books") }
 
@@ -146,6 +147,7 @@ struct SettingsView: View {
             }
 
             .onAppear { voices = VoiceList.forPicker(selected: settings.voiceIdentifier) }
+            .interactiveDismissDisabled(backup.isRestoring)
         }
     }
 
