@@ -6,7 +6,12 @@ import UniformTypeIdentifiers
 struct BoundView: View {
     let bookID: UUID
     @Environment(Library.self) private var library
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.claudeAccess) private var claudeAccess
     @State private var note = BoundNote()
+    @State private var suggestion: ReaderProfile?
+    @State private var suggesting = false
+    @State private var suggestError: String?
     @FocusState private var editing: Bool
 
     var body: some View {
@@ -38,8 +43,21 @@ struct BoundView: View {
                         .buttonStyle(.tolstoyPrimary)
                     }
                 }
+                whatsNext
             }
-            .onAppear { note = library.bound(for: bookID) }
+            .onAppear {
+                note = library.bound(for: bookID)
+                // Show picks written since this book was finished.
+                if let saved = library.store.loadSuggestions(), let done = library.finishedDate(bookID), saved.written >= done {
+                    suggestion = saved
+                }
+            }
+            .task {
+                // Asked for by itself on finishing, only when the reader turned that on, once, in the days after.
+                guard settings.suggestOnFinish, suggestion == nil, let done = library.finishedDate(bookID),
+                      Date().timeIntervalSince(done) < 3 * 86_400 else { return }
+                await suggest()
+            }
             .onDisappear { library.saveBound(note, for: bookID) }
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
@@ -54,9 +72,54 @@ struct BoundView: View {
 
     private var sittings: [Sitting] { library.sittings(for: bookID) }
 
-    /// The first book on Want to read, other than this one.
+    /// The first book in the reading order, other than this one.
     private var nextBook: Book? {
-        library.wantOrder.lazy.filter { $0 != bookID && !library.isFinished($0) }.compactMap { library.book(id: $0) }.first
+        library.visibleWantOrder.lazy.filter { $0 != bookID }.compactMap { library.book(id: $0) }.first
+    }
+
+    /// What's next: Claude's picks, weighted to the book just finished and the conversations about it.
+    private var whatsNext: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            if let suggestion {
+                Text("What's next")
+                    .font(.headline).foregroundStyle(Theme.ink)
+                Text(suggestion.text)
+                    .font(.system(.body, design: .serif))
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Suggested by Claude").font(.footnote).foregroundStyle(Theme.secondary)
+            } else {
+                Button {
+                    claudeAccess(.use(.suggestNext) { Task { await suggest() } })
+                } label: {
+                    HStack {
+                        if suggesting { ProgressView().controlSize(.small) }
+                        Text(suggesting ? "Thinking…" : "What's next?")
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.tolstoySecondary)
+                .disabled(suggesting)
+                .accessibilityHint("Claude suggests what to read next from this book, your conversations and your reading order. A few cents.")
+            }
+            if let suggestError {
+                Text(suggestError).font(.footnote).foregroundStyle(Theme.warning)
+            }
+        }
+        .padding(.top, Spacing.s)
+    }
+
+    private func suggest() async {
+        guard !suggesting else { return }
+        suggesting = true
+        suggestError = nil
+        defer { suggesting = false }
+        do {
+            suggestion = try await SuggestNext.run(library: library, settings: settings, justFinished: bookID)
+        } catch is CancellationError {
+        } catch {
+            suggestError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
     }
 
     private func header(_ book: Book) -> some View {

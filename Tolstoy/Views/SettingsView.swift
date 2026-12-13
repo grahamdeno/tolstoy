@@ -644,6 +644,12 @@ extension SettingsView {
                 } footer: {
                     Text("Sonnet handles old type, columns and footnotes best. Haiku costs less and suits clean, modern scans.")
                 }
+            Section {
+                Toggle("Suggest what's next when I finish a book", isOn: $settings.suggestOnFinish)
+                    .frame(minHeight: 44)
+            } footer: {
+                Text("Off: tap What's next? on the finished book. On: Claude's picks are waiting there by themselves (a few cents each time, and only when Claude is allowed).")
+            }
         }
         .settingsPage("Scanned books and Claude")
         .sheet(item: $settingUp, onDismiss: { settings.refreshKeyState() }) { ClaudeSetupView(start: $0) }

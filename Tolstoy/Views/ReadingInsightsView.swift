@@ -228,15 +228,11 @@ private struct SuggestNextCard: View {
         guard settings.sendsToAnthropic, let key = Keychain.readAPIKey() else { return }
         writing = true
         error = nil
-        let summary = ReaderProfile.summary(library: library)
-        let words = ReaderProfile.conversations(library: library)
+        _ = key
         Task {
             defer { writing = false }
             do {
-                let text = try await ClaudeChat(apiKey: key, model: .economical).suggestNext(summary: summary, conversations: words)
-                let value = ReaderProfile(text: text, written: Date())
-                try? library.store.saveSuggestions(value)
-                latest = value
+                if let value = try await SuggestNext.run(library: library, settings: settings) { latest = value }
             } catch is CancellationError {
             } catch {
                 self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
