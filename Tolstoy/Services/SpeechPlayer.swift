@@ -658,7 +658,12 @@ final class SpeechPlayer: NSObject {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let last = trimmed.last else { return 0.3 }
         let ends: Set<Character> = [".", "!", "?", "…", ":", ";", "\"", "”", "’", "'", ")", "]", "»"]
-        if !ends.contains(last) { return 0 }
+        if !ends.contains(last) {
+            // A heading, a verse line or a list item: a clear pause. Longer text cut off mid-sentence by a page
+            // break: none, so the sentence runs on.
+            let heading = trimmed.count < 60 || !trimmed.contains(where: { $0.isLowercase })
+            return heading ? 0.5 : 0
+        }
         let first = trimmed.first ?? " "
         let dialogue: Set<Character> = ["\"", "“", "'", "‘", "—", "«"]
         if dialogue.contains(first), trimmed.count < 160 { return 0.15 }
@@ -669,7 +674,9 @@ final class SpeechPlayer: NSObject {
     /// timer (that decides at each paragraph whether to stop), and only for pages already converted.
     private func queueNext() {
         queued = nil
-        guard sleepTimer != .endOfUnit, let bookID, let book = library.book(id: bookID),
+        // While the sleep timer is fading out, each paragraph takes its volume as it starts, so don't line one up.
+        let fading = settings.fadeOut && sleepTimer != .off && (sleepRemaining ?? .infinity) < 90
+        guard sleepTimer != .endOfUnit, !fading, let bookID, let book = library.book(id: bookID),
               let next = Self.nextSpeakable(book: book, after: position, readsCaptions: settings.readsCaptions),
               let pageText = book.pages[safe: next.page]?.text,
               let chunk = TextChunker.chunks(from: pageText)[safe: next.chunk],
