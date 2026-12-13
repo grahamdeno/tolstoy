@@ -268,10 +268,11 @@ struct MoodWave: View {
             let t = Double(levels.count - 1) * min(max(played, 0), 1)
             let i = min(Int(t), levels.count - 2)
             let v = levels[i] + (levels[i + 1] - levels[i]) * (t - Double(i))
-            let thumbX = min(max(x, 11), size.width - 11)
-            let thumb = CGRect(x: thumbX - 11, y: mid - CGFloat(v) * amp - 11, width: 22, height: 22)
-            context.fill(Path(ellipseIn: thumb), with: .color(.white))
-            context.stroke(Path(ellipseIn: thumb), with: .color(PlayerStyle.indigo), lineWidth: 5)
+            let r: CGFloat = 11
+            let thumbX: CGFloat = min(max(x, r), size.width - r)
+            let ring = CGRect(x: thumbX - r, y: mid - CGFloat(v) * amp - r, width: r * 2, height: r * 2)
+            context.fill(Path(ellipseIn: ring), with: .color(.white))
+            context.stroke(Path(ellipseIn: ring), with: .color(PlayerStyle.indigo), lineWidth: 5)
         }
         .accessibilityHidden(true)
     }
