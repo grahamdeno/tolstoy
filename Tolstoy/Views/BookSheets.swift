@@ -3,9 +3,9 @@ import SwiftUI
 extension PlayerSheet {
     /// The sheet's screen. Shared by the player and the book page.
     @MainActor
-    func view(bookID: UUID) -> some View {
+    func view(bookID: UUID, clouds: Bool = false) -> some View {
         screen(bookID: bookID)
-            .bookSheetStyle(bookID: bookID)
+            .bookSheetStyle(bookID: bookID, clouds: clouds)
             .presentationDetents(self.isShort ? [.medium, .large] : [.large])
             .claudeAccessGate()
     }

@@ -29,6 +29,11 @@ final class SpeechPlayer: NSObject {
     @ObservationIgnored private var pausedAt: Date?
     @ObservationIgnored private var speakingSince: Date?
     @ObservationIgnored private var stoppedByTimerAt: Date?
+    /// Drift: where listening was when the quiet check played. Cleared if the listener answers.
+    @ObservationIgnored private var driftCandidate: ReadingPosition?
+    @ObservationIgnored private var driftChecked = false
+    /// Set while the Drift check waits for an answer, so Night Glass can pulse for anyone who can't hear the chime.
+    private(set) var driftCheckActive = false
     @ObservationIgnored private let shakes = ShakeWatcher()
     /// Set while the sleep timer pauses, so the log shows "Sleep timer stopped" rather than a pause as well.
     @ObservationIgnored private var pausingForTimer = false
@@ -36,6 +41,8 @@ final class SpeechPlayer: NSObject {
     private let synthesizer = AVSpeechSynthesizer()
     /// A tapped word to start from: the next time this paragraph is spoken, speech begins at this character offset.
     @ObservationIgnored private var startOffset: (position: ReadingPosition, offset: Int)?
+    /// A sentence chosen while paused (Night Glass): the next resume speaks from it.
+    @ObservationIgnored private var pausedStart: (position: ReadingPosition, offset: Int)?
     /// How far into the paragraph the current utterance begins, so read-along word marks line up with the paragraph.
     @ObservationIgnored private var spokenOffset = 0
 
@@ -92,6 +99,8 @@ final class SpeechPlayer: NSObject {
     func isActive(for id: UUID) -> Bool { bookID == id }
 
     func play(bookID: UUID, from start: ReadingPosition? = nil) {
+        answeredDrift()
+        pausedStart = nil
         narratorLoadToken = nil
         library.markOpened(bookID)
         guard let book = library.book(id: bookID) else { return }
@@ -150,6 +159,7 @@ final class SpeechPlayer: NSObject {
             notice = nil
         }
         guard isPlaying else { return }
+        if !pausingForTimer { answeredDrift() }
         if let narrator {
             narrator.pause()
             saveNarratorPlace(force: true)
@@ -164,6 +174,13 @@ final class SpeechPlayer: NSObject {
     }
 
     func resume() {
+        answeredDrift()
+        if let start = pausedStart, let bookID, start.position == position {
+            pausedStart = nil
+            play(bookID: bookID, from: start.position, atCharacter: start.offset)
+            return
+        }
+        pausedStart = nil
         narratorLoadToken = nil
         guard let bookID else { return }
         let longPause = pausedAt.map { Date().timeIntervalSince($0) >= Self.smartRewindAfter } ?? false
@@ -190,6 +207,64 @@ final class SpeechPlayer: NSObject {
     static let smartRewindAfter: TimeInterval = 120
 
     /// Moves back or forward by paragraphs, crossing into the previous or next page or chapter.
+    /// Night Glass: moves by whole sentences, across paragraphs. Narrator audio has no sentence timings, so it moves
+    /// 15 seconds a step. Paused, it only moves the place (to the paragraph); playing, it speaks from the sentence.
+    func skipSentences(_ delta: Int) {
+        guard delta != 0 else { return }
+        answeredDrift()
+        if narrator != nil {
+            seekNarrator(to: audioSeconds + Double(delta) * Self.narratorSkip)
+            return
+        }
+        guard let bookID, let book = library.book(id: bookID) else { return }
+        // A page still being converted has no sentences yet: move by paragraph instead.
+        guard library.passage(bookID: bookID, at: position) != nil else { skipParagraphs(delta); return }
+        // The spoken offset belongs to this paragraph only while it is being spoken.
+        let offset = currentUtterance != nil ? (spokenRange?.location ?? spokenOffset) : 0
+        let target = Self.position(book: book, from: position, offset: offset, movingSentences: delta) { [library] in
+            library.passage(bookID: bookID, at: $0)
+        }
+        // Already at the first or last sentence of the book: nothing to do.
+        let currentStart = Sentences.starts(in: library.passage(bookID: bookID, at: position) ?? "").last { $0 <= offset } ?? 0
+        if target.position == position, target.offset == currentStart { return }
+        if isPlaying {
+            play(bookID: bookID, from: target.position, atCharacter: target.offset)
+        } else {
+            if target.position != position { jump(to: target.position) }
+            pausedStart = (target.position, target.offset)
+        }
+    }
+
+    /// Where moving `delta` sentences lands, carrying the count across paragraph ends. Stops at the book's first
+    /// sentence or its last.
+    nonisolated static func position(book: Book, from start: ReadingPosition, offset: Int, movingSentences delta: Int,
+                                     passage: (ReadingPosition) -> String?) -> (position: ReadingPosition, offset: Int) {
+        func starts(_ p: ReadingPosition) -> [Int] {
+            guard let text = passage(p) else { return [0] }
+            // A picture's caption is one step.
+            if text.hasPrefix("[Figure:") { return [0] }
+            return Sentences.starts(in: text)
+        }
+        var here = start
+        var list = starts(here)
+        var goal = (list.lastIndex { $0 <= offset } ?? 0) + delta
+        while goal >= list.count {
+            let next = Self.position(book: book, from: here, movingParagraphs: 1)
+            if next == here { return (here, list.last ?? 0) }
+            goal -= list.count
+            here = next
+            list = starts(here)
+        }
+        while goal < 0 {
+            let previous = Self.position(book: book, from: here, movingParagraphs: -1)
+            if previous == here { return (here, 0) }
+            here = previous
+            list = starts(here)
+            goal += list.count
+        }
+        return (here, list[goal])
+    }
+
     func skipParagraphs(_ delta: Int) {
         if narrator != nil {
             seekNarrator(to: audioSeconds + Double(delta) * Self.narratorSkip)
@@ -232,6 +307,9 @@ final class SpeechPlayer: NSObject {
     func setSleepTimer(_ choice: SleepTimerChoice) {
         sleepTimer = choice
         stoppedByTimerAt = nil
+        driftCandidate = nil
+        driftChecked = false
+        driftCheckActive = false
         if case .minutes(let m) = choice { sleepDeadline = Date().addingTimeInterval(TimeInterval(m * 60)) } else { sleepDeadline = nil }
         timerTask?.cancel()
         guard choice != .off else { sleepRemaining = nil; shakes.stop(); return }
@@ -245,6 +323,22 @@ final class SpeechPlayer: NSObject {
         }
     }
 
+    /// Any deliberate listening action (play, pause, a skip, a move) shows the listener is awake: no drift mark.
+    private func answeredDrift() {
+        guard driftCheckActive else { return }
+        stillHere()
+    }
+
+    /// The listener answered the Drift check (a touch in Night Glass, or a shake): ten more minutes, no drift mark.
+    func stillHere() {
+        guard driftCheckActive, case .minutes = sleepTimer, let deadline = sleepDeadline else { return }
+        driftCandidate = nil
+        driftCheckActive = false
+        driftChecked = false
+        sleepDeadline = max(deadline, Date()).addingTimeInterval(600)
+        tick()
+    }
+
     /// A shake adds ten minutes to a running timer, or starts listening again for ten minutes just after it stopped.
     /// Turning shake on or off takes effect at once while a timer runs.
     func refreshShakeWatcher() {
@@ -253,6 +347,7 @@ final class SpeechPlayer: NSObject {
 
     func extendSleepTimer() {
         guard settings.shakeToExtend else { return }
+        if driftCheckActive { stillHere(); return }
         if case .minutes = sleepTimer, let deadline = sleepDeadline {
             sleepDeadline = deadline.addingTimeInterval(600)
             tick()
@@ -274,6 +369,13 @@ final class SpeechPlayer: NSObject {
             }
             let left = deadline.timeIntervalSinceNow
             sleepRemaining = max(0, left)
+            // Drift: two minutes before the end, one very quiet chime while playing.
+            if settings.driftCheck, !driftChecked, isPlaying, left <= 120, left > 5 {
+                driftChecked = true
+                driftCandidate = position
+                driftCheckActive = true
+                SoftChime.play()
+            }
             if left <= 0 { sleepTimerFired() }
         case .endOfUnit:
             if narrator != nil, let bookID, let info = library.audioInfo(for: bookID) {
@@ -296,6 +398,11 @@ final class SpeechPlayer: NSObject {
         pausingForTimer = true
         pause()
         pausingForTimer = false
+        if let bookID, let drift = driftCandidate {
+            library.record(ListenEvent(kind: .drifted, position: drift), for: bookID)
+        }
+        driftCandidate = nil
+        driftCheckActive = false
         if let bookID { library.record(ListenEvent(kind: .timerStopped, position: position), for: bookID) }
         notice = "The sleep timer stopped listening."
         // Keep listening for a shake for five minutes, then rest the sensor.
@@ -404,6 +511,8 @@ final class SpeechPlayer: NSObject {
 
     private func jump(to target: ReadingPosition) {
         guard let bookID else { return }
+        answeredDrift()
+        pausedStart = nil
         if target != position { library.record(ListenEvent(kind: .moved, position: target, from: position), for: bookID) }
         if narrator != nil, let info = library.audioInfo(for: bookID) {
             seekNarrator(to: info.start(of: target.page))

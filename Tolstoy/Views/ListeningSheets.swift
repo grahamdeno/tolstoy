@@ -36,10 +36,14 @@ struct ListeningSheet: View {
                         .onChange(of: settings.shakeToExtend) { _, _ in player.refreshShakeWatcher() }
                     Toggle("Fade the voice out", isOn: $settings.fadeOut)
                         .frame(minHeight: 44)
+                    Toggle("Quiet check before it ends", isOn: $settings.driftCheck)
+                        .frame(minHeight: 44)
+                    Toggle("Open Night Glass with the timer", isOn: $settings.nightGlassWithTimer)
+                        .frame(minHeight: 44)
                 } header: {
                     Text("Sleep timer")
                 } footer: {
-                    Text("The timer counts only while the book is playing. Shaking works while listening, even with the screen locked.")
+                    Text("The timer counts only while the book is playing. Shaking works while listening, even with the screen locked. The quiet check plays a soft chime two minutes before the end: touch Night Glass, press play or pause, or shake (when shaking is on, the only way with the screen locked) to keep listening. Let it go and Tolstoy marks where you drifted off.")
                 }
                 }
                 if focus == .speed {
@@ -138,6 +142,10 @@ struct ListeningSheet: View {
 
 /// Pick the voice, with a sample.
 struct VoiceSheet: View {
+    /// Before the first listen: sample with this book's own opening sentence, and say why we ask.
+    var firstListen = false
+    var sampleText: String? = nil
+
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
     @State private var voices: [AVSpeechSynthesisVoice] = []
@@ -147,6 +155,18 @@ struct VoiceSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                if firstListen {
+                    Section {
+                        Text("Choose the voice that reads to you. Tap one to hear it read this book's first sentence. You can change it any time under More, then Voice.")
+                            .foregroundStyle(Theme.ink)
+                    }
+                }
+                if !voices.isEmpty, !voices.contains(where: { $0.quality == .premium || $0.quality == .enhanced }) {
+                    Section {
+                        Label("More natural voices are free from Apple. In Settings, open Accessibility, then Spoken Content (Read & Speak on newer iPhones), then Voices, and download one marked Premium or Enhanced.", systemImage: "arrow.down.circle")
+                            .foregroundStyle(Theme.ink)
+                    }
+                }
                 Section {
                     ForEach(voices, id: \.identifier) { voice in
                         Button {
@@ -169,7 +189,7 @@ struct VoiceSheet: View {
                     Text("Tap a voice to hear it. For the most natural sound, download a Premium or Enhanced voice in your iPhone's Settings: Accessibility, then Spoken Content (Read & Speak on newer iPhones), then Voices. The new voice starts with the next paragraph.")
                 }
             }
-            .navigationTitle("Voice")
+            .navigationTitle(firstListen ? "Choose a voice" : "Voice")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
@@ -182,10 +202,18 @@ struct VoiceSheet: View {
     private func sample(_ voice: AVSpeechSynthesisVoice) {
         player.pause()   // don't talk over the book
         sampler.stopSpeaking(at: .immediate)
-        let utterance = AVSpeechUtterance(string: "The lamp was lit, and the shelves went on.")
+        let utterance = AVSpeechUtterance(string: sampleText.map(Self.firstSentence) ?? "The lamp was lit, and the shelves went on.")
         utterance.voice = voice
         utterance.rate = settings.speechRate
         sampler.speak(utterance)
+    }
+
+    /// The opening sentence of a passage, capped so a sample stays short.
+    static func firstSentence(_ text: String) -> String {
+        let start = Sentences.starts(in: text)
+        let end = start.count > 1 ? start[1] : (text as NSString).length
+        let sentence = (text as NSString).substring(to: min(end, (text as NSString).length)).trimmingCharacters(in: .whitespacesAndNewlines)
+        return sentence.count > 220 ? String(sentence.prefix(220)) : sentence
     }
 }
 

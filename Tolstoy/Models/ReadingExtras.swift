@@ -214,6 +214,8 @@ final class WordCountCache: @unchecked Sendable {
 struct ListenEvent: Codable, Identifiable, Hashable {
     enum Kind: String, Codable {
         case play, pause, moved, timerStopped, finished
+        /// Drift: the place when the quiet check went unanswered, just before the sleep timer stopped.
+        case drifted
     }
 
     var id: UUID = UUID()
@@ -230,6 +232,7 @@ struct ListenEvent: Codable, Identifiable, Hashable {
         case .play: return "Play"
         case .pause: return "Pause"
         case .moved: return "Moved to a new place"
+        case .drifted: return "Drifted off here"
         case .timerStopped: return "Sleep timer stopped"
         case .finished: return "Finished the book"
         }
@@ -243,6 +246,8 @@ struct DozedOff: Equatable {
     /// Where the listener last pressed play or moved, before the timer stopped it. Nil if that's the same place.
     var lastTouched: ReadingPosition?
     var stoppedAt: Date
+    /// Where the Drift check went unanswered, if it ran.
+    var drifted: ReadingPosition? = nil
 
     /// Only when the newest event is the timer stopping, within the last `window` (default 18 hours).
     static func find(in log: [ListenEvent], now: Date = Date(), window: TimeInterval = 18 * 3600) -> DozedOff? {
@@ -250,8 +255,13 @@ struct DozedOff: Equatable {
               now.timeIntervalSince(newest.date) < window else { return nil }
         // Newest first: the first play or move after the timer event is the last thing the listener did.
         let touched = log.dropFirst().first { $0.kind == .play || $0.kind == .moved }?.position
+        // (A drift mark is never "touched": the listener didn't answer.)
+        // The drift mark is recorded just before the timer stops, so it is the next event if it belongs to this stop.
+        let next = log.dropFirst().first
+        let drift = next?.kind == .drifted ? next?.position : nil
         return DozedOff(stopped: newest.position,
                         lastTouched: touched == newest.position ? nil : touched,
-                        stoppedAt: newest.date)
+                        stoppedAt: newest.date,
+                        drifted: drift == newest.position ? nil : drift)
     }
 }

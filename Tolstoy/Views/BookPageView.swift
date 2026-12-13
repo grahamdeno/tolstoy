@@ -280,6 +280,7 @@ struct BookPageView: View {
         }
     }
 
+    /// One Ask on the page. The deeper conversations sit together under Go deeper, and only for books (not documents).
     private func tiles(_ book: Book, position: ReadingPosition) -> some View {
         let author = ChatPersona.author.displayName(authorName: authorName)
         return HStack(spacing: 10) {
@@ -287,31 +288,40 @@ struct BookPageView: View {
                  systemImage: "bubble.left.and.bubble.right") {
                 chatOpen = ChatOpening(position: position, quote: nil, persona: .author)
             }
-            tile(title: "Ask Jung", systemImage: "circle.lefthalf.filled") {
-                chatOpen = ChatOpening(position: position, quote: nil, persona: .jung)
+            if library.kind(of: book) == .book {
+                Menu {
+                    Button("Ask Jung about this book", systemImage: "circle.lefthalf.filled") {
+                        chatOpen = ChatOpening(position: position, quote: nil, persona: .jung)
+                    }
+                    Button("Shadow study", systemImage: "list.number") { showShadowStudy = true }
+                } label: {
+                    tileLabel(title: "Go deeper", systemImage: "sparkles")
+                }
+                .accessibilityHint("Ask Jung, or a shadow study.")
             }
-            tile(title: "Shadow study", systemImage: "list.number") { showShadowStudy = true }
         }
         .disabled(book.convertedCount == 0)
     }
 
-    private func tile(title: String, systemImage: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                Image(systemName: systemImage)
-                    .font(.title3)
-                    .foregroundStyle(Theme.accent)
-                    .accessibilityHidden(true)
-                Text(title)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.ink)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, minHeight: 92)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    private func tileLabel(title: String, systemImage: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: systemImage)
+                .font(.title3)
+                .foregroundStyle(Theme.accent)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(10)
+        .frame(maxWidth: .infinity, minHeight: 92)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+    }
+
+    private func tile(title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { tileLabel(title: title, systemImage: systemImage) }
     }
 
     private func contentsPreview(_ book: Book, position: ReadingPosition) -> some View {
