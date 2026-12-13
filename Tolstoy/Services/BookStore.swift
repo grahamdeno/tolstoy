@@ -342,6 +342,21 @@ struct BookStore {
     func recapURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("recap.json") }
     func moodURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("mood.json") }
     func sittingsURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("sittings.json") }
+    func anchorsURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("anchors.json") }
+
+    /// Anchor's word boxes. A damaged file is set aside (never deleted) and the pages are worked out again.
+    func loadAnchors(for id: UUID) -> BookAnchors {
+        let url = anchorsURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return BookAnchors() }
+        if let anchors = try? decoder.decode(BookAnchors.self, from: data) { return anchors }
+        try? FileManager.default.moveItem(at: url, to: folder(for: id).appendingPathComponent("anchors.damaged-\(UUID().uuidString.prefix(8)).json"))
+        return BookAnchors()
+    }
+
+    func saveAnchors(_ anchors: BookAnchors, for id: UUID) throws {
+        guard FileManager.default.fileExists(atPath: folder(for: id).path) else { return }
+        try encoder.encode(anchors).write(to: anchorsURL(for: id), options: [.atomic])
+    }
     func boundURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("bound.json") }
 
     /// Strata's sittings. A damaged file is set aside (never deleted) and the list starts empty.

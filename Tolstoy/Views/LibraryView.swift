@@ -31,6 +31,8 @@ struct LibraryView: View {
     @Namespace private var coverZoom
     /// The full player opened from the home screen's mini player.
     @State private var homePlayer: BookPageView.PlayerTarget?
+    /// First Page: the first launch shows one sample page before anything else.
+    @State private var firstPage = false
     @State private var dialogs = LibraryDialogState()
     @State private var path: [LibraryRoute] = []
 
@@ -81,7 +83,7 @@ struct LibraryView: View {
                     // On an empty library the center "Add a PDF" button is the only way in.
                     if Self.showsToolbarAdd(bookCount: library.shelfBooks.count) {
                         Menu {
-                            Button("Add PDFs or EPUBs", systemImage: "doc.badge.plus") { showImporter = true }
+                            Button("Add PDFs, EPUBs or audiobooks", systemImage: "doc.badge.plus") { showImporter = true }
                             Button("New shelf", systemImage: "books.vertical") { startNewShelf() }
                         } label: {
                             Image(systemName: "plus")
@@ -112,6 +114,17 @@ struct LibraryView: View {
                 }
             }
             .animation(.snappy, value: player.bookID)
+            .fullScreenCover(isPresented: $firstPage, onDismiss: { settings.markTipShown("firstPage") }) {
+                FirstPageView(addBook: {
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 500_000_000)
+                        showImporter = true
+                    }
+                })
+            }
+            .task {
+                if library.books.isEmpty, !settings.hasShownTip("firstPage") { firstPage = true }
+            }
             .fullScreenCover(item: $homePlayer) { target in
                 // Read along opens the reader itself; for an audiobook, its paired ebook.
                 PlayerView(bookID: target.id, onReadAlong: { path = [.reader(library.pairedText(forAudio: target.id) ?? target.id)] },
