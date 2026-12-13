@@ -11,7 +11,17 @@ import Observation
 final class SpeechPlayer: NSObject {
     private(set) var bookID: UUID?
     private(set) var isPlaying = false {
-        didSet { if isPlaying != oldValue { ListeningHooks.listeningChanged() } }
+        didSet {
+            guard isPlaying != oldValue else { return }
+            // Strata: one sitting from play to pause or stop, saved once (not every paragraph).
+            if isPlaying {
+                sittingStart = Date()
+            } else if let start = sittingStart, let bookID {
+                library.recordSitting(bookID: bookID, start: start, end: Date(), at: position)
+                sittingStart = nil
+            }
+            ListeningHooks.listeningChanged()
+        }
     }
     private(set) var position: ReadingPosition = .start
     private(set) var notice: String?
@@ -32,6 +42,7 @@ final class SpeechPlayer: NSObject {
     @ObservationIgnored private var timerTask: Task<Void, Never>?
     @ObservationIgnored private var pausedAt: Date?
     @ObservationIgnored private var speakingSince: Date?
+    @ObservationIgnored private var sittingStart: Date?
     @ObservationIgnored private var stoppedByTimerAt: Date?
     /// Drift: where listening was when the quiet check played. Cleared if the listener answers.
     @ObservationIgnored private var driftCandidate: ReadingPosition?
@@ -430,7 +441,6 @@ final class SpeechPlayer: NSObject {
     private func accountListening() {
         if let since = speakingSince {
             library.logListening(seconds: Date().timeIntervalSince(since))
-            if let bookID { library.recordSitting(bookID: bookID, start: since, end: Date(), at: position) }
         }
         speakingSince = isPlaying ? Date() : nil
     }

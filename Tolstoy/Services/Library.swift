@@ -715,12 +715,19 @@ final class Library {
         sittingsVersion += 1
     }
 
+    @ObservationIgnored private var boundCache: [UUID: BoundNote] = [:]
+
     func bound(for bookID: UUID) -> BoundNote {
         _ = sittingsVersion
-        return store.loadBound(for: bookID) ?? BoundNote()
+        if let cached = boundCache[bookID] { return cached }
+        let loaded = store.loadBound(for: bookID) ?? BoundNote()
+        boundCache[bookID] = loaded
+        return loaded
     }
 
     func saveBound(_ note: BoundNote, for bookID: UUID) {
+        guard boundCache[bookID] != note else { return }
+        boundCache[bookID] = note
         try? store.saveBound(note, for: bookID)
         sittingsVersion += 1
     }

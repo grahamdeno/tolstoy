@@ -39,16 +39,16 @@ enum TimeOfDay: String, CaseIterable {
 }
 
 enum SittingLog {
-    /// Joins a new stretch onto the last sitting when they're less than `gap` apart; drops stretches under 20 s.
+    /// Joins a new stretch onto the last sitting when they're less than `gap` apart (whatever its length); a stretch
+    /// that would start a new sitting needs at least 20 seconds.
     static func adding(_ sittings: [Sitting], start: Date, end: Date, to: ReadingPosition,
                        gap: TimeInterval = 600) -> [Sitting] {
-        guard end.timeIntervalSince(start) >= 20 else { return sittings }
         var all = sittings
         if var last = all.last, start.timeIntervalSince(last.end) < gap, start >= last.start {
             last.end = max(last.end, end)
             last.to = to
             all[all.count - 1] = last
-        } else {
+        } else if end.timeIntervalSince(start) >= 20 {
             all.append(Sitting(start: start, end: end, to: to))
         }
         return all

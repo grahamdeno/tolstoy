@@ -122,18 +122,14 @@ struct BookPageView: View {
                                 goBack = sitting
                             }
                             .frame(height: 140)
-                            Text("Drag across to find a sitting; let go to go back there.")
+                            Text("Touch and hold, then drag across to find a sitting; let go to go back there.")
                                 .font(.footnote).foregroundStyle(Theme.secondary)
                         }
                         .confirmationDialog(goBack.map { "Go back to \(SittingLog.label($0))?" } ?? "",
                                             isPresented: Binding(get: { goBack != nil }, set: { if !$0 { goBack = nil } }),
                                             titleVisibility: .visible, presenting: goBack) { sitting in
                             Button("Go back there") {
-                                if player.isActive(for: bookID) && player.isPlaying {
-                                    player.play(bookID: bookID, from: sitting.to)
-                                } else {
-                                    library.setPosition(bookID: bookID, position: sitting.to)
-                                }
+                                player.go(to: sitting.to, in: bookID)
                             }
                         }
                     }

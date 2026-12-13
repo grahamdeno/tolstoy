@@ -5,12 +5,44 @@ struct WantableCover: View {
     let book: Book
     var width: CGFloat? = nil
     let rank: (Book) -> Void
+    /// In the home rows, hold the ribbon and drag it up or down to reorder. Off in the grid, where it would fight scrolling.
+    var reorderable = false
 
     @Environment(Library.self) private var library
     @Environment(ConversionQueue.self) private var conversion
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(SpeechPlayer.self) private var player
     @Environment(\.coverZoom) private var coverZoom
     @State private var ribbonDrag: CGFloat = 0
+
+    @ViewBuilder
+    private func ribbon(_ place: Int) -> some View {
+        let shown = WantRibbon(place: place)
+            .padding(.trailing, 10)
+            .offset(y: -3 + ribbonDrag)
+            .transition(.move(edge: .top).combined(with: .opacity))
+        if reorderable {
+            // Hold first, then drag: a plain scroll or tap never reorders. One place per 30 points.
+            shown.highPriorityGesture(LongPressGesture(minimumDuration: 0.3)
+                .sequenced(before: DragGesture(minimumDistance: 0))
+                .onChanged { value in
+                    if case .second(true, let drag?) = value {
+                        ribbonDrag = max(-24, min(24, drag.translation.height / 3))
+                    }
+                }
+                .onEnded { value in
+                    withAnimation(reduceMotion ? nil : .snappy) { ribbonDrag = 0 }
+                    guard case .second(true, let drag?) = value else { return }
+                    let steps = Int((drag.translation.height / 30).rounded(.towardZero))
+                    for _ in 0..<abs(steps) {
+                        if steps < 0 { library.moveWantUp(book.id) } else { library.moveWantDown(book.id) }
+                    }
+                    if steps != 0 { Haptics.tap(.rigid) }
+                })
+        } else {
+            shown
+        }
+    }
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -24,32 +56,16 @@ struct WantableCover: View {
                 )
                 .frame(width: width)
                 .coverZoomSource(book.id, in: coverZoom)
+                // Only wanted books carry anything: a cloth ribbon with their place on the list. It sits inside the link,
+                // so a tap on it opens the book like the rest of the cover.
+                .overlay(alignment: .topTrailing) {
+                    if let place = library.wantRank(book.id) {
+                        ribbon(place)
+                    }
+                }
             }
             .accessibilityValue(library.wantRank(book.id).map { "Want to read, number \($0)" } ?? "")
             .buttonStyle(.plain)
-            // Only wanted books carry anything: a cloth ribbon with their place on the list.
-            if let place = library.wantRank(book.id) {
-                WantRibbon(place: place)
-                    .padding(.trailing, 10)
-                    .offset(y: -3 + ribbonDrag)
-                    .contentShape(Rectangle().inset(by: -12))
-                    // Drag the ribbon up to move the book up the list, down to move it down (one place per 30 points).
-                    .gesture(DragGesture(minimumDistance: 10)
-                        .onChanged { drag in
-                            guard abs(drag.translation.height) > abs(drag.translation.width) else { return }
-                            ribbonDrag = max(-24, min(24, drag.translation.height / 3))
-                        }
-                        .onEnded { drag in
-                            withAnimation(.snappy) { ribbonDrag = 0 }
-                            guard abs(drag.translation.height) > abs(drag.translation.width) else { return }
-                            let steps = Int((drag.translation.height / 30).rounded(.towardZero))
-                            for _ in 0..<abs(steps) {
-                                if steps < 0 { library.moveWantUp(book.id) } else { library.moveWantDown(book.id) }
-                            }
-                            if steps != 0 { Haptics.tap(.rigid) }
-                        })
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
         }
         .animation(.snappy, value: library.wantRank(book.id))
         .accessibilityElement(children: .contain)

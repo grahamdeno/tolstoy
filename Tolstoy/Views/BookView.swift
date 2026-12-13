@@ -65,9 +65,6 @@ struct BookView: View {
                 .padding(.horizontal, 22)
                 .padding(.bottom, 28)
             }
-            .overlay(alignment: .topTrailing) {
-                if book.convertedCount > 0 { BookmarkRibbon { saveBookmark(book) }.padding(.trailing, 18) }
-            }
             .background(theme.paper.color.ignoresSafeArea())
             .onAppear {
                 library.markOpened(bookID)
@@ -89,6 +86,12 @@ struct BookView: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(theme == .ink ? .dark : .light, for: .navigationBar)
         .toolbar {
+            // Ribbons: the reader's ribbon hangs from the bar, clear of the text. Pull it down, or tap it, to bookmark.
+            if book.convertedCount > 0 {
+                ToolbarItem(placement: .topBarLeading) {
+                    BookmarkRibbon { saveBookmark(book) }
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     chatOpen = ChatOpening(position: currentPosition(book), quote: nil)
