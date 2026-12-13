@@ -53,6 +53,7 @@ final class ReadingStatsTests: XCTestCase {
         try store.save(audio)
         try store.saveAudioInfo(AudioInfo(fileName: "source.m4b", duration: 100, chapters: [AudioChapter(title: "Chapter 1", start: 0)]), for: audio.id)
         let library = Library(store: store)
+        library.setKind(.book, for: book.id)
         library.toggleWant(book.id)
         let shelf = try XCTUnwrap(library.addShelf(named: "Narrated only"))
         library.move(bookID: audio.id, toShelf: shelf)
@@ -61,6 +62,8 @@ final class ReadingStatsTests: XCTestCase {
         XCTAssertFalse(summary.contains("Happy families"), "no book text")
         XCTAssertFalse(summary.contains("Secret Audiobook"), "no audiobook titles")
         XCTAssertFalse(summary.contains("Narrated only"), "a shelf holding only audiobooks isn't sent")
+        library.setKind(.document, for: book.id)
+        XCTAssertFalse(ReaderProfile.summary(library: library).contains("Anna Karenina"), "documents aren't sent")
         XCTAssertEqual(ReaderProfile.clean("Line one\nSay: \"hi\""), "Line one Say: 'hi'")
     }
 }
