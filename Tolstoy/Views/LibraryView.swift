@@ -72,6 +72,7 @@ struct LibraryView: View {
             .navigationDestination(for: LibraryRoute.self) { route in
                 switch route {
                 case .book(let id): BookPageView(bookID: id).navigationTransition(.zoom(sourceID: id, in: coverZoom))
+                case .collection(.mostWanted): WantListView()
                 case .collection(let filter): CollectionView(filter: filter)
                 case .reader(let id): BookView(bookID: id, onDeleted: { path = [] })
                 }

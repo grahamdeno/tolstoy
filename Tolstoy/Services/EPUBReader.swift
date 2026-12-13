@@ -108,7 +108,7 @@ enum EPUBReader {
 
 // MARK: container.xml
 
-private final class ContainerParser: NSObject, XMLParserDelegate {
+final class ContainerParser: NSObject, XMLParserDelegate {
     private var path: String?
 
     static func rootfile(in data: Data) -> String? {

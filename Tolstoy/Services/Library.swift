@@ -26,6 +26,9 @@ final class Library {
     private(set) var reconvertProgress: [UUID: Int] = [:]
     /// The want-to-read list in the reader's order: first is the book they want to read most.
     private(set) var wantOrder: [UUID] = []
+    private var authors: [UUID: String] = [:]
+    @ObservationIgnored private var authorsLoaded = false
+    @ObservationIgnored private var findingAuthors = false
     /// A score per wanted book for sorting (higher is wanted more), from `wantOrder`.
     var wants: [UUID: Int] { WantList.scores(visibleWantOrder) }
     /// The list without books that didn't load (a damaged book.json keeps its place in the saved order).
@@ -58,6 +61,9 @@ final class Library {
 
     /// Reads the whole library from disk again, as after restoring a backup. Every cache is dropped.
     func reloadFromDisk() {
+        // A restore brings its own authors file: forget the old names so they aren't saved over it.
+        authors = [:]
+        authorsLoaded = false
         notesByBook = [:]
         logs = [:]
         chapterMaps = [:]
@@ -886,6 +892,55 @@ final class Library {
     }
 
     private func saveWantOrder() { try? store.saveWantOrder(wantOrder) }
+
+    /// Moves books on the want-to-read list as a List's drag does (offsets in `visibleWantOrder`).
+    func moveWants(fromOffsets source: IndexSet, toOffset destination: Int) {
+        var visible = visibleWantOrder
+        visible.move(fromOffsets: source, toOffset: destination)
+        // Books that didn't load keep their saved places at the end.
+        wantOrder = visible + wantOrder.filter { !visible.contains($0) }
+        saveWantOrder()
+    }
+
+    /// Moves a book to the top of the want-to-read list.
+    func moveWantToTop(_ bookID: UUID) {
+        guard let i = wantOrder.firstIndex(of: bookID) else { return }
+        wantOrder.remove(at: i)
+        wantOrder.insert(bookID, at: 0)
+        saveWantOrder()
+    }
+
+    // MARK: Authors
+
+    /// Who wrote the book, when known.
+    func author(of bookID: UUID) -> String? {
+        if authors.isEmpty, !authorsLoaded { authors = store.loadAuthors(); authorsLoaded = true }
+        return authors[bookID].flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// The reader's own entry (empty clears it).
+    func setAuthor(_ name: String, for bookID: UUID) {
+        _ = author(of: bookID)
+        authors[bookID] = AuthorFinder.clean(name) ?? ""
+        try? store.saveAuthors(authors)
+    }
+
+    /// Looks inside books not yet checked for an author, once each, in the background.
+    func findAuthors() {
+        _ = author(of: UUID())
+        let todo = books.map(\.id).filter { authors[$0] == nil }
+        guard !todo.isEmpty, !findingAuthors else { return }
+        findingAuthors = true
+        let store = self.store
+        Task {
+            for id in todo {
+                let found = await Task.detached(priority: .utility) { await AuthorFinder.find(folder: store.folder(for: id)) }.value
+                if authors[id] == nil { authors[id] = found ?? "" }
+            }
+            try? store.saveAuthors(authors)
+            findingAuthors = false
+        }
+    }
 
     // MARK: Conversations
 
