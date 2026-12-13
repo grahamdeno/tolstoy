@@ -72,7 +72,7 @@ private struct PalimpsestPage: View {
                 .aspectRatio(scanRatio, contentMode: .fit)
             if text != nil {
                 sheet
-                    .offset(x: (aside ? -(width - 16) : 0) + drag)
+                    .offset(x: (aside ? -(width + 32) : 0) + drag)
                     .allowsHitTesting(!aside)
                     .accessibilityHidden(aside)
                     .transition(.opacity.combined(with: .scale(scale: 0.98)))

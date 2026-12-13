@@ -727,7 +727,11 @@ final class Library {
             if let found { try? store.saveAnchors(found, for: bookID, page: page) }
             await MainActor.run {
                 self.anchorWork.remove(key)
-                guard let found else { return }
+                // The page's text changed while its words were being found (converted again): drop the old boxes.
+                guard let found, self.book(id: bookID)?.pages[safe: page]?.text == text else {
+                    store.retireAnchors(for: bookID, page: page)
+                    return
+                }
                 self.anchorCache[key] = found
                 self.anchorMisses.remove(key)
                 self.anchorsVersion += 1
