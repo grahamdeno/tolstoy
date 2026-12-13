@@ -76,6 +76,8 @@ final class Library {
         // A restore brings its own authors file: forget the old names so they aren't saved over it.
         authors = [:]
         authorsLoaded = false
+        audibleStore = nil
+        audibleLoaded = false
         notesByBook = [:]
         logs = [:]
         chapterMaps = [:]
@@ -949,6 +951,33 @@ final class Library {
         wantOrder.remove(at: i)
         wantOrder.insert(bookID, at: 0)
         saveWantOrder()
+    }
+
+    // MARK: Audible history
+
+    /// What the reader brought in from Amazon's copy of their Audible data, if anything.
+    var audible: AudibleData? {
+        if !audibleLoaded { audibleStore = store.loadAudible(); audibleLoaded = true }
+        return audibleStore
+    }
+    private var audibleStore: AudibleData?
+    @ObservationIgnored private var audibleLoaded = false
+
+    /// Reads the export off the main thread and keeps it (replacing any earlier import).
+    func importAudible(from url: URL) async throws -> AudibleData {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let data = try await Task.detached(priority: .userInitiated) { try AudibleImport.read(url) }.value
+        try store.saveAudible(data)
+        audibleStore = data
+        audibleLoaded = true
+        return data
+    }
+
+    func removeAudible() {
+        try? store.saveAudible(nil)
+        audibleStore = nil
+        audibleLoaded = true
     }
 
     // MARK: Covers

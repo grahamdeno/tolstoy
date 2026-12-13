@@ -1,0 +1,283 @@
+import Foundation
+
+/// Your Audible data, from the copy Amazon sends when asked ("Request your data", Audible). Read on the phone only:
+/// titles and authors in your Audible library, and how long you listened, by day and by title. Kept in
+/// `Books/audible.json`. Audible books themselves can't be played here (they're copy-protected).
+struct AudibleData: Codable, Equatable {
+    struct Title: Codable, Equatable, Hashable {
+        var title: String
+        var author: String?
+        var asin: String?
+        var listened: Double = 0       // seconds
+        var lastListened: Date?
+    }
+    var titles: [Title] = []
+    /// Seconds listened each day, keyed "yyyy-MM-dd" (UTC days).
+    var days: [String: Double] = [:]
+    /// Listening with no readable date: counted in the total, not in any day or year.
+    var undated: Double = 0
+    var imported = Date()
+
+    var totalListened: Double { days.values.reduce(0, +) + undated }
+
+    enum CodingKeys: String, CodingKey { case titles, days, undated, imported }
+
+    init(titles: [Title] = [], days: [String: Double] = [:], undated: Double = 0, imported: Date = Date()) {
+        self.titles = titles; self.days = days; self.undated = undated; self.imported = imported
+    }
+
+    /// Fields added later decode as empty, so an older file isn't set aside as damaged.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        titles = try c.decodeIfPresent([Title].self, forKey: .titles) ?? []
+        days = try c.decodeIfPresent([String: Double].self, forKey: .days) ?? [:]
+        undated = try c.decodeIfPresent(Double.self, forKey: .undated) ?? 0
+        imported = try c.decodeIfPresent(Date.self, forKey: .imported) ?? Date()
+    }
+
+    func listened(in year: Int) -> Double {
+        days.filter { $0.key.hasPrefix("\(year)-") }.values.reduce(0, +)
+    }
+}
+
+/// Reads Amazon's Audible export. Amazon's file and column names aren't published and change, so this reads the CSVs
+/// in the export whose path mentions Audible (never orders, addresses or the rest of an Amazon export), skips tables
+/// that aren't about owning or listening (wish lists, reviews, devices, payments), and recognises columns by exact names.
+enum AudibleImport {
+    enum Failure: LocalizedError {
+        case nothingFound, tooBig, unreadableZip
+        var errorDescription: String? {
+            switch self {
+            case .nothingFound: return "No Audible data was found in that file. Choose the zip Amazon sent (or the Audible folder inside it)."
+            case .tooBig: return "One of the files is too large to read here. Choose the Audible folder from inside the zip instead."
+            case .unreadableZip: return "That zip couldn't be opened here. Unzip it in Files, then choose the Audible folder from inside it."
+            }
+        }
+    }
+
+    static let maxCSV = 20 * 1024 * 1024
+    static let skippedPaths = ["wishlist", "wish list", "review", "device", "membership", "credit", "payment", "address", "order", "gift"]
+
+    /// From a zip, a folder or a single CSV.
+    static func read(_ url: URL) throws -> AudibleData {
+        var builder = Builder()
+        var isFolder: ObjCBool = false
+        FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder)
+        func wanted(_ path: String) -> Bool {
+            let lower = path.lowercased()
+            return lower.hasSuffix(".csv") && lower.contains("audible") && !skippedPaths.contains { lower.contains($0) }
+        }
+        if isFolder.boolValue {
+            let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey])
+            // A picked "Audible" folder counts as mentioning Audible.
+            let base = url.lastPathComponent.lowercased().contains("audible") ? "audible/" : ""
+            let root = url.standardizedFileURL.path
+            while let file = walker?.nextObject() as? URL {
+                // Judge the path inside the picked folder, not the folders above it.
+                let inside = String(file.standardizedFileURL.path.dropFirst(root.count))
+                guard wanted(base + inside) else { continue }
+                let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                guard size <= maxCSV else { throw Failure.tooBig }
+                if let data = try? Data(contentsOf: file), let text = decode(data) { builder.add(path: inside, text: text) }
+            }
+        } else if url.pathExtension.lowercased() == "zip" {
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            guard let zip = ZipArchive(data: data) else { throw Failure.unreadableZip }
+            for name in zip.entries.keys where wanted(name) {
+                guard let bytes = zip.extract(name) else { continue }
+                guard bytes.count <= maxCSV else { throw Failure.tooBig }
+                if let text = decode(bytes) { builder.add(path: name, text: text) }
+            }
+        } else {
+            // A single CSV the reader picked: read it whatever it's called.
+            let data = try Data(contentsOf: url)
+            guard data.count <= maxCSV else { throw Failure.tooBig }
+            if let text = decode(data) { builder.add(path: "audible/" + url.lastPathComponent, text: text) }
+        }
+        let result = builder.result()
+        guard !result.titles.isEmpty || !result.days.isEmpty else { throw Failure.nothingFound }
+        return result
+    }
+
+    static func parse(_ tables: [(path: String, text: String)]) -> AudibleData {
+        var builder = Builder()
+        for t in tables { builder.add(path: t.path, text: t.text) }
+        return builder.result()
+    }
+
+    static func decode(_ data: Data) -> String? {
+        String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1)
+    }
+
+    /// Builds the history one table at a time, joining rows by ASIN, or by title when a row has none.
+    struct Builder {
+        private var titles: [String: AudibleData.Title] = [:]      // keyed by ASIN, or "t:" + normalised title
+        private var keyForTitle: [String: String] = [:]             // normalised title -> key
+        private var days: [String: Double] = [:]
+        private var undated: Double = 0
+        private let dates = DateReader()
+
+        /// Lowercased, trimmed, single spaces: "Dune: Messiah" and "Dune: Children of Dune" stay apart.
+        static func norm(_ s: String) -> String {
+            s.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        }
+
+        mutating func add(path: String, text: String) {
+            let rows = CSV.rows(text)
+            guard let header = rows.first?.map({ $0.lowercased().trimmingCharacters(in: .whitespaces) }), rows.count > 1 else { return }
+            func exact(_ names: [String]) -> Int? { names.lazy.compactMap { n in header.firstIndex(of: n) }.first }
+            func containing(_ names: [String]) -> Int? { names.lazy.compactMap { n in header.firstIndex { $0.contains(n) } }.first }
+            let titleCol = exact(["title", "product name", "product title", "book title"])
+            let authorCol = exact(["author", "authors", "author name", "author(s)"])
+            let asinCol = exact(["asin", "product asin", "product id"])
+            let dateCol = containing(["start date", "event date", "listening date", "start time", "timestamp"]) ?? exact(["date"])
+            // A listening amount only counts in a table that also says when (a library's book length is not listening).
+            let durationCol = dateCol == nil ? nil
+                : containing(["listening duration", "event duration", "listened duration", "duration milliseconds", "duration in seconds"])
+                    ?? exact(["duration"])
+            guard titleCol != nil || asinCol != nil else { return }
+            // A table about books: it also names an author, an ASIN, or a listening amount.
+            guard authorCol != nil || asinCol != nil || durationCol != nil else { return }
+
+            let durationHeader = durationCol.map { header[$0] } ?? ""
+            var milliseconds = durationHeader.range(of: #"(\bms\b|\(ms\)|milli)"#, options: .regularExpression) != nil
+            if !milliseconds, let col = durationCol {
+                // Guard: a typical value over a day is milliseconds, whatever the header says.
+                let sample = rows.dropFirst().prefix(200).compactMap { r in col < r.count ? AudibleImport.seconds(r[col], milliseconds: false) : nil }.sorted()
+                if let median = sample[safe: sample.count / 2], median > 86_400 { milliseconds = true }
+            }
+
+            for row in rows.dropFirst() {
+                func value(_ i: Int?) -> String? {
+                    guard let i, i < row.count else { return nil }
+                    let v = row[i].trimmingCharacters(in: .whitespacesAndNewlines)
+                    return v.isEmpty || v.lowercased() == "not available" ? nil : v
+                }
+                let title = value(titleCol)
+                let asin = value(asinCol)
+                let key: String
+                if let asin { key = asin }
+                else if let title, !Self.norm(title).isEmpty { key = keyForTitle[Self.norm(title)] ?? "t:" + Self.norm(title) }
+                else { continue }
+                var entry = titles[key] ?? AudibleData.Title(title: title ?? key, author: value(authorCol), asin: asin)
+                if entry.author == nil { entry.author = value(authorCol) }
+                if let title, entry.title == entry.asin { entry.title = title }
+                if let title { keyForTitle[Self.norm(title)] = keyForTitle[Self.norm(title)] ?? key }
+                if let raw = value(durationCol), let amount = AudibleImport.seconds(raw, milliseconds: milliseconds), amount > 0 {
+                    entry.listened += amount
+                    if let rawDate = value(dateCol), let date = dates.date(rawDate) {
+                        days[dates.day(date), default: 0] += amount
+                        if entry.lastListened.map({ date > $0 }) ?? true { entry.lastListened = date }
+                    } else {
+                        undated += amount
+                    }
+                }
+                titles[key] = entry
+            }
+        }
+
+        func result() -> AudibleData {
+            var merged = titles
+            // A title-only entry joins the ASIN entry with the same title.
+            for (key, entry) in titles where key.hasPrefix("t:") {
+                if let target = titles.first(where: { !$0.key.hasPrefix("t:") && Self.norm($0.value.title) == key.dropFirst(2).description }) {
+                    var t = merged[target.key] ?? target.value
+                    t.listened += entry.listened
+                    if t.author == nil { t.author = entry.author }
+                    if let d = entry.lastListened, t.lastListened.map({ d > $0 }) ?? true { t.lastListened = d }
+                    merged[target.key] = t
+                    merged[key] = nil
+                }
+            }
+            let list = merged.values.sorted { ($0.lastListened ?? .distantPast) > ($1.lastListened ?? .distantPast) }
+            return AudibleData(titles: list, days: days, undated: undated, imported: Date())
+        }
+    }
+
+    /// Dates in the forms Amazon uses, read in UTC and filed by UTC day. Formatters are made once per import.
+    final class DateReader {
+        private let iso = ISO8601DateFormatter()
+        private let isoFraction: ISO8601DateFormatter = {
+            let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
+        }()
+        private let formats: [(DateFormatter, Int)] = [
+            ("yyyy-MM-dd HH:mm:ss", 19), ("yyyy-MM-dd'T'HH:mm:ss", 19), ("MM/dd/yyyy HH:mm", 16),
+            ("yyyy-MM-dd", 10), ("MM/dd/yyyy", 10),
+        ].map { pattern, length in
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.timeZone = TimeZone(identifier: "UTC")
+            f.dateFormat = pattern
+            return (f, length)
+        }
+        private let dayFormat: DateFormatter = {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.timeZone = TimeZone(identifier: "UTC")
+            f.dateFormat = "yyyy-MM-dd"
+            return f
+        }()
+
+        func date(_ raw: String) -> Date? {
+            if let d = iso.date(from: raw) ?? isoFraction.date(from: raw) { return d }
+            for (f, length) in formats where raw.count >= length {
+                if let d = f.date(from: String(raw.prefix(length))) { return d }
+            }
+            return nil
+        }
+
+        func day(_ date: Date) -> String { dayFormat.string(from: date) }
+    }
+
+    /// "4520" (seconds or ms), "01:15:20", "75 min".
+    static func seconds(_ raw: String, milliseconds: Bool) -> Double? {
+        let text = raw.replacingOccurrences(of: ",", with: "")
+        if text.contains(":") {
+            let parts = text.split(separator: ":").compactMap { Double($0) }
+            guard !parts.isEmpty else { return nil }
+            return parts.reduce(0) { $0 * 60 + $1 }
+        }
+        let digits = text.filter { $0.isNumber || $0 == "." }
+        guard let n = Double(digits) else { return nil }
+        if text.lowercased().contains("min") { return n * 60 }
+        return milliseconds ? n / 1000 : n
+    }
+}
+
+/// A small CSV reader over unicode scalars (no copy of the whole text as characters): quoted fields, doubled
+/// quotes, commas and line breaks inside quotes, CR LF line ends.
+enum CSV {
+    static func rows(_ text: String) -> [[String]] {
+        var rows: [[String]] = []
+        var row: [String] = []
+        var field = String.UnicodeScalarView()
+        var quoted = false
+        var scalars = text.unicodeScalars.makeIterator()
+        var pending: Unicode.Scalar? = nil
+        func next() -> Unicode.Scalar? {
+            if let p = pending { pending = nil; return p }
+            return scalars.next()
+        }
+        var first = true
+        while let c = next() {
+            if first { first = false; if c == "\u{FEFF}" { continue } }
+            if quoted {
+                if c == "\"" {
+                    if let n = next() {
+                        if n == "\"" { field.append("\"") } else { quoted = false; pending = n }
+                    } else { quoted = false }
+                } else { field.append(c) }
+            } else {
+                switch c {
+                case "\"": quoted = true
+                case ",": row.append(String(field)); field = String.UnicodeScalarView()
+                case "\r": continue
+                case "\n": row.append(String(field)); rows.append(row); row = []; field = String.UnicodeScalarView()
+                default: field.append(c)
+                }
+            }
+        }
+        if !field.isEmpty || !row.isEmpty { row.append(String(field)); rows.append(row) }
+        return rows
+    }
+}
