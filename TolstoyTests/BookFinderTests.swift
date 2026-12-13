@@ -43,4 +43,12 @@ final class BookFinderTests: XCTestCase {
         XCTAssertFalse(CoverFinder.isAllowedImage(URL(string: "http://covers.openlibrary.org/b/id/12-L.jpg")))
         XCTAssertFalse(CoverFinder.isAllowedImage(URL(string: "https://mzstatic.com.evil.example/x.jpg")))
     }
+
+    func testCopyOffersSurviveSplitBlocksAndMissingFields() {
+        let reply = "Here: {\"offers\":[{\"store\":\"LibriVox\",\"kind\":\"audiobook\",\"price\":\"Free\",\"drmFree\":true,\"url\":\"https://librivox.org/anna\"}," +
+            "{\"store\":\"Libro.fm\",\"url\":\"https://libro.fm/x\"},{\"store\":\"Bad\",\"url\":\"http://x\"},{\"nostore\":1}]}"
+        let offers = CopyFinder.parse(reply)
+        XCTAssertEqual(offers.map(\.store), ["LibriVox"], "copy-protected or unflagged offers are left out")
+        XCTAssertEqual(offers[0].host, "librivox.org")
+    }
 }

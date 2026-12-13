@@ -65,11 +65,13 @@ struct NaturalVoicesView: View {
                     ForEach(NaturalVoices.voices) { voice in
                         Button {
                             apple.stopSpeaking(at: .immediate)
-                            if voices.speaking == voice.id { voices.stop() } else { Task { await voices.play(sample, voice: voice) } }
+                            if voices.speaking == voice.id || voices.rendering == voice.id { voices.stop() } else { Task { await voices.play(sample, voice: voice) } }
                         } label: {
                             HStack {
-                                Image(systemName: voices.speaking == voice.id ? "stop.circle.fill" : "play.circle")
-                                    .foregroundStyle(Theme.accent)
+                                if voices.rendering == voice.id { ProgressView() } else {
+                                    Image(systemName: voices.speaking == voice.id ? "stop.circle.fill" : "play.circle")
+                                        .foregroundStyle(Theme.accent)
+                                }
                                 VStack(alignment: .leading) {
                                     Text(voice.name).foregroundStyle(Theme.ink)
                                     Text(voice.accent).font(.footnote).foregroundStyle(Theme.secondary)
@@ -80,13 +82,62 @@ struct NaturalVoicesView: View {
                     }
                 }
             } header: {
-                Text("Natural voices (test)")
+                Text("Kokoro (fast, small)")
             } footer: {
                 Text("These voices run on your iPhone. The voice model comes from Hugging Face, downloaded once when you tap Download; no book text is ever sent. A test: the player still uses your Apple voice.")
+            }
+
+            if voices.state == .ready {
+                Section {
+                    if !NaturalVoices.chatterboxFits {
+                        Text("Chatterbox needs a newer iPhone, with more memory (iPhone 15 Pro or later).")
+                            .foregroundStyle(Theme.secondary)
+                    } else {
+                    switch voices.chatterboxState {
+                    case .notDownloaded:
+                        Button(voices.chatterboxDownloadedBefore ? "Load Chatterbox" : "Download Chatterbox (about 1.3 GB, Wi-Fi best)") {
+                            Task { await voices.prepareChatterbox() }
+                        }
+                        .frame(minHeight: 44)
+                    case .downloading:
+                        HStack { ProgressView(); Text("Downloading and loading Chatterbox…") }.frame(minHeight: 44)
+                    case .failed(let why):
+                        Text(why).foregroundStyle(Theme.warning)
+                        Button("Try again") { Task { await voices.prepareChatterbox() } }.frame(minHeight: 44)
+                    case .ready:
+                        ForEach(NaturalVoices.voices.filter { ["af_heart", "bm_george", "bf_emma"].contains($0.id) }) { voice in
+                            let key = "chatterbox:" + voice.id
+                            Button {
+                                apple.stopSpeaking(at: .immediate)
+                                if voices.speaking == key || voices.rendering == key { voices.stop() }
+                                else { Task { await voices.playChatterbox(sample, like: voice) } }
+                            } label: {
+                                HStack {
+                                    if voices.rendering == key { ProgressView() } else {
+                                        Image(systemName: voices.speaking == key ? "stop.circle.fill" : "play.circle")
+                                            .foregroundStyle(Theme.accent)
+                                    }
+                                    VStack(alignment: .leading) {
+                                        Text("Chatterbox, in \(voice.name)'s voice").foregroundStyle(Theme.ink)
+                                        Text(voices.rendering == key ? "Preparing; this can take a while" : voice.accent)
+                                            .font(.footnote).foregroundStyle(Theme.secondary)
+                                    }
+                                }
+                                .frame(minHeight: 44)
+                            }
+                        }
+                    }
+                    }
+                } header: {
+                    Text("Chatterbox (better emphasis, slower)")
+                } footer: {
+                    Text("Keep Tolstoy open while a sample is prepared. Chatterbox speaks in the voice of a short line read by a Kokoro voice, with its own more natural delivery. It may be slower than real time on an iPhone; if you choose it, Tolstoy would prepare chapters ahead rather than speak live. Downloaded once from Hugging Face; no text is sent.")
+                }
             }
         }
         .settingsPage("Natural voices")
         .onAppear { if player.isPlaying { player.pause() } }
-        .onDisappear { voices.finish(); apple.stopSpeaking(at: .immediate) }
+        .onDisappear { voices.finish(); apple.stopSpeaking(at: .immediate); UIApplication.shared.isIdleTimerDisabled = false }
+        .onChange(of: voices.rendering) { _, now in UIApplication.shared.isIdleTimerDisabled = now != nil }
     }
 }

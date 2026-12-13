@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Observation
 import PDFKit
 
@@ -952,12 +953,27 @@ final class Library {
 
     // MARK: Covers
 
-    /// The book shows only a cloth cover: no picture of its own, no scan, and none found.
+    /// The book shows a plain cloth cover (a letter on cloth) because there's no picture to draw: no chosen cover, no
+    /// cover picture of its own, and no scan whose first page can be drawn (a missing, locked or unreadable PDF, or
+    /// one that's really an EPUB or audiobook). Exactly when BookCover falls back to cloth.
     func lacksCover(_ bookID: UUID) -> Bool {
+        if let known = coverless[bookID] { return known }
         let folder = store.folder(for: bookID)
-        return ["found-cover.jpg", "cover.jpg", "source.pdf"]
-            .allSatisfy { !FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path) }
+        let fm = FileManager.default
+        var lacks = true
+        for name in ["found-cover.jpg", "cover.jpg"] where fm.fileExists(atPath: folder.appendingPathComponent(name).path) {
+            lacks = UIImage(contentsOfFile: folder.appendingPathComponent(name).path) == nil
+            if !lacks { break }
+        }
+        if lacks {
+            let pdf = folder.appendingPathComponent("source.pdf")
+            if fm.fileExists(atPath: pdf.path), let doc = PDFDocument(url: pdf), !doc.isLocked, doc.pageCount > 0 { lacks = false }
+        }
+        coverless[bookID] = lacks
+        return lacks
     }
+    /// Remembered for the session (opening each PDF is slow); forgotten when a cover is chosen or removed.
+    @ObservationIgnored private var coverless: [UUID: Bool] = [:]
 
     var booksLackingCovers: [Book] { books.filter { lacksCover($0.id) } }
 
@@ -966,6 +982,7 @@ final class Library {
         let folder = store.folder(for: bookID)
         guard FileManager.default.fileExists(atPath: folder.path) else { return }
         try jpeg.write(to: folder.appendingPathComponent("found-cover.jpg"), options: [.atomic])
+        coverless[bookID] = nil
         ThumbnailCache.forget(pdfURL(for: bookID))
         CoverRefresh.shared.version += 1
     }
@@ -973,6 +990,7 @@ final class Library {
     /// Goes back to the book's own cover.
     func removeFoundCover(for bookID: UUID) {
         try? FileManager.default.removeItem(at: store.folder(for: bookID).appendingPathComponent("found-cover.jpg"))
+        coverless[bookID] = nil
         ThumbnailCache.forget(pdfURL(for: bookID))
         CoverRefresh.shared.version += 1
     }

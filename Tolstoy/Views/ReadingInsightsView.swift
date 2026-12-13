@@ -14,23 +14,15 @@ struct ReadingInsightsView: View {
     var body: some View {
         @Bindable var settings = settings
         let week = library.activity.week()
-        let weekTotal = week.reduce(0) { $0 + $1.day.total }
-        let weekListened = week.reduce(0) { $0 + $1.day.listened }
-        let weekRead = week.reduce(0) { $0 + $1.day.read }
+        // The total is the sum of the two rounded parts, so the three figures always add up.
+        let weekListened = (week.reduce(0) { $0 + $1.day.listened } / 60).rounded() * 60
+        let weekRead = (week.reduce(0) { $0 + $1.day.read } / 60).rounded() * 60
+        let weekTotal = weekListened + weekRead
         let year = Calendar.current.component(.year, from: Date())
 
         NavigationStack {
             List {
-                Section {
-                    SuggestNextCard()
-                } header: {
-                    Text("What to read next")
-                }
-                Section {
-                    ReaderProfileCard()
-                } header: {
-                    Text("You as a reader")
-                }
+                OnTheGoSection()
 
                 Section {
                     Chart(week) { entry in
@@ -46,6 +38,7 @@ struct ReadingInsightsView: View {
                             AxisValueLabel(format: .dateTime.weekday(.narrow))
                         }
                     }
+                    .chartYAxisLabel("minutes")
                     .frame(height: 150)
                     .accessibilityLabel("Minutes each day this week")
                     HStack {
@@ -62,13 +55,29 @@ struct ReadingInsightsView: View {
                     }
                 }
 
+                StatsSections()
+
                 Section {
-                    LabeledContent("Finished in \(String(year))", value: "\(library.activity.finishedCount())")
                     LabeledContent("Listened this year", value: Self.hours(library.activity.yearTotals().listened))
                     LabeledContent("Read this year", value: Self.hours(library.activity.yearTotals().read))
+                    // Shown once there's something to show: no zero on display.
+                    if library.activity.finishedCount() > 0 {
+                        LabeledContent("Finished in \(String(year))", value: "\(library.activity.finishedCount())")
+                    }
+                } header: {
+                    Text("This year")
                 }
 
-                StatsSections()
+                Section {
+                    SuggestNextCard()
+                } header: {
+                    Text("What to read next")
+                }
+                Section {
+                    ReaderProfileCard()
+                } header: {
+                    Text("You as a reader")
+                }
 
                 Section {
                     Toggle("A daily goal", isOn: Binding(
@@ -178,6 +187,54 @@ private struct YearCard: View {
 /// The reader profile Claude wrote, with Write my profile or Write it again. Only runs when tapped.
 /// What to read next: two or three from the reading order and two beyond the library, each tied to what the reader
 /// has said in conversations with authors and Carl Jung, their shadow-study guesses, and what they've finished.
+/// Your books: one stack of sittings for each book on the go (started, not finished), side by side, each layer a
+/// sitting coloured by time of day, with the time left under it.
+private struct OnTheGoSection: View {
+    @Environment(Library.self) private var library
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        let books = library.visibleWantOrder.compactMap { library.book(id: $0) }
+            .filter { library.sittings(for: $0.id).contains { $0.duration >= 60 } }
+            .prefix(4)
+        if !books.isEmpty {
+            Section {
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(Array(books), id: \.id) { book in
+                        VStack(alignment: .leading, spacing: 4) {
+                            StrataView(sittings: library.sittings(for: book.id), progress: Double(book.position.page + 1) / Double(max(book.pageCount, 1)))
+                                .frame(height: 150)
+                                .allowsHitTesting(false)
+                            Text(book.title)
+                                .font(.system(.footnote, design: .serif).weight(.semibold))
+                                .foregroundStyle(Theme.ink)
+                                .lineLimit(2)
+                            Text(SittingLog.summary(library.sittings(for: book.id)))
+                                .font(.caption2).foregroundStyle(Theme.secondary).lineLimit(2)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .padding(.vertical, 4)
+                HStack(spacing: 12) {
+                    ForEach(TimeOfDay.allCases, id: \.self) { t in
+                        HStack(spacing: 4) {
+                            RoundedRectangle(cornerRadius: 2).fill(Paper.pigment(t.rgb)).frame(width: 9, height: 9)
+                            Text(t.rawValue.capitalized).font(.caption2).foregroundStyle(Theme.secondary)
+                        }
+                    }
+                }
+                .accessibilityHidden(true)
+            } header: {
+                Text("Your books")
+            } footer: {
+                Text("Each layer is a sitting. No streaks, no targets.")
+            }
+        }
+    }
+}
+
 private struct SuggestNextCard: View {
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
@@ -390,6 +447,7 @@ private struct StatsSections: View {
             Text("A day counts with a minute or more. There's no streak to keep.")
         }
 
+        if months.contains(where: { $0.finished > 0 }) {
         Section {
             Chart(months) { month in
                 BarMark(x: .value("Month", month.start, unit: .month), y: .value("Finished", month.finished))
@@ -414,6 +472,7 @@ private struct StatsSections: View {
             }
         } header: {
             Text("Finished")
+        }
         }
 
         Section {

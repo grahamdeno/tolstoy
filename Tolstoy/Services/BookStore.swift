@@ -87,7 +87,8 @@ struct BookStore {
             setAside(profileURL)
             return nil
         }
-        return profile
+        // A reply that was only the cut-off note (0.32 and 0.33) isn't a profile.
+        return profile.text.hasPrefix("[The rest of this page was cut off") ? nil : profile
     }
 
     func saveProfile(_ profile: ReaderProfile) throws {
@@ -104,7 +105,7 @@ struct BookStore {
             setAside(suggestionsURL)
             return nil
         }
-        return value
+        return value.text.hasPrefix("[The rest of this page was cut off") ? nil : value
     }
 
     func saveSuggestions(_ value: ReaderProfile) throws {
