@@ -10,6 +10,7 @@ struct WantableCover: View {
     @Environment(ConversionQueue.self) private var conversion
     @Environment(SpeechPlayer.self) private var player
     @Environment(\.coverZoom) private var coverZoom
+    @State private var ribbonDrag: CGFloat = 0
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -30,8 +31,23 @@ struct WantableCover: View {
             if let place = library.wantRank(book.id) {
                 WantRibbon(place: place)
                     .padding(.trailing, 10)
-                    .offset(y: -3)
-                    .allowsHitTesting(false)
+                    .offset(y: -3 + ribbonDrag)
+                    .contentShape(Rectangle().inset(by: -12))
+                    // Drag the ribbon up to move the book up the list, down to move it down (one place per 30 points).
+                    .gesture(DragGesture(minimumDistance: 10)
+                        .onChanged { drag in
+                            guard abs(drag.translation.height) > abs(drag.translation.width) else { return }
+                            ribbonDrag = max(-24, min(24, drag.translation.height / 3))
+                        }
+                        .onEnded { drag in
+                            withAnimation(.snappy) { ribbonDrag = 0 }
+                            guard abs(drag.translation.height) > abs(drag.translation.width) else { return }
+                            let steps = Int((drag.translation.height / 30).rounded(.towardZero))
+                            for _ in 0..<abs(steps) {
+                                if steps < 0 { library.moveWantUp(book.id) } else { library.moveWantDown(book.id) }
+                            }
+                            if steps != 0 { Haptics.tap(.rigid) }
+                        })
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
@@ -61,19 +77,24 @@ struct WantableCover: View {
     }
 }
 
-/// The ribbon hanging from a wanted book's cover, like a real bookmark ribbon, with its place on the list.
+/// Ribbons: the one cloth ribbon for everything you mark. On a wanted book it hangs from the cover, longer the higher
+/// it is on the list (number 1 is longest), with its place on it.
 struct WantRibbon: View {
     let place: Int
+    /// Fixed length (Bound, the reader's bookmark); by default it follows the place.
+    var length: CGFloat? = nil
+    var label = true
     @ScaledMetric(relativeTo: .caption2) private var width: CGFloat = 20
 
+    static func length(for place: Int) -> CGFloat { 30 + 5 * CGFloat(max(0, 6 - place)) }
+
     var body: some View {
-        Text("\(place)")
+        Text(label ? "\(place)" : "")
             .font(.caption2.weight(.bold).monospacedDigit())
             .foregroundStyle(Theme.onAccent)
             .minimumScaleFactor(0.6)
             .lineLimit(1)
-            .frame(width: width)
-            .padding(.top, 8)
+            .frame(width: width, height: length ?? Self.length(for: place), alignment: .bottom)
             .padding(.bottom, 10)
             .background(Theme.accent, in: RibbonShape())
             .shadow(color: .black.opacity(0.25), radius: 2, y: 1)

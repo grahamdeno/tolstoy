@@ -739,6 +739,8 @@ final class Library {
 
     func isFinished(_ bookID: UUID) -> Bool { activity.finished[bookID.uuidString] != nil }
 
+    func finishedDate(_ bookID: UUID) -> Date? { activity.finished[bookID.uuidString] }
+
     func setFinished(_ bookID: UUID, _ finished: Bool, at date: Date = Date()) {
         activity.finished[bookID.uuidString] = finished ? date : nil
         try? store.saveActivity(activity)

@@ -27,3 +27,4 @@
 | 2026-12-13 | v0.20.0 design foundation | Opus | Fable | #24 | 8 new tests; CI pending | Fable review pending |
 | 2026-12-13 | v0.21.0 listening: Night Glass, Drift, sheet clouds, choose a voice, Claude extras | Opus | Fable | #25 | 5 new tests; CI pending | Fable review pending |
 | 2026-12-13 | v0.22.0 mood: Atmosphere, Undertone, Bedside Live Activity, ready notification, medium widget | Opus | Fable | #26 | 6 new tests; CI pending | Fable review pending |
+| 2026-12-13 | v0.23.0 memory: Strata, Bound, Ribbons | Opus | Fable | #27 | 5 new tests; CI pending | Fable review pending |
