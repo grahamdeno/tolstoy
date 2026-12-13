@@ -216,7 +216,7 @@ private struct SuggestNextCard: View {
             }
             .buttonStyle(.tolstoyPrimary)
             .disabled(writing)
-            Text("Sends your reading summary (as for the profile) and your own words from your conversations and shadow studies to Anthropic. Never book text and never Claude's replies. About a cent.")
+            Text("Sends your reading summary and your recent conversations with authors and Jung and your shadow studies (both sides, with any passages quoted in them) to Anthropic. A few cents.")
                 .font(.footnote).foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

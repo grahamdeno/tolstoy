@@ -25,7 +25,7 @@ final class AuthorTests: XCTestCase {
         XCTAssertEqual(store.loadAuthors(), [a: "Homer", b: ""])
     }
 
-    func testSuggestionsSendOnlyTheReadersOwnWords() {
+    func testOwnWordsStripsAQuotedPassage() {
         XCTAssertEqual(ReaderProfile.ownWords("About this passage: \"Happy families are all alike\"\n\nWhy does she leave?"), "Why does she leave?")
         XCTAssertEqual(ReaderProfile.ownWords("What did you mean by the train?"), "What did you mean by the train?")
         XCTAssertEqual(ReaderProfile.ownWords("About this passage: \"half a quote"), "")
