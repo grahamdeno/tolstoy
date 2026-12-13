@@ -39,6 +39,7 @@ struct ConvertAsk: Identifiable {
     let bookIDs: [UUID]
     let now: Bool
     let again: Bool
+    let pages: Int
     let title: String
     let message: String
 
@@ -49,7 +50,7 @@ struct ConvertAsk: Identifiable {
             total + (again ? book.pageCount : ConvertAsk.pagesLeft(book, library: library))
         }
         guard pages > 0 else { return nil }
-        return ConvertAsk(bookIDs: books.map(\.id), now: now, again: again,
+        return ConvertAsk(bookIDs: books.map(\.id), now: now, again: again, pages: pages,
                           title: title(books: books.count, pages: pages, again: again),
                           message: message(pages: pages, model: model, again: again))
     }
@@ -63,7 +64,7 @@ struct ConvertAsk: Identifiable {
     nonisolated static func title(books: Int, pages: Int, again: Bool) -> String {
         let pageWord = pages == 1 ? "page" : "pages"
         if again { return "Convert all \(pages) \(pageWord) again?" }
-        if books > 1 { return "Convert \(books) items, \(pages) \(pageWord)?" }
+        if books > 1 { return "Convert \(books) books, \(pages) \(pageWord)?" }
         return "Convert \(pages) \(pageWord)?"
     }
 
@@ -100,11 +101,8 @@ struct ClaudeAccessGate: ViewModifier {
             .sheet(item: $setup, onDismiss: afterSetup) { step in
                 ClaudeSetupView(start: step)
             }
-            .alert(ask?.title ?? "", isPresented: Binding(get: { ask != nil }, set: { if !$0 { ask = nil } }), presenting: ask) { ask in
-                Button(ask.again ? "Convert again" : "Convert") { convert(ask) }
-                Button("Not now", role: .cancel) {}
-            } message: { ask in
-                Text(ask.message)
+            .sheet(item: $ask) { ask in
+                ConvertSheet(ask: ask) { trial in convert(ask, trialPages: trial) }
             }
     }
 
@@ -127,13 +125,15 @@ struct ClaudeAccessGate: ViewModifier {
         if settings.canUseClaude { proceed() } else { pending = nil }
     }
 
-    private func convert(_ ask: ConvertAsk) {
+    private func convert(_ ask: ConvertAsk, trialPages: Int? = nil) {
         guard let first = ask.bookIDs.first else { return }
         if ask.again {
             if player.isActive(for: first) { player.stop() }
             library.startReconvert(bookID: first)
         }
-        if ask.now {
+        if let trialPages, ask.bookIDs.count == 1 {
+            conversion.startTrial(bookID: first, pages: trialPages)
+        } else if ask.now {
             conversion.start(bookID: first)
             conversion.enqueue(Array(ask.bookIDs.dropFirst()))
         } else {

@@ -90,7 +90,7 @@ struct BookView: View {
                 Button {
                     chatOpen = ChatOpening(position: currentPosition(book), quote: nil)
                 } label: {
-                    Label("Talk", systemImage: "bubble.left.and.bubble.right")
+                    Label("Ask", systemImage: "bubble.left.and.bubble.right")
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -295,7 +295,10 @@ struct BookView: View {
                             listen: { player.play(bookID: bookID, from: here) },
                             listenFromWord: { offset in player.play(bookID: bookID, from: here, atCharacter: offset) },
                             ask: { chatOpen = ChatOpening(position: here, quote: chunk) },
-                            highlight: { library.toggleHighlight(bookID: bookID, at: here, text: chunk) }
+                            highlight: {
+                                library.toggleHighlight(bookID: bookID, at: here, text: chunk)
+                                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                            }
                         )
                         .id(anchorID(here))
                     }
@@ -386,6 +389,7 @@ private struct ParagraphRow: View {
 
     @Environment(SpeechPlayer.self) private var player
     @State private var width: CGFloat = 0
+    @State private var taps = 0
 
     /// The word being spoken, for read-along. Read here, not by the page, so only this row redraws word by word.
     private var spokenRange: NSRange? {
@@ -428,12 +432,14 @@ private struct ParagraphRow: View {
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .contentShape(Rectangle())
+            .sensoryFeedback(.selection, trigger: taps)
             .onTapGesture(count: 2, perform: listen)
             .onTapGesture { location in
                 // Inside the text's padding: find the word under the finger and listen from it.
                 let point = CGPoint(x: location.x - 12, y: location.y - 10)
                 let offset = WordHit.characterIndex(in: text, at: point, width: width - 16,
                                                     fontSize: style.fontSize, weight: style.weight, lineSpacing: style.lineSpacing)
+                taps += 1
                 if let offset { listenFromWord(offset) } else { listen() }
             }
             .contextMenu {

@@ -498,6 +498,27 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
   most highlighted books.
 - **Reader tip** now reads "Tap a word to listen from there. Touch and hold for more." (approved 2026-12-12).
 
+## v0.20.0 Design foundation (approved by Graham 2026-12-13, from the Fable design review)
+
+- Haptics: play and pause, speed steps, Save, highlight, tap a word, key test passed. Play and pause icons change with a symbol transition.
+- Covers zoom into their book page.
+- The mini player shows on the library home and opens the full player.
+- Simpler player: one bottom row (Speed, Timer, Contents, Save, More); Notes, Ask, Voice, Listen log and Details are in More. Smaller cover, larger live sentence. Speed and Timer are separate sheets.
+- First conversion: Paste button and last four characters on the key page; one Not now; a short "what is sent" with the full list behind a link; the key is tested right after Allow (the test goes to Anthropic, so never before Allow); a price screen with the cover, page count, Sonnet and Haiku with both prices, and "Convert the first 20 pages" for long books.
+- Words: no "item"; real plurals; Talk becomes Ask; the Continue card is "Now reading"; "Want to read" keeps its name.
+- "You dozed off?": after the sleep timer stops a book, offer where you last pressed play, where the timer stopped, or the start of the chapter (scanned and EPUB books).
+- Design tokens (radius, spacing), one button system (primary, secondary, quiet), covers scale their corner, spine and monogram with width, Reduce Transparency respected on floating chrome.
+- Held until Graham picks one of four design directions (requested 2026-12-13): colour changes and the final look of components.
+
+## v0.21.0 Bigger moments (approved by Graham 2026-12-13, from the Fable design review)
+
+- Waiting as a feature: listen once page 1 is ready, the scan turning into text, a Live Activity with progress, a ready notification.
+- The finish: a closing page with cover, time, dates, highlights, a quote card and the next book from Want to read.
+- Choose a voice before the first listen, Premium and Enhanced first, sampled with the book's first sentence.
+- Claude extras reined in: one Ask per screen, Go deeper grouped and hidden for documents, a sectioned More menu.
+- Reader page headers become a margin marker, with text joined across pages.
+- Medium widget.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.

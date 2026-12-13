@@ -134,11 +134,11 @@ struct CollectionView: View {
                 .fixedSize(horizontal: false, vertical: true)
             if shelfID != nil, !library.books.isEmpty {
                 Button("Add books to this shelf") { addingToShelf = true }
-                    .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
+                    .buttonStyle(.tolstoyPrimary)
                     .frame(maxWidth: 280)
             } else {
                 Button("Add books") { showImporter = true }
-                    .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
+                    .buttonStyle(.tolstoyPrimary)
                     .frame(maxWidth: 280)
             }
         }
@@ -149,7 +149,7 @@ struct CollectionView: View {
 
     private var emptyMessage: String {
         switch filter {
-        case .all: return "No items yet."
+        case .all: return "Nothing here yet. Add a PDF, EPUB or audiobook with the + button."
         case .mostWanted: return "Nothing here yet. Tap the bookmark on any cover to add it, then rank it against the book above."
         case .kind(let kind): return "No \(kind.pluralTitle.lowercased()) yet. Anything you add here is filed as a \(kind.title.lowercased())."
         case .shelf: return "Nothing on this shelf yet."
@@ -368,7 +368,7 @@ private struct LibraryDialogs: ViewModifier {
             .sheet(isPresented: $state.reorderingShelves) { ShelfOrderView() }
             .sheet(item: $state.importDecisions) { ImportDecisionsView(list: $0) }
             .alert(
-                "Delete this item?",
+                "Delete this title?",
                 isPresented: Binding(get: { state.pendingDelete != nil }, set: { if !$0 { state.pendingDelete = nil } }),
                 presenting: state.pendingDelete
             ) { book in
@@ -416,7 +416,7 @@ private struct LibraryDialogs: ViewModifier {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { shelf in
-                Text("The items on “\(shelf.name)” stay in your library, on no shelf.")
+                Text("Everything on “\(shelf.name)” stays in your library, on no shelf.")
             }
             .confirmationDialog(
                 "Move to shelf",

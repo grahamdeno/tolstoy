@@ -17,6 +17,10 @@ struct ClaudeSetupView: View {
     }
     @State private var keyInput = ""
     @State private var saveFailed = false
+    @State private var showsList = false
+    @State private var checking = false
+    /// Set when the key test after Allow fails, with the reason.
+    @State private var keyProblem: String?
 
     var body: some View {
         NavigationStack {
@@ -33,7 +37,10 @@ struct ClaudeSetupView: View {
             .background(Theme.ground)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Not now") { dismiss() } }
+                // The permission page has its own Not now button; one is enough.
+                if step == .key {
+                    ToolbarItem(placement: .cancellationAction) { Button("Not now") { dismiss() } }
+                }
             }
         }
     }
@@ -62,15 +69,28 @@ struct ClaudeSetupView: View {
                 Label("Open the Claude Console", systemImage: "arrow.up.right.square")
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.bordered)
-            .tint(Theme.accent)
+            .buttonStyle(.tolstoySecondary)
 
-            SecureField("Paste your key (starts with sk-ant-)", text: $keyInput)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .padding(12)
-                .frame(minHeight: 44)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            HStack(spacing: Spacing.s) {
+                SecureField("Your key starts with sk-ant-", text: $keyInput)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding(12)
+                    .frame(minHeight: 44)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                // PasteButton reads the clipboard only when tapped, without the paste prompt.
+                PasteButton(payloadType: String.self) { strings in
+                    if let first = strings.first { keyInput = first.trimmingCharacters(in: .whitespacesAndNewlines) }
+                }
+                .labelStyle(.titleOnly)
+                .buttonBorderShape(.capsule)
+                .tint(Theme.accent)
+            }
+            if let shown = Self.lastFour(keyInput) {
+                Text("Key ending \(shown)")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(Theme.secondary)
+            }
             if saveFailed {
                 Label("The key couldn't be saved. Try again, or restart your iPhone if it keeps failing.", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(Theme.warning)
@@ -81,7 +101,7 @@ struct ClaudeSetupView: View {
             } label: {
                 Text("Save key").frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
+            .buttonStyle(.tolstoyPrimary)
             .disabled(keyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Text("The key is kept in this iPhone's Keychain and sent only to Anthropic.")
                 .font(.footnote)
@@ -117,6 +137,13 @@ struct ClaudeSetupView: View {
         if settings.sendsToAnthropic { dismiss() } else { step = .permission }
     }
 
+    /// The last four characters of a pasted key, so the reader can check it's the right one without showing it.
+    static func lastFour(_ key: String) -> String? {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 12 else { return nil }
+        return "…" + String(trimmed.suffix(4))
+    }
+
     // MARK: Permission
 
     private var permissionPage: some View {
@@ -125,33 +152,72 @@ struct ClaudeSetupView: View {
                 .font(.title2.weight(.bold))
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text("Claude features send material to Anthropic, the company that makes Claude, using your key. Only what each one needs is sent, and only when you use it:")
+            Text("To turn pages into text, Tolstoy sends images of them to Anthropic, the company that makes Claude, using your key. Other Claude features send only what each one needs, and only when you use it.")
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(Self.whatIsSent, id: \.self) { line in
-                    Label(line, systemImage: "arrow.up.circle")
-                        .foregroundStyle(Theme.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+            DisclosureGroup(isExpanded: $showsList) {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Self.whatIsSent, id: \.self) { line in
+                        Label(line, systemImage: "arrow.up.circle")
+                            .foregroundStyle(Theme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .padding(.top, Spacing.s)
+            } label: {
+                Text("What each feature sends")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(minHeight: 44)
+            }
+            .tint(Theme.accent)
+            if let keyProblem {
+                Label(keyProblem, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Theme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Text("Anthropic uses it to answer. Your books, notes, listening and reading stay on this iPhone. You can turn this off at any time in Settings.")
                 .foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button {
-                settings.sendsToAnthropic = true
-                dismiss()
+                allowAndCheck()
             } label: {
-                Text("Allow").frame(maxWidth: .infinity, minHeight: 44)
+                Group {
+                    if checking { ProgressView().tint(Theme.ground) } else { Text(keyProblem == nil ? "Allow" : "Try again") }
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
+            .buttonStyle(.tolstoyPrimary)
+            .disabled(checking)
+            if keyProblem != nil {
+                Button("Change key") { keyProblem = nil; step = .key }
+                    .buttonStyle(.tolstoyQuiet)
+                    .frame(maxWidth: .infinity)
+            }
             Button {
                 dismiss()
             } label: {
                 Text("Not now").frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.bordered)
-            .tint(Theme.accent)
+            .buttonStyle(.tolstoySecondary)
+        }
+    }
+
+    /// Allow, then test the key once (the test itself goes to Anthropic, so it runs only after Allow).
+    private func allowAndCheck() {
+        settings.sendsToAnthropic = true
+        guard let key = Keychain.readAPIKey() else { dismiss(); return }
+        checking = true
+        Task { @MainActor in
+            let result = await ClaudeTranscriber.checkKey(key)
+            checking = false
+            if result == .works {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                dismiss()
+            } else {
+                keyProblem = result.message
+                AccessibilityNotification.Announcement("Key test failed. \(result.message)").post()
+            }
         }
     }
 

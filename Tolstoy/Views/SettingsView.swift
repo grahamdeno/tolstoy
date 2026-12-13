@@ -374,7 +374,7 @@ extension SettingsView {
             Button("Cancel", role: .cancel) {}
         } message: { found in
             if let marker = found.marker {
-                Text("It's from \(marker.date.formatted(date: .abbreviated, time: .shortened)) and has \(marker.books) items. Nothing has been changed, and this folder isn't used for backups until you choose.")
+                Text("It's from \(marker.date.formatted(date: .abbreviated, time: .shortened)) and has \(Plural.count(marker.books, "title", "titles")). Nothing has been changed, and this folder isn't used for backups until you choose.")
             } else {
                 Text("It holds backed-up books, but its details aren't available yet. If it's in iCloud Drive, open it in Files to download it first. Nothing has been changed.")
             }
@@ -402,7 +402,7 @@ extension SettingsView {
             Button("Restore") { restore(candidate) }
             Button("Cancel", role: .cancel) {}
         } message: { candidate in
-            Text("The backup from \(candidate.marker.date.formatted(date: .abbreviated, time: .shortened)) has \(candidate.marker.books) items. Your current library is set aside on this iPhone, not deleted. Your Claude key isn't in backups, so you may need to paste it again.")
+            Text("The backup from \(candidate.marker.date.formatted(date: .abbreviated, time: .shortened)) has \(Plural.count(candidate.marker.books, "title", "titles")). Your current library is set aside on this iPhone, not deleted. Your Claude key isn't in backups, so you may need to paste it again.")
         }
         .alert("Restore", isPresented: Binding(get: { restoreMessage != nil }, set: { if !$0 { restoreMessage = nil } })) {
             Button("OK", role: .cancel) {}

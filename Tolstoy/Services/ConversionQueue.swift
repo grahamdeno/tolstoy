@@ -29,6 +29,16 @@ final class ConversionQueue {
     /// Books waiting their turn, in the order they were added.
     private(set) var waiting: [UUID] = []
 
+    /// For a book converted as a trial ("Convert the first 20 pages"): how many more pages to convert before stopping.
+    /// Not saved; converting the rest later has no limit.
+    private(set) var pagesLeftInTrial: [UUID: Int] = [:]
+
+    /// Converts only the next `pages` pages of this book, then stops.
+    func startTrial(bookID: UUID, pages: Int) {
+        start(bookID: bookID)
+        pagesLeftInTrial[bookID] = max(1, pages)
+    }
+
     var isRunning: Bool { task != nil }
 
     func isConverting(_ bookID: UUID) -> Bool { activeBookID == bookID }
@@ -38,6 +48,8 @@ final class ConversionQueue {
     /// Converts this book now, or after the books already in line.
     func start(bookID: UUID) {
         pausedByBackground = false
+        // Asking to convert again lifts any earlier trial limit.
+        pagesLeftInTrial[bookID] = nil
         library.resetFailures(bookID: bookID)
         if errorBookID == bookID { clearError() }
         enqueue([bookID])
@@ -160,7 +172,9 @@ final class ConversionQueue {
 
         while !Task.isCancelled {
             guard let book = library.book(id: bookID) else { return true }
-            guard let index = library.nextPageToWork(on: book) else { return true }
+            guard let index = library.nextPageToWork(on: book) else { pagesLeftInTrial[bookID] = nil; return true }
+            // A trial stops after its pages; the rest of the book waits until the reader asks for it.
+            if let left = pagesLeftInTrial[bookID], left <= 0 { pagesLeftInTrial[bookID] = nil; return true }
             // Permission turned off while converting: stop before sending another page.
             guard settings.sendsToAnthropic else { return false }
 
@@ -204,6 +218,7 @@ final class ConversionQueue {
                     return false
                 }
                 lastPageError = nil
+                if let left = pagesLeftInTrial[bookID] { pagesLeftInTrial[bookID] = left - 1 }
             } catch is CancellationError {
                 // Removed book: carry on with the line. Pause: stop() already emptied it. Background: finish() keeps it.
                 return true

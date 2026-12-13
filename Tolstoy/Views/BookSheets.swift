@@ -13,7 +13,7 @@ extension PlayerSheet {
     /// Short sheets open at half height, so the player still shows above them.
     private var isShort: Bool {
         switch self {
-        case .timer, .voice, .details, .log, .rank, .pair: return true
+        case .timer, .speed, .voice, .details, .log, .rank, .pair: return true
         default: return false
         }
     }
@@ -24,7 +24,8 @@ extension PlayerSheet {
         case .contents: ContentsSheet(bookID: bookID)
         case .notes: NotesView(bookID: bookID)
         case .story: StorySoFarSheet(bookID: bookID)
-        case .timer: ListeningSheet()
+        case .timer: ListeningSheet(focus: .timer)
+        case .speed: ListeningSheet(focus: .speed)
         case .voice: VoiceSheet()
         case .shadow: ShadowStudyView(bookID: bookID)
         case .reading: ReadingControls()
@@ -130,6 +131,12 @@ struct BookActionAlerts: ViewModifier {
     @Environment(SpeechPlayer.self) private var player
     @Environment(\.claudeAccess) private var claudeAccess
 
+    private var deleteTitle: String {
+        if library.isAudio(bookID) { return "Delete this audiobook?" }
+        if let book = library.book(id: bookID), library.kind(of: book) == .document { return "Delete this document?" }
+        return "Delete this book?"
+    }
+
     func body(content: Content) -> some View {
         content
             .onChange(of: confirmReconvert) { _, asked in
@@ -138,7 +145,7 @@ struct BookActionAlerts: ViewModifier {
                 confirmReconvert = false
                 claudeAccess(.convert([bookID], now: true, again: true))
             }
-            .alert("Delete this item?", isPresented: $confirmDelete) {
+            .alert(deleteTitle, isPresented: $confirmDelete) {
                 Button("Delete", role: .destructive) {
                     conversion.remove(bookID: bookID)
                     if player.isActive(for: bookID) { player.stop() }

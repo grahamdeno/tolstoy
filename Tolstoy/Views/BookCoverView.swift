@@ -20,11 +20,11 @@ struct BookCover: View {
             }
         }
         .frame(width: width, height: (width * 1.444).rounded())
-        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.cover(width: width), style: .continuous))
         .overlay(alignment: .leading) {
             Rectangle()
                 .fill(Color(red: 0.12, green: 0.08, blue: 0.05).opacity(0.35))
-                .frame(width: 6)
+                .frame(width: max(3, width * 0.06))
         }
         .shadow(color: Color(red: 0.12, green: 0.08, blue: 0.05).opacity(0.18), radius: 4, y: 2)
         .accessibilityHidden(true)
@@ -46,7 +46,7 @@ private struct ClothCover: View {
                     .padding(.top, 12)
                 Spacer()
                 Text(CoverCloth.monogram(for: title))
-                    .font(.system(size: 28, weight: .semibold, design: .serif))
+                    .font(.system(size: max(14, width * 0.36), weight: .semibold, design: .serif))
                     .foregroundStyle(cloth.foil.color)
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)

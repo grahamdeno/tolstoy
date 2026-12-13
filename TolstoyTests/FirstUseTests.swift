@@ -103,7 +103,7 @@ final class ConvertCostTests: XCTestCase {
 
     func testConfirmationWording() {
         XCTAssertEqual(ConvertAsk.title(books: 1, pages: 312, again: false), "Convert 312 pages?")
-        XCTAssertEqual(ConvertAsk.title(books: 3, pages: 812, again: false), "Convert 3 items, 812 pages?")
+        XCTAssertEqual(ConvertAsk.title(books: 3, pages: 812, again: false), "Convert 3 books, 812 pages?")
         XCTAssertEqual(ConvertAsk.title(books: 1, pages: 1, again: true), "Convert all 1 page again?")
         let message = ConvertAsk.message(pages: 100, model: .economical, again: false)
         XCTAssertTrue(message.contains("less than 10 cents"))

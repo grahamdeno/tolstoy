@@ -28,7 +28,7 @@ enum Backup {
             case .emptyLibrary: return "Your library is empty, so there's nothing to back up. An existing backup is left as it is."
             case .unreadableLibrary: return "Tolstoy couldn't read your library's files, so the backup was left as it is."
             case .incomplete(let found, let expected):
-                return "The backup has \(found) of its \(expected) items on this iPhone. If it's in iCloud Drive, open the folder in Files to download it, then try again."
+                return "The backup has \(found) of its \(expected) files on this iPhone. If it's in iCloud Drive, open the folder in Files to download it, then try again."
             }
         }
     }

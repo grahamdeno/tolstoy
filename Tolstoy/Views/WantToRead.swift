@@ -37,6 +37,7 @@ struct WantableCover: View {
     @Environment(Library.self) private var library
     @Environment(ConversionQueue.self) private var conversion
     @Environment(SpeechPlayer.self) private var player
+    @Environment(\.coverZoom) private var coverZoom
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -49,6 +50,7 @@ struct WantableCover: View {
                     playing: player.isActive(for: book.id) && player.isPlaying
                 )
                 .frame(width: width)
+                .coverZoomSource(book.id, in: coverZoom)
             }
             .buttonStyle(.plain)
             WantButton(bookID: book.id) { rank(book) }
@@ -147,14 +149,13 @@ struct WantRankView: View {
                     } label: {
                         Text("Yes, this one").frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
+                    .buttonStyle(.tolstoyPrimary)
                     Button {
                         dismiss()
                     } label: {
                         Text("No, leave it at number \(rank)").frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .buttonStyle(.bordered)
-                    .tint(Theme.accent)
+                    .buttonStyle(.tolstoySecondary)
                 }
             }
         }
@@ -194,7 +195,7 @@ struct WantRankView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Button { dismiss() } label: { Text("Done").frame(maxWidth: .infinity, minHeight: 44) }
-                .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
+                .buttonStyle(.tolstoyPrimary)
         }
     }
 }

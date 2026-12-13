@@ -95,12 +95,14 @@ struct MiniPlayer: View {
 
             Button { player.toggle(bookID: book.id) } label: {
                 Image(systemName: playing ? "pause.fill" : "play.fill")
+                    .contentTransition(.symbolEffect(.replace))
                     .font(.body.weight(.bold))
                     .foregroundStyle(Theme.ground)
                     .frame(width: 44, height: 44)
                     .background(Theme.ink, in: Circle())
             }
             .disabled(book.convertedCount == 0)
+            .sensoryFeedback(.impact(weight: .light), trigger: playing)
             .accessibilityLabel(playing ? "Pause" : "Listen")
 
             if canTalk { talkButton }
@@ -115,20 +117,20 @@ struct MiniPlayer: View {
 
     private var talkButton: some View {
         Button(action: talk) {
-            Text("Talk")
+            Text("Ask")
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
                 .background(Theme.accent, in: Capsule())
         }
-        .accessibilityLabel("Talk about this part")
+        .accessibilityLabel("Ask about this part")
     }
 }
 
 /// Which sheet the player has open.
 enum PlayerSheet: String, Identifiable {
-    case contents, notes, story, timer, voice, shadow, reading, details, log, find, rank, pair
+    case contents, notes, story, timer, speed, voice, shadow, reading, details, log, find, rank, pair
     var id: String { rawValue }
 }
 
@@ -149,6 +151,8 @@ struct PlayerView: View {
     @State private var sheet: PlayerSheet?
     @State private var chatOpen: ChatOpening?
     @State private var saved = false
+    /// Cleared once the listener picks a place or closes the offer.
+    @State private var dozedHandled = false
     @State private var scrub: Double?
     @State private var confirmReconvert = false
     @State private var confirmDelete = false
@@ -189,7 +193,7 @@ struct PlayerView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     topBar(book)
-                    BookCover(title: book.title, pdfURL: library.pdfURL(for: bookID), width: 190)
+                    BookCover(title: book.title, pdfURL: library.pdfURL(for: bookID), width: 150)
                         .shadow(color: .black.opacity(0.45), radius: 24, y: 14)
                         .padding(.top, 4)
 
@@ -232,7 +236,10 @@ struct PlayerView: View {
                         }
                     }
 
-                    pills
+                    if audio == nil, !dozedHandled, !(active && player.isPlaying),
+                       let dozed = DozedOff.find(in: library.listenLog(for: bookID)) {
+                        dozedCard(dozed, book: book)
+                    }
                     if let audio {
                         audioScrubber(audio)
                     } else {
@@ -303,45 +310,6 @@ struct PlayerView: View {
         .padding(.top, 8)
     }
 
-    private var pills: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { pillSet }
-            VStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    pill(systemImage: "list.bullet", label: "Contents") { sheet = .contents }
-                    pill(text: "Notes") { sheet = .notes }
-                }
-                HStack(spacing: 8) {
-                    pill(text: "Details") { sheet = .details }
-                    pill(text: "Listen log") { sheet = .log }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var pillSet: some View {
-        pill(systemImage: "list.bullet", label: "Contents") { sheet = .contents }
-        pill(text: "Notes") { sheet = .notes }
-        pill(text: "Details") { sheet = .details }
-        pill(text: "Listen log") { sheet = .log }
-    }
-
-    private func pill(systemImage: String? = nil, text: String? = nil, label: String? = nil,
-                      action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Group {
-                if let systemImage { Image(systemName: systemImage) } else { Text(text ?? "") }
-            }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 14)
-            .frame(minWidth: 48, minHeight: 44)
-            .overlay(Capsule().stroke(Theme.secondary.opacity(0.6), lineWidth: 1.5))
-        }
-        .accessibilityLabel(label ?? text ?? "")
-    }
-
     private func scrubber(_ book: Book, here: ReadingPosition, layout: [(page: Int, count: Int)],
                           times: (unitDone: Double, unitLeft: Double, bookLeft: Double)) -> some View {
         let count = layout.reduce(0) { $0 + $1.count }
@@ -390,12 +358,14 @@ struct PlayerView: View {
             Spacer()
             Button { player.toggle(bookID: bookID) } label: {
                 Image(systemName: active && player.isPlaying ? "pause.fill" : "play.fill")
+                    .contentTransition(.symbolEffect(.replace))
                     .font(.system(size: 32, weight: .bold))
                     .foregroundStyle(Theme.ground)
                     .frame(width: 84, height: 84)
                     .background(Theme.ink, in: Circle())
             }
             .disabled(book.convertedCount == 0)
+            .sensoryFeedback(.impact(weight: .medium), trigger: active && player.isPlaying)
             .accessibilityLabel(active && player.isPlaying ? "Pause" : "Listen")
             Spacer()
             iconButton(audio == nil ? "goforward" : "goforward.15", size: 30,
@@ -419,18 +389,75 @@ struct PlayerView: View {
         .accessibilityLabel(label)
     }
 
+    /// After the sleep timer: start from where it stopped, where the listener last touched, or the chapter.
+    private func dozedCard(_ dozed: DozedOff, book: Book) -> some View {
+        let chapterStart = library.section(for: bookID, page: dozed.lastTouched?.page ?? dozed.stopped.page)
+            .map { ReadingPosition(page: $0.section.pages.lowerBound, chunk: 0) }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("You dozed off?")
+                    .font(.headline)
+                    .foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button { withAnimation { dozedHandled = true } } label: {
+                    Image(systemName: "xmark").frame(width: 44, height: 44)
+                }
+                .foregroundStyle(Theme.secondary)
+                .accessibilityLabel("Close")
+            }
+            Text("The sleep timer stopped the book \(dozed.stoppedAt.formatted(.relative(presentation: .named))). Pick up from:")
+                .font(.subheadline)
+                .foregroundStyle(Theme.secondary)
+            if let touched = dozed.lastTouched {
+                dozedChoice("Where you last pressed play", touched)
+            }
+            dozedChoice("Where the timer stopped", dozed.stopped)
+            if let chapterStart, chapterStart != dozed.stopped, chapterStart != dozed.lastTouched {
+                dozedChoice("The start of the \(library.sectionWord(for: bookID))", chapterStart)
+            }
+        }
+        .padding(Spacing.l)
+        .chrome()
+    }
+
+    private func dozedChoice(_ title: String, _ place: ReadingPosition) -> some View {
+        Button(title) {
+            library.setPosition(bookID: bookID, position: place)
+            withAnimation { dozedHandled = true }
+            player.play(bookID: bookID, from: place)
+        }
+        .buttonStyle(.tolstoySecondary)
+    }
+
+    /// One row for everything else: Speed, Timer, Contents, Save and More. Each opens one thing.
     private func bottomRow(_ book: Book) -> some View {
         HStack(alignment: .top, spacing: 4) {
-            bottomButton(title: "Speed", value: AppSettings.speedLabel(settings.speedMultiplier)) { sheet = .timer }
-            if audio == nil {
-                bottomButton(title: "Voice", systemImage: "waveform") { sheet = .voice }
-                bottomButton(title: "Talk", systemImage: "bubble.left.and.bubble.right", highlighted: true) {
-                    chatOpen = ChatOpening(position: position(book), quote: nil)
+            bottomButton(title: "Speed", value: AppSettings.speedLabel(settings.speedMultiplier)) { sheet = .speed }
+            bottomButton(title: timerTitle, systemImage: "moon.zzz", highlighted: player.sleepTimer != .off) { sheet = .timer }
+            bottomButton(title: "Contents", systemImage: "list.bullet") { sheet = .contents }
+            bottomButton(title: saved ? "Saved" : "Save", systemImage: saved ? "checkmark" : "plus.circle") { saveMoment(book) }
+            Menu {
+                Button("Notes", systemImage: "note.text") { sheet = .notes }
+                if audio == nil {
+                    Button("Ask about this", systemImage: "bubble.left.and.bubble.right") {
+                        chatOpen = ChatOpening(position: position(book), quote: nil)
+                    }
+                    Button("Voice", systemImage: "waveform") { sheet = .voice }
                 }
+                Button("Listen log", systemImage: "clock.arrow.circlepath") { sheet = .log }
+                Button("Details", systemImage: "info.circle") { sheet = .details }
+            } label: {
+                VStack(spacing: 4) {
+                    Image(systemName: "ellipsis.circle").font(.title3)
+                    Text("More").font(.caption)
+                }
+                .foregroundStyle(Theme.ink)
+                .frame(maxWidth: .infinity, minHeight: 56)
             }
-            bottomButton(title: timerTitle, systemImage: "timer", highlighted: player.sleepTimer != .off) { sheet = .timer }
-            bottomButton(title: "Save", systemImage: "bookmark") { saveMoment(book) }
+            .accessibilityLabel("More")
         }
+        .accessibilityShowsLargeContentViewer()
         .padding(.top, 4)
     }
 
@@ -454,6 +481,10 @@ struct PlayerView: View {
             .frame(maxWidth: .infinity, minHeight: 56)
         }
         .accessibilityLabel(value.map { "\(title), \($0)" } ?? title)
+        .accessibilityShowsLargeContentViewer {
+            Image(systemName: systemImage ?? "speedometer")
+            Text(value.map { "\(title) \($0)" } ?? title)
+        }
     }
 
     // MARK: Actions
@@ -522,6 +553,7 @@ struct PlayerView: View {
         let text = library.passage(bookID: bookID, at: here) ?? ""
         library.addNote(ReadingNote(kind: .moment, position: here, text: text), to: bookID)
         withAnimation { saved = true }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
         UIAccessibility.post(notification: .announcement, argument: "Saved to notes")
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_800_000_000)
@@ -550,10 +582,10 @@ private struct LiveSentence: View {
             Button(action: open) {
                 VStack(spacing: 6) {
                     Text(text)
-                        .font(.system(.callout, design: .serif))
-                        .foregroundStyle(Theme.ink.opacity(0.9))
+                        .font(.system(.title3, design: .serif))
+                        .foregroundStyle(Theme.ink.opacity(0.95))
                         .multilineTextAlignment(.center)
-                        .lineLimit(4)
+                        .lineLimit(5)
                     Text("Read along")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.accent)
