@@ -152,6 +152,7 @@ struct PlayerView: View {
     /// Cleared once the listener picks a place or closes the offer.
     @State private var dozedHandled = false
     @State private var nightGlass = false
+    @State private var followPages = false
     @State private var choosingVoice = false
     @State private var nightGlassAfterSheet = false
     @State private var scrub: Double?
@@ -237,6 +238,16 @@ struct PlayerView: View {
                             .tint(Theme.ink)
                             .accessibilityHint("Opens the ebook in the same chapter, at about the same point.")
                         }
+                        // A paired scanned PDF: follow the narrator word by word on the real pages.
+                        if audio != nil, let textID = library.pairedText(forAudio: bookID), !library.isEPUB(textID) {
+                            Button { followPages = true } label: {
+                                Label("Follow on the page", systemImage: "doc.viewfinder")
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(minHeight: 44)
+                            }
+                            .tint(Theme.ink)
+                            .accessibilityHint("Shows the printed pages with the narrator's words lit up.")
+                        }
                         if active, let notice = player.notice {
                             Text(notice)
                                 .font(.footnote)
@@ -303,6 +314,9 @@ struct PlayerView: View {
             if nightGlassAfterSheet { nightGlassAfterSheet = false; nightGlass = true }
         }) { which in which.view(bookID: bookID, clouds: true) }
         .fullScreenCover(isPresented: $nightGlass) { NightGlassView(bookID: bookID) }
+        .fullScreenCover(isPresented: $followPages) {
+            if let textID = library.pairedText(forAudio: bookID) { PalimpsestView(bookID: textID).claudeAccessGate() }
+        }
         .sheet(isPresented: $choosingVoice, onDismiss: { settings.markTipShown("chooseVoice") }) {
             VoiceSheet(firstListen: true, sampleText: library.passage(bookID: bookID, at: book.position))
                 .presentationDetents([.medium, .large])

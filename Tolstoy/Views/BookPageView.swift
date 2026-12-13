@@ -9,6 +9,7 @@ struct BookPageView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(ConversionQueue.self) private var conversion
     @Environment(SpeechPlayer.self) private var player
+    @Environment(OnDeviceQueue.self) private var onDevice
     @Environment(\.claudeAccess) private var claudeAccess
 
     /// The book the full player is open on (the narrator's audiobook when that's what's playing).
@@ -91,6 +92,9 @@ struct BookPageView: View {
 
                     if !book.isFullyConverted || conversion.isConverting(bookID) {
                         conversionCard(book)
+                    }
+                    if !library.onPhone(for: bookID).read.isEmpty, !conversion.isConverting(bookID) {
+                        onPhoneCard(book)
                     }
 
                     if book.convertedCount > 0 {
@@ -236,12 +240,49 @@ struct BookPageView: View {
                 Button("Convert after the current book") { claudeAccess(.convert([bookID], now: false)) }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
+            } else if onDevice.isReading(bookID) {
+                Label("Reading pages on your iPhone, free…", systemImage: "iphone")
+                    .font(.subheadline).foregroundStyle(Theme.ink)
+                Button("Stop") { onDevice.stop(bookID: bookID) }.buttonStyle(.tolstoyQuiet)
             } else {
-                Button(book.convertedCount == 0 ? "Convert pages" : "Continue converting") {
+                if !library.isEPUB(bookID) {
+                    Button("Read on iPhone, free") { onDevice.read(bookID: bookID) }
+                        .buttonStyle(.tolstoyPrimary)
+                }
+                Button(book.convertedCount == 0 ? "Convert with Claude" : "Continue with Claude") {
                     claudeAccess(.convert([bookID], now: true))
+                }
+                .buttonStyle(.tolstoySecondary)
+                if !library.isEPUB(bookID) {
+                    Text("Your iPhone reads clean, modern pages well. Claude is more accurate for old type, columns and footnotes.")
+                        .font(.footnote).foregroundStyle(Theme.secondary)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    /// After reading on the iPhone: how it went, and the Claude upgrade for the hard pages or the whole book.
+    private func onPhoneCard(_ book: Book) -> some View {
+        let record = library.onPhone(for: bookID)
+        let unsure = record.unsure.filter { record.read.contains($0) }
+        return VStack(alignment: .leading, spacing: 10) {
+            Label("\(Plural.count(record.read.count, "page", "pages")) read on your iPhone, free", systemImage: "iphone")
+                .font(.headline).foregroundStyle(Theme.ink)
+            if !unsure.isEmpty {
+                Text("\(Plural.count(unsure.count, "page was", "pages were")) hard to read.")
+                    .font(.subheadline).foregroundStyle(Theme.ink)
+                Button("Convert \(Plural.count(unsure.count, "hard page", "hard pages")) with Claude · about \(ConvertCost.label(ConvertCost.estimate(pages: unsure.count, model: settings.model)))") {
+                    claudeAccess(.use(.convertPage) { conversion.startPagesAgain(bookID: bookID, pages: Set(unsure)) })
                 }
                 .buttonStyle(.tolstoyPrimary)
             }
+            Button("Convert the whole book with Claude") { claudeAccess(.convert([bookID], now: true, again: true)) }
+                .buttonStyle(.tolstoySecondary)
+            Text("Claude is more accurate for old type, columns, footnotes and pictures. Each page keeps the iPhone's text until Claude's arrives.")
+                .font(.footnote).foregroundStyle(Theme.secondary)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

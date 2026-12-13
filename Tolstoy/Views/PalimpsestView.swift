@@ -10,6 +10,18 @@ struct PalimpsestView: View {
     @Environment(SpeechPlayer.self) private var player
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(NarrationSync.self) private var narration
+
+    /// The paired audiobook, when its narrator is playing: the pages follow the narrator.
+    private var narratorID: UUID? {
+        guard let audio = library.pairedAudio(forText: bookID), player.isActive(for: audio), player.isNarrating else { return nil }
+        return audio
+    }
+
+    private var narratorChapter: Int? {
+        guard let audio = narratorID, let info = library.audioInfo(for: audio) else { return nil }
+        return info.chapter(at: player.narratorTime)
+    }
 
     var body: some View {
         NavigationStack {
@@ -18,7 +30,7 @@ struct PalimpsestView: View {
                     ScrollView {
                         LazyVStack(spacing: Spacing.xl) {
                             ForEach(0..<book.pageCount, id: \.self) { index in
-                                PalimpsestPage(bookID: bookID, index: index)
+                                PalimpsestPage(bookID: bookID, index: index, narrated: narratorID != nil)
                                     .id(index)
                             }
                         }
@@ -31,7 +43,21 @@ struct PalimpsestView: View {
                         }
                     }
                     .onAppear { proxy.scrollTo(currentPage(book), anchor: .top) }
+                    .task(id: narratorID) {
+                        // Follow the narrator: work out this chapter and the next, and keep the spoken page in view.
+                        var shown: Int?
+                        while !Task.isCancelled, let audio = narratorID, let chapter = narratorChapter {
+                            narration.prepare(audioID: audio, chapter: chapter)
+                            narration.prepare(audioID: audio, chapter: chapter + 1)
+                            if let spot = narration.map(audioID: audio, chapter: chapter)?.word(at: player.narratorTime), spot.page != shown {
+                                shown = spot.page
+                                withAnimation(reduceMotion ? nil : .easeInOut) { proxy.scrollTo(spot.page, anchor: .top) }
+                            }
+                            try? await Task.sleep(nanoseconds: 1_000_000_000)
+                        }
+                    }
                 }
+                .safeAreaInset(edge: .top) { narrationStatus }
                 .navigationTitle("The printed pages")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarColorScheme(.dark, for: .navigationBar)
@@ -42,8 +68,33 @@ struct PalimpsestView: View {
         }
     }
 
+    /// While the narrator's words are being worked out (or if they can't be), a plain line says so.
+    @ViewBuilder
+    private var narrationStatus: some View {
+        if let audio = narratorID, let chapter = narratorChapter {
+            let message: String? = {
+                switch narration.status(audioID: audio, chapter: chapter) {
+                case .readingPages: return "Reading this chapter's pages on your iPhone…"
+                case .listening: return "Matching the narrator to the page…"
+                case .unavailable(let why): return why
+                case .idle, .ready: return nil
+                }
+            }()
+            if let message {
+                Text(message)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(.black.opacity(0.78), in: Capsule())
+                    .padding(.top, 6)
+            }
+        }
+    }
+
     private func currentPage(_ book: Book) -> Int {
-        player.isActive(for: bookID) ? player.position.page : book.position.page
+        if let audio = narratorID, let chapter = narratorChapter,
+           let spot = narration.map(audioID: audio, chapter: chapter)?.word(at: player.narratorTime) { return spot.page }
+        return player.isActive(for: bookID) ? player.position.page : book.position.page
     }
 }
 
@@ -51,10 +102,13 @@ struct PalimpsestView: View {
 private struct PalimpsestPage: View {
     let bookID: UUID
     let index: Int
+    /// Following a narrator: the print shows, and the spoken word glows on it.
+    var narrated = false
 
     @Environment(Library.self) private var library
     @Environment(SpeechPlayer.self) private var player
     @Environment(ConversionQueue.self) private var conversion
+    @Environment(NarrationSync.self) private var narration
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scan: UIImage?
     @State private var aside = false
@@ -125,7 +179,13 @@ private struct PalimpsestPage: View {
         .task(id: index) {
             scan = await ScanRenderer.shared.image(url: library.pdfURL(for: bookID), page: index)
         }
-        .onAppear { chunks = text.map { TextChunker.chunks(from: $0) } ?? [] }
+        .onAppear {
+            chunks = text.map { TextChunker.chunks(from: $0) } ?? []
+            if narrated, text != nil { aside = true; library.findAnchors(for: bookID, page: index) }
+        }
+        .onChange(of: narrated) { _, on in
+            if on, text != nil { withAnimation { aside = true }; library.findAnchors(for: bookID, page: index) }
+        }
         .onChange(of: text) { _, new in chunks = new.map { TextChunker.chunks(from: $0) } ?? [] }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Page \(index + 1)")
@@ -166,7 +226,19 @@ private struct PalimpsestPage: View {
                     .background(.black.opacity(0.7), in: Capsule())
                     .padding(10)
             }
-            if aside, let anchors = library.anchors(for: bookID, page: index), let glow = currentGlow(anchors) {
+            if aside, narrated, let anchors = library.anchors(for: bookID, page: index) {
+                // The narrator's word, refreshed several times a second.
+                TimelineView(.periodic(from: .now, by: 0.2)) { _ in
+                    if let glow = narratorGlow(anchors) {
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(PlayerStyle.indigoLight.color.opacity(glow.exact ? 0.35 : 0.18))
+                            .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.black.opacity(0.6), lineWidth: 1))
+                            .frame(width: glow.rect.width * width + 4, height: glow.rect.height * height + 4)
+                            .offset(x: glow.rect.minX * width - 2, y: glow.rect.minY * height - 2)
+                            .allowsHitTesting(false)
+                    }
+                }
+            } else if aside, let anchors = library.anchors(for: bookID, page: index), let glow = currentGlow(anchors) {
                 RoundedRectangle(cornerRadius: 3)
                     .fill(PlayerStyle.indigoLight.color.opacity(glow.exact ? 0.35 : 0.18))
                     .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.black.opacity(0.6), lineWidth: 1))
@@ -185,6 +257,14 @@ private struct PalimpsestPage: View {
             Haptics.tap()
             player.play(bookID: bookID, from: ReadingPosition(page: index, chunk: hit.chunk), atCharacter: offset)
         }
+    }
+
+    /// The narrator's word on this page, from the matched narration.
+    private func narratorGlow(_ anchors: PageAnchors) -> (rect: CGRect, exact: Bool)? {
+        guard let audio = library.pairedAudio(forText: bookID), let info = library.audioInfo(for: audio) else { return nil }
+        let time = player.narratorTime
+        guard let spot = narration.map(audioID: audio, chapter: info.chapter(at: time))?.word(at: time), spot.page == index else { return nil }
+        return anchors.glow(word: spot.word)
     }
 
     /// The spoken word's glow, when this page is the one being read.

@@ -693,6 +693,33 @@ final class Library {
         try? store.saveStorySoFar(recap, for: bookID)
     }
 
+    // MARK: Read on iPhone
+
+    @ObservationIgnored private var onPhoneCache: [UUID: OnPhonePages] = [:]
+
+    func onPhone(for bookID: UUID) -> OnPhonePages {
+        _ = anchorsVersion
+        if let hit = onPhoneCache[bookID] { return hit }
+        let loaded = store.loadOnPhone(for: bookID)
+        onPhoneCache[bookID] = loaded
+        return loaded
+    }
+
+    /// Saves a page read on the iPhone, with its word boxes, unless it got text meanwhile (Claude's text wins).
+    func savePageReadOnPhone(bookID: UUID, index: Int, page: OnDeviceReader.Page) {
+        guard let book = book(id: bookID), book.pages[safe: index]?.text == nil else { return }
+        guard setPageText(bookID: bookID, index: index, text: page.text) else { return }
+        try? store.saveAnchors(page.anchors, for: bookID, page: index)
+        anchorCache["\(bookID)#\(index)"] = page.anchors
+        anchorMisses.remove("\(bookID)#\(index)")
+        var record = onPhone(for: bookID)
+        record.read.insert(index)
+        if page.confidence < OnDeviceReader.unsureBelow { record.unsure.insert(index) } else { record.unsure.remove(index) }
+        onPhoneCache[bookID] = record
+        try? store.saveOnPhone(record, for: bookID)
+        anchorsVersion += 1
+    }
+
     // MARK: Anchor
 
     @ObservationIgnored private var anchorCache: [String: PageAnchors] = [:]
@@ -1094,6 +1121,14 @@ final class Library {
     @discardableResult
     func setPageText(bookID: UUID, index: Int, text: String) -> Bool {
         pagesAgain[bookID]?.remove(index)
+        if var record = onPhoneCache[bookID] ?? Optional(store.loadOnPhone(for: bookID)), record.read.contains(index),
+           book(id: bookID)?.pages[safe: index]?.text != nil {
+            // Claude's text replaces the iPhone's reading of this page.
+            record.read.remove(index)
+            record.unsure.remove(index)
+            onPhoneCache[bookID] = record
+            try? store.saveOnPhone(record, for: bookID)
+        }
         let oldText = book(id: bookID)?.pages[safe: index]?.text
         // New text for a page: its word boxes no longer line up, so they're worked out again when next shown.
         if oldText != nil, !isEPUB(bookID) {

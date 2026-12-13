@@ -342,6 +342,40 @@ struct BookStore {
     func recapURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("recap.json") }
     func moodURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("mood.json") }
     func sittingsURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("sittings.json") }
+    func onPhoneURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("onphone.json") }
+    func narrationURL(for id: UUID, chapter: Int) -> URL {
+        folder(for: id).appendingPathComponent("narration").appendingPathComponent("\(chapter).json")
+    }
+
+    /// One chapter of the narrator matched to the printed page. A damaged file is set aside (never deleted).
+    func loadNarration(for id: UUID, chapter: Int) -> NarrationMap? {
+        let url = narrationURL(for: id, chapter: chapter)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        if let map = try? decoder.decode(NarrationMap.self, from: data) { return map }
+        try? FileManager.default.moveItem(at: url, to: url.deletingPathExtension().appendingPathExtension("damaged-\(UUID().uuidString.prefix(8)).json"))
+        return nil
+    }
+
+    func saveNarration(_ map: NarrationMap, for id: UUID, chapter: Int) throws {
+        guard FileManager.default.fileExists(atPath: folder(for: id).path) else { return }
+        let url = narrationURL(for: id, chapter: chapter)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try encoder.encode(map).write(to: url, options: [.atomic])
+    }
+
+    /// Pages read on the iPhone. A damaged file is set aside (never deleted).
+    func loadOnPhone(for id: UUID) -> OnPhonePages {
+        let url = onPhoneURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return OnPhonePages() }
+        if let pages = try? decoder.decode(OnPhonePages.self, from: data) { return pages }
+        try? FileManager.default.moveItem(at: url, to: folder(for: id).appendingPathComponent("onphone.damaged-\(UUID().uuidString.prefix(8)).json"))
+        return OnPhonePages()
+    }
+
+    func saveOnPhone(_ pages: OnPhonePages, for id: UUID) throws {
+        guard FileManager.default.fileExists(atPath: folder(for: id).path) else { return }
+        try encoder.encode(pages).write(to: onPhoneURL(for: id), options: [.atomic])
+    }
     /// Anchor: one small file per page, `anchors/<page>.json`.
     func anchorsURL(for id: UUID, page: Int) -> URL {
         folder(for: id).appendingPathComponent("anchors").appendingPathComponent("\(page).json")

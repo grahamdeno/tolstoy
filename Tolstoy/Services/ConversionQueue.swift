@@ -35,14 +35,17 @@ final class ConversionQueue {
 
     /// Report this page: the one page being converted again. The run stops once it is saved or has failed, so the rest
     /// of a partly converted book is never converted without its own price check.
-    private(set) var singlePage: [UUID: Int] = [:]
+    private(set) var singlePage: [UUID: Set<Int>] = [:]
     /// The run that just finished was a single page (no "Ready to read" for that).
     private(set) var lastRunWasSinglePage = false
 
-    func startPageAgain(bookID: UUID, page: Int) {
-        library.convertPageAgain(bookID: bookID, page: page)
-        // Already converting this book: the page simply goes first, and the run carries on as the reader chose.
-        if activeBookID != bookID, !waiting.contains(bookID) { singlePage[bookID] = page }
+    func startPageAgain(bookID: UUID, page: Int) { startPagesAgain(bookID: bookID, pages: [page]) }
+
+    /// Converts just these pages again (Report this page, or the pages the iPhone found hard to read), then stops.
+    func startPagesAgain(bookID: UUID, pages: Set<Int>) {
+        for page in pages { library.convertPageAgain(bookID: bookID, page: page) }
+        // Already converting this book: the pages simply go first, and the run carries on as the reader chose.
+        if activeBookID != bookID, !waiting.contains(bookID) { singlePage[bookID, default: []].formUnion(pages) }
         pausedByBackground = false
         waiting = Self.merged(waiting: waiting, adding: [bookID], active: activeBookID)
         if task == nil { startNext() }
@@ -203,7 +206,7 @@ final class ConversionQueue {
                 return true
             }
             // A single page asked for again: done once that page is saved or has failed; nothing else is converted.
-            if let only = singlePage[bookID], index != only {
+            if let only = singlePage[bookID], !only.contains(index) {
                 singlePage[bookID] = nil
                 lastRunWasSinglePage = true
                 return true
