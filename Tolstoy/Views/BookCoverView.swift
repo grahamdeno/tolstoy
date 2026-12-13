@@ -19,6 +19,7 @@ struct BookCover: View {
                     .scaledToFill()
             }
         }
+        .printed()
         .frame(width: width, height: (width * 1.444).rounded())
         .clipShape(RoundedRectangle(cornerRadius: Radius.cover(width: width), style: .continuous))
         .overlay(alignment: .leading) {
@@ -41,18 +42,18 @@ private struct ClothCover: View {
     var body: some View {
         let cloth = CoverCloth.cloth(for: title)
         ZStack {
-            cloth.cloth.color
+            Paper.pigment(cloth.cloth)
             VStack(spacing: 0) {
-                foilLine(cloth.foil.color)
+                foilLine(Paper.pigment(cloth.foil))
                     .padding(.top, 12)
                 Spacer()
                 Text(CoverCloth.monogram(for: title))
                     .font(.system(size: max(14, width * 0.36), weight: .semibold, design: .serif))
-                    .foregroundStyle(cloth.foil.color)
+                    .foregroundStyle(Paper.pigment(cloth.foil))
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
                 Spacer()
-                foilLine(cloth.foil.color)
+                foilLine(Paper.pigment(cloth.foil))
                     .padding(.bottom, 12)
             }
         }

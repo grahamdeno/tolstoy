@@ -52,7 +52,7 @@ struct StrataView: View {
                     context.stroke(hatch, with: .color(Theme.secondary.opacity(0.18)), lineWidth: 1)
                     for (sitting, rect) in frames {
                         // A one-point gap of ground between layers keeps neighbours apart at any colour.
-                        context.fill(Path(rect.insetBy(dx: 0, dy: rect.height > 3 ? 0.5 : 0)), with: .color(TimeOfDay(sitting.start).rgb.color))
+                        context.fill(Path(rect.insetBy(dx: 0, dy: rect.height > 3 ? 0.5 : 0)), with: .color(Paper.pigment(TimeOfDay(sitting.start).rgb)))
                         for moment in moments where moment >= sitting.start && moment <= sitting.end {
                             let end = CGRect(x: size.width - 14, y: rect.minY, width: 8, height: max(rect.height, 10))
                             context.fill(Path(end), with: .color(Theme.ink))
@@ -134,10 +134,10 @@ struct StrataBackdrop: View {
                         let h = max(3, height * s.duration / total)
                         y -= h
                         let rect = CGRect(x: 0, y: y + 0.5, width: size.width, height: max(1, h - 1))
-                        context.fill(Path(rect), with: .color(TimeOfDay(s.start).rgb.color))
+                        context.fill(Path(rect), with: .color(Paper.pigment(TimeOfDay(s.start).rgb)))
                         if i == list.count - 1, playing {
                             context.addFilter(.blur(radius: 14))
-                            context.fill(Path(rect.insetBy(dx: 0, dy: -6)), with: .color(TimeOfDay(s.start).rgb.color.opacity(0.8)))
+                            context.fill(Path(rect.insetBy(dx: 0, dy: -6)), with: .color(Paper.pigment(TimeOfDay(s.start).rgb).opacity(0.8)))
                         }
                     }
                 }

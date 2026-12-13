@@ -62,3 +62,11 @@ theme (Paper, Sepia, Ink) sit on top.
 Covers zoom into their book; play and pause swap with a symbol transition; sheets and cards spring. Reduce Motion
 turns zooms and springs into fades and stops drifting light. Haptics come from taps only (never from playback
 changes): a light tap for play, a selection tick for steps, success for saves.
+
+
+## Matte (0.29.0)
+
+- Paper `#E8E6E1` / night `#2B2B29`; surface `#DFDCD5` / `#353532`; ink `#2A2927` / `#D9D6CF`; secondary `#5A5853` / `#A6A39C`; hairline `#C4C1BA` / `#4A4945`; accent `#4E5189` / `#B4B2E6`; on accent `#F1EEE7` / `#1E1E2A`; warning `#93392C` / `#E39A88`. All pass AA (tested in `MatteTests`).
+- Every palette colour passes through `Paper.matte`: 40 percent less saturation, lifted out of the deepest shadow; in black and white, the grey of the same lightness. Covers and cover-derived pictures use `.printed()`.
+- No glass (panels are surface with a hairline), no glow, no shadows. The clouds become a faint wash. A fine grain sits over every window and never takes a touch.
+- Reading pages use the Matte page (`ReaderTheme.matte` / `.matteNight`) whatever reading theme is stored.

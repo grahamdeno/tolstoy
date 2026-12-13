@@ -122,7 +122,7 @@ struct LensView: View {
                                 .frame(width: current ? 64 : 44, height: height)
                         }
                         .frame(width: current ? 64 : 44, height: 220 + 260 * Double(book.pageCount) / longest)
-                        .background(CoverCloth.cloth(for: book.title).cloth.color, in: RoundedRectangle(cornerRadius: 4))
+                        .background(Paper.pigment(CoverCloth.cloth(for: book.title).cloth), in: RoundedRectangle(cornerRadius: 4))
                         .overlay(alignment: .bottom) {
                             if current { Capsule().fill(PlayerStyle.indigo).frame(height: 4).padding(6) }
                         }

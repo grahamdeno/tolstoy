@@ -104,140 +104,29 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        @Bindable var settings = settings
-
         NavigationStack {
             Form {
                 Section {
-                    if settings.hasAPIKey {
-                        Label("API key saved on this iPhone", systemImage: "checkmark.seal")
-                        Button {
-                            testKey()
-                        } label: {
-                            HStack {
-                                Text("Test key")
-                                if keyCheck == .checking {
-                                    Spacer()
-                                    ProgressView()
-                                }
-                            }
-                            .frame(minHeight: 44)
-                        }
-                        .disabled(keyCheck == .checking)
-                        if case .done(let result) = keyCheck {
-                            Label(result.message,
-                                  systemImage: result == .works ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                                .foregroundStyle(result == .works ? Theme.ink : Theme.warning)
-                                .accessibilityLabel(result == .works ? "Key works" : "Key test failed. \(result.message)")
-                        }
-                        Button("Remove key", role: .destructive) {
-                            Keychain.deleteAPIKey()
-                            keyCheck = .idle
-                            settings.refreshKeyState()
-                        }
-                    } else {
-                        Button("Add your Claude key") { settingUp = .key }
-                            .frame(minHeight: 44)
+                    page("Appearance", systemImage: "textformat", tint: 0x55588F, summary: appearanceSummary) { appearancePage }
+                    page("Voice", systemImage: "speaker.wave.2", tint: 0xC27762, summary: voiceSummary) { voicePage }
+                    page("Atmosphere", systemImage: "water.waves", tint: 0xC6A04F, summary: atmosphereSummary) {
+                        Form { AtmosphereSection() }.settingsPage("Atmosphere")
                     }
-                } header: {
-                    Text("Claude key")
-                } footer: {
-                    Text("Your own key, kept in this iPhone's Keychain. You pay Anthropic directly for what you use; Tolstoy adds nothing. Reading, listening and EPUB books never need it.")
-                }
+                } header: { Text("Reading and listening") }
 
                 Section {
-                    Toggle("Send to Anthropic", isOn: Binding(
-                        get: { settings.sendsToAnthropic },
-                        set: { allow in
-                            if allow {
-                                settingUp = .permission
-                            } else {
-                                settings.sendsToAnthropic = false
-                                conversion.stop()
-                            }
-                        }
-                    ))
-                    .frame(minHeight: 44)
-                } header: {
-                    Text("Permission")
-                } footer: {
-                    Text(settings.sendsToAnthropic
-                         ? "Claude features send what each needs to Anthropic, only when you use them. Turn this off to stop all of it; converting stops and nothing more is sent."
-                         : "Off: nothing is sent to Anthropic. You'll be asked again the next time you use a Claude feature.")
-                }
+                    page("Scanned books and Claude", systemImage: "doc.viewfinder", tint: 0x7F9474, summary: scannedSummary) { scannedPage }
+                    page("Backup", systemImage: "arrow.triangle.2.circlepath", tint: 0x6F86A3, summary: backupSummary) {
+                        Form { backupSection }.settingsPage("Backup").backupDialogs(self)
+                    }
+                } header: { Text("Books") }
 
                 Section {
-                    Picker("Model", selection: $settings.model) {
-                        ForEach(TranscriptionModel.allCases) { model in
-                            Text(model.label).tag(model)
-                        }
+                    page("Lock Screen", systemImage: "lock", tint: 0x86607A, summary: lockSummary) {
+                        Form { LockScreenSection() }.settingsPage("Lock Screen")
                     }
-                } header: {
-                    Text("Converting pages")
-                } footer: {
-                    Text("Sonnet handles old type, columns and footnotes best. Haiku costs less and suits clean, modern scans.")
-                }
-
-                Section {
-                    Picker("Voice", selection: $settings.voiceIdentifier) {
-                        Text("Best available").tag(String?.none)
-                        ForEach(voices, id: \.identifier) { voice in
-                            Text(VoiceList.label(for: voice)).tag(Optional(voice.identifier))
-                        }
-                    }
-                    Button("Hear a sample") { previewVoice() }
-                    Toggle("Read picture captions aloud", isOn: $settings.readsCaptions)
-
-                    if personalVoiceStatus == .notDetermined {
-                        Button("Use my Personal Voice") {
-                            AVSpeechSynthesizer.requestPersonalVoiceAuthorization { status in
-                                Task { @MainActor in
-                                    personalVoiceStatus = status
-                                    voices = VoiceList.forPicker(selected: settings.voiceIdentifier)
-                                }
-                            }
-                        }
-                    }
-                } header: {
-                    Text("Listening")
-                } footer: {
-                    Text("Voices run on your iPhone; nothing you listen to leaves it. For the most natural sound, download a Premium or Enhanced voice in your iPhone's Settings: Accessibility, then Spoken Content (Read & Speak on newer iPhones), then Voices.")
-                }
-
-                AtmosphereSettings()
-
-                Section {
-                    Button {
-                        showReading = true
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Reading")
-                                    .foregroundStyle(Theme.ink)
-                                Text(readingSummary)
-                                    .font(.subheadline)
-                                    .foregroundStyle(Theme.secondary)
-                            }
-                            Spacer(minLength: 8)
-                            Image(systemName: "chevron.right")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Theme.secondary)
-                                .accessibilityHidden(true)
-                        }
-                        .frame(minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
-                } footer: {
-                    Text("Text size follows your iPhone's text size as well. These choices adjust it further.")
-                }
-
-                backupSection
-                Section {
-                    Text("Page images go to Anthropic only to be turned into text. When you talk with an author or Carl Jung, or do a shadow study, the book text and your messages go to Anthropic to answer you. Sorting shelves, when you add books or tap Sort onto shelves, sends titles and short openings. Nothing is sent until you allow it, and you can turn it off above. Story so far sends only the pages you have reached. Finding chapters with Claude, if you ask, sends the first words of each page. Your books, their text, your highlights, the widget (which shows the title and chapter on your Lock Screen if you add it), your listening and your reading time stay on this iPhone (and in your iPhone's own backup if iCloud Backup is on). Writing your reader profile, only when you ask, sends time totals and the titles and shelves of your books, never their text or your notes. Backups go only to the folder you choose. There's no account, no tracking and no analytics.")
-                        .font(.footnote)
-                } header: {
-                    Text("Privacy")
-                }
+                    page("Privacy", systemImage: "hand.raised", tint: 0x3E4160, summary: "What leaves your iPhone, and when") { privacyPage }
+                } header: { Text("This iPhone") }
 
                 Section {
                     LabeledContent("Version", value: versionText)
@@ -255,9 +144,7 @@ struct SettingsView: View {
                         .disabled(backup.isRestoring)
                 }
             }
-            .sheet(isPresented: $showReading) { ReadingControls() }
-            .sheet(item: $settingUp, onDismiss: { settings.refreshKeyState() }) { ClaudeSetupView(start: $0) }
-            .backupDialogs(self)
+
             .onAppear { voices = VoiceList.forPicker(selected: settings.voiceIdentifier) }
         }
     }
@@ -466,28 +353,12 @@ extension SettingsView {
 }
 
 
-/// Atmosphere and Lock Screen settings, kept apart so Settings type-checks quickly.
-struct AtmosphereSettings: View {
+/// Atmosphere settings, kept apart so Settings type-checks quickly.
+struct AtmosphereSection: View {
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
         @Bindable var settings = settings
-        Section {
-            Toggle("Read new scans on iPhone first", isOn: $settings.readOnPhoneFirst)
-        } header: {
-            Text("Scanned books")
-        } footer: {
-            Text("New scanned PDFs are read on your iPhone, free and private, so you can start straight away. Claude is offered on the book's page for old or hard-to-read pages. A PDF paired with an audiobook is read as the narrator gets there.")
-        }
-
-        Section {
-            Toggle("Open on Lens", isOn: $settings.lensHome)
-        } header: {
-            Text("Home")
-        } footer: {
-            Text("Off: Tolstoy opens on your library, with Lens one tap away in the toolbar. On: it opens on Lens instead.")
-        }
-
         Section {
             Toggle("Mood colours", isOn: $settings.moodColours)
             if settings.moodColours {
@@ -505,6 +376,14 @@ struct AtmosphereSettings: View {
             Text("Mood colours tint the player and the scrubber by how each passage feels, worked out on your iPhone. It's a guess and can be wrong, so it stays off unless you want it. Undertone is a barely audible room tone under the voice that follows the mood; it's off with Mono Audio and audiobooks.")
         }
 
+    }
+}
+
+struct LockScreenSection: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
         Section {
             Toggle("Sentence on the Lock Screen", isOn: $settings.lockScreenSentence)
             Toggle("Converting progress and Ready", isOn: $settings.lockScreenProgress)
@@ -513,5 +392,280 @@ struct AtmosphereSettings: View {
         } footer: {
             Text("Anyone who sees your Lock Screen can read these, so they're off until you turn them on. Late at night the sentence dims to red. It also shows in StandBy.")
         }
+    }
+}
+
+
+// MARK: Pages
+extension SettingsView {
+    /// A row that opens a page: icon, name, and a line saying what's set now.
+    func page<Destination: View>(_ title: String, systemImage: String, tint: UInt32, summary: String,
+                                 @ViewBuilder destination: @escaping () -> Destination) -> some View {
+        NavigationLink {
+            destination()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: systemImage)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 30, height: 30)
+                    .background(Paper.pigment(RGB(hex: tint)), in: RoundedRectangle(cornerRadius: Look.shared.paper ? 2 : 7))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).foregroundStyle(Theme.ink)
+                    Text(summary).font(.subheadline).foregroundStyle(Theme.secondary).lineLimit(2)
+                }
+            }
+            .frame(minHeight: 52)
+        }
+    }
+
+    var appearanceSummary: String {
+        let look = settings.matte ? (settings.matteGreyscale ? "Matte, black and white" : "Matte, in colour") : "Standard"
+        return "\(look) · \(settings.appearance.label) · \(settings.readerTextSize.label) text"
+    }
+
+    var voiceSummary: String {
+        let name = settings.voiceIdentifier.flatMap { id in voices.first { $0.identifier == id }.map(VoiceList.label) } ?? "Best available"
+        return settings.readsCaptions ? "\(name) · captions read aloud" : name
+    }
+
+    var atmosphereSummary: String {
+        let on = [settings.moodColours ? "Mood colours" : nil, settings.echoes ? "Echoes" : nil, settings.undertone ? "Undertone" : nil].compactMap { $0 }
+        return on.isEmpty ? "Off" : on.joined(separator: " · ")
+    }
+
+    var scannedSummary: String {
+        [settings.readOnPhoneFirst ? "Read on iPhone first" : "Claude converts new scans",
+         settings.sendsToAnthropic ? "Claude allowed" : "Claude off",
+         settings.model.label].joined(separator: " · ")
+    }
+
+    var backupSummary: String {
+        guard let last = backup.lastBackup else { return "Not set up" }
+        return "\(backup.weekly ? "Weekly" : "On demand") · last \(last.formatted(.relative(presentation: .named)))"
+    }
+
+    var lockSummary: String {
+        let on = [settings.lockScreenSentence ? "Sentence" : nil, settings.lockScreenProgress ? "Converting progress" : nil].compactMap { $0 }
+        return on.isEmpty ? "Off" : on.joined(separator: " · ")
+    }
+
+    var appearancePage: some View {
+        @Bindable var settings = settings
+        return Form {
+            Section {
+                Picker("Look", selection: $settings.matte) {
+                    Text("Standard").tag(false)
+                    Text("Matte").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .frame(minHeight: 44)
+                if settings.matte {
+                    Picker("Colour", selection: $settings.matteGreyscale) {
+                        Text("Colour").tag(false)
+                        Text("Black and white").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(minHeight: 44)
+                }
+                Picker("Light or dark", selection: $settings.appearance) {
+                    ForEach(AppearanceMode.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .frame(minHeight: 44)
+            } header: {
+                Text("Look")
+            } footer: {
+                Text(settings.matte
+                     ? "Matte is printed, not lit: grey-white paper, soft ink, muted colour and a fine grain, with no glow or glass. It can't stop the screen's glass reflecting; a matte screen protector does that."
+                     : "Standard has the colour clouds and glass. Matte is a printed, paper look.")
+            }
+            Section {
+                    Button {
+                        showReading = true
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Reading")
+                                    .foregroundStyle(Theme.ink)
+                                Text(readingSummary)
+                                    .font(.subheadline)
+                                    .foregroundStyle(Theme.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Theme.secondary)
+                                .accessibilityHidden(true)
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                } footer: {
+                    Text("Text size follows your iPhone's text size as well. These choices adjust it further.")
+                }
+
+            Section {
+                Toggle("Open on Lens", isOn: $settings.lensHome)
+            } header: {
+                Text("Home")
+            } footer: {
+                Text("Off: Tolstoy opens on your library, with Lens one tap away in the toolbar. On: it opens on Lens instead.")
+            }
+        }
+        .settingsPage("Appearance")
+        .sheet(isPresented: $showReading) { ReadingControls() }
+    }
+
+    var voicePage: some View {
+        @Bindable var settings = settings
+        return Form {
+                Section {
+                    Picker("Voice", selection: $settings.voiceIdentifier) {
+                        Text("Best available").tag(String?.none)
+                        ForEach(voices, id: \.identifier) { voice in
+                            Text(VoiceList.label(for: voice)).tag(Optional(voice.identifier))
+                        }
+                    }
+                    Button("Hear a sample") { previewVoice() }
+                    Toggle("Read picture captions aloud", isOn: $settings.readsCaptions)
+
+                    if personalVoiceStatus == .notDetermined {
+                        Button("Use my Personal Voice") {
+                            AVSpeechSynthesizer.requestPersonalVoiceAuthorization { status in
+                                Task { @MainActor in
+                                    personalVoiceStatus = status
+                                    voices = VoiceList.forPicker(selected: settings.voiceIdentifier)
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Listening")
+                } footer: {
+                    Text("Voices run on your iPhone; nothing you listen to leaves it. For the most natural sound, download a Premium or Enhanced voice in your iPhone's Settings: Accessibility, then Spoken Content (Read & Speak on newer iPhones), then Voices.")
+                }
+        }
+        .settingsPage("Voice")
+    }
+
+    var scannedPage: some View {
+        @Bindable var settings = settings
+        return Form {
+            Section {
+                Toggle("Read new scans on iPhone first", isOn: $settings.readOnPhoneFirst)
+            } header: {
+                Text("New scans")
+            } footer: {
+                Text("New scanned PDFs are read on your iPhone, free and private, so you can start straight away. Claude is offered on the book's page for old or hard-to-read pages. A PDF paired with an audiobook is read as the narrator gets there.")
+            }
+                Section {
+                    Toggle("Send to Anthropic", isOn: Binding(
+                        get: { settings.sendsToAnthropic },
+                        set: { allow in
+                            if allow {
+                                settingUp = .permission
+                            } else {
+                                settings.sendsToAnthropic = false
+                                conversion.stop()
+                            }
+                        }
+                    ))
+                    .frame(minHeight: 44)
+                } header: {
+                    Text("Permission")
+                } footer: {
+                    Text(settings.sendsToAnthropic
+                         ? "Claude features send what each needs to Anthropic, only when you use them. Turn this off to stop all of it; converting stops and nothing more is sent."
+                         : "Off: nothing is sent to Anthropic. You'll be asked again the next time you use a Claude feature.")
+                }
+                Section {
+                    if settings.hasAPIKey {
+                        Label("API key saved on this iPhone", systemImage: "checkmark.seal")
+                        Button {
+                            testKey()
+                        } label: {
+                            HStack {
+                                Text("Test key")
+                                if keyCheck == .checking {
+                                    Spacer()
+                                    ProgressView()
+                                }
+                            }
+                            .frame(minHeight: 44)
+                        }
+                        .disabled(keyCheck == .checking)
+                        if case .done(let result) = keyCheck {
+                            Label(result.message,
+                                  systemImage: result == .works ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .foregroundStyle(result == .works ? Theme.ink : Theme.warning)
+                                .accessibilityLabel(result == .works ? "Key works" : "Key test failed. \(result.message)")
+                        }
+                        Button("Remove key", role: .destructive) {
+                            Keychain.deleteAPIKey()
+                            keyCheck = .idle
+                            settings.refreshKeyState()
+                        }
+                    } else {
+                        Button("Add your Claude key") { settingUp = .key }
+                            .frame(minHeight: 44)
+                    }
+                } header: {
+                    Text("Claude key")
+                } footer: {
+                    Text("Your own key, kept in this iPhone's Keychain. You pay Anthropic directly for what you use; Tolstoy adds nothing. Reading, listening and EPUB books never need it.")
+                }
+                Section {
+                    Picker("Model", selection: $settings.model) {
+                        ForEach(TranscriptionModel.allCases) { model in
+                            Text(model.label).tag(model)
+                        }
+                    }
+                } header: {
+                    Text("Converting pages")
+                } footer: {
+                    Text("Sonnet handles old type, columns and footnotes best. Haiku costs less and suits clean, modern scans.")
+                }
+        }
+        .settingsPage("Scanned books and Claude")
+        .sheet(item: $settingUp, onDismiss: { settings.refreshKeyState() }) { ClaudeSetupView(start: $0) }
+    }
+
+    var privacyPage: some View {
+        Form {
+            Section {
+                ForEach(PrivacyPoints.all, id: \.self) { point in
+                    Text(point).font(.subheadline).foregroundStyle(Theme.ink)
+                }
+            } footer: {
+                Text("There's no account, no tracking and no analytics.")
+            }
+        }
+        .settingsPage("Privacy")
+    }
+}
+
+/// The privacy statement, as short points.
+enum PrivacyPoints {
+    static let all = [
+        "Nothing goes to Anthropic until you allow it, and you can turn it off under Scanned books and Claude.",
+        "New scans are read on your iPhone first, free. Page images go to Anthropic only when Claude converts them.",
+        "Talking with an author or Carl Jung, or a shadow study, sends the book text and your messages to answer you.",
+        "Sorting shelves sends titles and short openings. Story so far sends only the pages you've reached. Finding chapters with Claude, if you ask, sends the first words of each page.",
+        "Your reader profile, only when you ask, sends time totals and your books' titles and shelves, never their text or your notes.",
+        "Finding a free edition sends only the words in the search box to Project Gutenberg and LibriVox.",
+        "Following a narrator on the page, mood colours, Echoes and Undertone all work on your iPhone.",
+        "Your books, text, highlights, listening and reading time stay on this iPhone (and in your iPhone's own backup if iCloud Backup is on). Backups go only to the folder you choose.",
+    ]
+}
+
+extension View {
+    /// A settings page: the paper or standard ground, inline title.
+    func settingsPage(_ title: String) -> some View {
+        scrollContentBackground(.hidden)
+            .background(Theme.ground)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
     }
 }

@@ -96,6 +96,21 @@ final class AppSettings {
         didSet { defaults.set(readOnPhoneFirst, forKey: "readOnPhoneFirst") }
     }
 
+    /// Matte: the printed, paper look (Look.shared follows it so every colour token does).
+    var matte: Bool {
+        didSet { defaults.set(matte, forKey: "matte"); Look.shared.paper = matte }
+    }
+
+    /// Matte in black and white only.
+    var matteGreyscale: Bool {
+        didSet { defaults.set(matteGreyscale, forKey: "matteGreyscale"); Look.shared.greyscale = matteGreyscale }
+    }
+
+    /// Light, dark, or following the iPhone, for the whole app.
+    var appearance: AppearanceMode {
+        didSet { defaults.set(appearance.rawValue, forKey: "appearance") }
+    }
+
     /// Lens is the home screen (the library lists sit behind a Library button).
     var lensHome: Bool {
         didSet { defaults.set(lensHome, forKey: "lensHome") }
@@ -191,6 +206,11 @@ final class AppSettings {
         undertoneVolume = defaults.object(forKey: "undertoneVolume") as? Double ?? 0.4
         echoes = defaults.object(forKey: "echoes") as? Bool ?? true
         lensHome = defaults.object(forKey: "lensHome") as? Bool ?? false
+        matte = defaults.bool(forKey: "matte")
+        matteGreyscale = defaults.bool(forKey: "matteGreyscale")
+        appearance = AppearanceMode(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .auto
+        Look.shared.paper = matte
+        Look.shared.greyscale = matteGreyscale
         readOnPhoneFirst = defaults.object(forKey: "readOnPhoneFirst") as? Bool ?? true
         nightGlassWithTimer = defaults.object(forKey: Keys.nightGlass) as? Bool ?? false
         dailyGoalMinutes = defaults.integer(forKey: Keys.goal)
