@@ -62,6 +62,8 @@ enum CoverTint {
 struct CloudBackdrop: View {
     let bookID: UUID
     let title: String
+    /// Atmosphere: the passage's mood takes the place of the indigo cloud, drifting as the book moves on.
+    var mood: Double? = nil
 
     @Environment(Library.self) private var library
     @Environment(\.colorScheme) private var scheme
@@ -78,8 +80,9 @@ struct CloudBackdrop: View {
                 if contrast != .increased {
                 cloud(tint?.color ?? PlayerStyle.indigo, size: w * 1.1, opacity: dark ? 0.55 : 0.5)
                     .position(x: w * 0.15, y: h * 0.18)
-                cloud(PlayerStyle.indigo, size: w * 0.95, opacity: dark ? 0.45 : 0.42)
+                cloud(mood.map(MoodPalette.color) ?? PlayerStyle.indigo, size: w * 0.95, opacity: dark ? 0.45 : 0.42)
                     .position(x: w * 0.95, y: h * 0.42)
+                    .animation(.easeInOut(duration: 2.5), value: mood)
                 cloud(dark ? (tint?.color ?? PlayerStyle.indigo) : PlayerStyle.peach.color, size: w, opacity: dark ? 0.25 : 0.45)
                     .position(x: w * 0.4, y: h * 0.72)
                 }
@@ -137,6 +140,8 @@ struct ThickScrubber: View {
     let onCommit: (Double) -> Void
     /// The drag was cancelled or went mostly up and down (a scroll): forget it, don't seek.
     var onCancel: () -> Void = {}
+    /// Atmosphere: one mood score per step; the bar becomes a ribbon whose colour and height follow the mood.
+    var ribbon: [Double]? = nil
 
     @State private var lastStep: Int?
     @State private var ended = false
@@ -147,11 +152,17 @@ struct ThickScrubber: View {
 
     var body: some View {
         GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Theme.secondary.opacity(0.3))
-                Capsule().fill(PlayerStyle.indigo).frame(width: max(10, geo.size.width * fraction))
+            Group {
+                if let ribbon, !ribbon.isEmpty {
+                    MoodRibbon(scores: ribbon, played: fraction).frame(height: 20)
+                } else {
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Theme.secondary.opacity(0.3))
+                        Capsule().fill(PlayerStyle.indigo).frame(width: max(10, geo.size.width * fraction))
+                    }
+                    .frame(height: 10)
+                }
             }
-            .frame(height: 10)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             // A short minimum, and only sideways drags count, so a tap or a scroll never moves the book.
@@ -195,5 +206,27 @@ struct ThickScrubber: View {
     private func snapped(_ x: Double) -> Double {
         let raw = range.lowerBound + min(max(x, 0), 1) * span
         return min(max(range.lowerBound + ((raw - range.lowerBound) / step).rounded() * step, range.lowerBound), range.upperBound)
+    }
+}
+
+/// The mood ribbon: one slice per paragraph, coloured by mood and taller where the feeling is stronger.
+/// The part already heard is solid; the rest is faint.
+struct MoodRibbon: View {
+    let scores: [Double]
+    let played: Double
+
+    var body: some View {
+        Canvas { context, size in
+            let n = max(scores.count, 1)
+            let w = size.width / CGFloat(n)
+            for (i, score) in scores.enumerated() {
+                let height = size.height * (0.3 + 0.7 * min(abs(score) * 2.5, 1))
+                let rect = CGRect(x: CGFloat(i) * w, y: (size.height - height) / 2, width: w + 0.5, height: height)
+                let heard = (Double(i) + 0.5) / Double(n) <= played
+                context.fill(Path(roundedRect: rect, cornerRadius: min(w, height) / 2),
+                             with: .color(MoodPalette.color(score).opacity(heard ? 1 : 0.35)))
+            }
+        }
+        .accessibilityHidden(true)
     }
 }

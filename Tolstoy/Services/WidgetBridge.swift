@@ -16,11 +16,13 @@ enum WidgetBridge {
         } else {
             place = "\(library.unitName(for: bookID)) \(position.page + 1) of \(book.pageCount)"
         }
+        // The top of Want to read that isn't this book (titles only, kept on the phone).
+        let next = library.visibleWantOrder.first { $0 != bookID }.flatMap { library.book(id: $0)?.title }
         let snapshot = WidgetSnapshot(bookID: bookID, title: book.title, place: place,
                                       progress: Double(position.page + 1) / Double(max(book.pageCount, 1)),
-                                      isPlaying: isPlaying)
+                                      isPlaying: isPlaying, nextTitle: next)
         let bookChanged = last?.bookID != bookID
-        let important = bookChanged || last?.isPlaying != isPlaying || last?.place != place || last?.title != book.title
+        let important = bookChanged || last?.isPlaying != isPlaying || last?.place != place || last?.title != book.title || last?.nextTitle != next
         let progressMoved = abs((last?.progress ?? -1) - snapshot.progress) >= 0.005
         guard important || (progressMoved && Date().timeIntervalSince(lastWrite) > 120) else { return }
         snapshot.save()

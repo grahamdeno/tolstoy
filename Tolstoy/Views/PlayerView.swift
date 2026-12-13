@@ -203,6 +203,14 @@ struct PlayerView: View {
                             .foregroundStyle(Theme.ink)
                             .multilineTextAlignment(.center)
                             .accessibilityAddTraits(.isHeader)
+                        if settings.moodWords, let mood = moodScore(at: here) {
+                            Text("\(MoodPalette.word(mood)) now")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Theme.ink)
+                                .padding(.horizontal, 10)
+                                .frame(minHeight: 28)
+                                .overlay(Capsule().stroke(MoodPalette.color(mood), lineWidth: 2))
+                        }
                         if chaptered, let found {
                             Text(chapterLine(found: found, page: here.page, pageCount: book.pageCount))
                                 .font(.footnote.weight(.medium))
@@ -280,7 +288,8 @@ struct PlayerView: View {
             }
         }
         .fontDesign(.rounded)
-        .background { CloudBackdrop(bookID: bookID, title: book.title) }
+        .background { CloudBackdrop(bookID: bookID, title: book.title, mood: moodScore(at: here)) }
+        .onAppear { if settings.moodColours { library.refreshMood(for: bookID) } }
         .sheet(item: $sheet, onDismiss: {
             // Night Glass opens after the Timer sheet closes, never on top of it.
             if nightGlassAfterSheet { nightGlassAfterSheet = false; nightGlass = true }
@@ -370,13 +379,14 @@ struct PlayerView: View {
                 ThickScrubber(
                     value: shown, range: 0...Double(count - 1), step: 1,
                     label: "Place in this \(unit(book).lowercased())",
-                    valueText: "Paragraph \(Int(shown) + 1) of \(count)",
+                    valueText: "Paragraph \(Int(shown) + 1) of \(count)" + (moodScore(at: here).map { ", \(MoodPalette.spoken($0))" } ?? ""),
                     onDrag: { scrub = $0 },
                     onCommit: { value in
                         player.go(to: SectionScrub.position(at: Int(value), in: layout), in: bookID)
                         scrub = nil
                     },
-                    onCancel: { scrub = nil })
+                    onCancel: { scrub = nil },
+                    ribbon: ribbon(span: layout.isEmpty ? nil : layout[0].page...layout[layout.count - 1].page, count: count))
             } else {
                 Capsule().fill(Theme.secondary.opacity(0.22)).frame(height: 10).frame(height: 44).accessibilityHidden(true)
             }
@@ -479,6 +489,19 @@ struct PlayerView: View {
             player.play(bookID: bookID, from: place)
         }
         .buttonStyle(.tolstoySecondary)
+    }
+
+    /// Atmosphere's score where listening is, when mood colours are on.
+    private func moodScore(at here: ReadingPosition) -> Double? {
+        guard settings.moodColours, audio == nil else { return nil }
+        return library.mood(for: bookID)?.score(at: here)
+    }
+
+    /// The chapter's mood ribbon, when mood colours are on and the scores line up with the paragraphs.
+    private func ribbon(span: ClosedRange<Int>?, count: Int) -> [Double]? {
+        guard settings.moodColours, let span, let mood = library.mood(for: bookID) else { return nil }
+        let scores = mood.scores(pages: span)
+        return scores.count == count ? scores : nil
     }
 
     /// One row for everything else: Speed, Timer, Contents, Save and More. Each opens one thing.

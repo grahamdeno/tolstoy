@@ -340,6 +340,22 @@ struct BookStore {
 
     func notesURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("notes.json") }
     func recapURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("recap.json") }
+    func moodURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("mood.json") }
+
+    /// Atmosphere's mood scores, or nil. A damaged file is set aside (never deleted) and worked out again.
+    func loadMood(for id: UUID) -> BookMood? {
+        let url = moodURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        if let mood = try? decoder.decode(BookMood.self, from: data) { return mood }
+        let aside = folder(for: id).appendingPathComponent("mood.damaged-\(UUID().uuidString.prefix(8)).json")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        return nil
+    }
+
+    func saveMood(_ mood: BookMood, for id: UUID) throws {
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        try encoder.encode(mood).write(to: moodURL(for: id), options: [.atomic])
+    }
     var activityURL: URL { root.appendingPathComponent("activity.json") }
 
     /// A book's highlights and saved moments. A damaged file is set aside (never deleted) and the list starts empty.

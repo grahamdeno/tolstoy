@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.21.0"
+    MARKETING_VERSION: "0.22.0"
     CURRENT_PROJECT_VERSION: "8"
 targets:
   Tolstoy:
@@ -36,6 +36,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
+        NSSupportsLiveActivities: true
         UILaunchScreen:
           UIColorName: Ground
         UIApplicationSceneManifest:

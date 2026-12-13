@@ -32,6 +32,8 @@ struct TolstoyApp: App {
         WindowGroup {
             LibraryView()
                 .claudeAccessGate()
+                // Inside the environment below, so it can read the player, library, settings and conversion.
+                .modifier(ListeningExtras())
                 .onChange(of: scenePhase) { _, phase in
                     // If iOS ran out of background time mid-page, carry on converting now the app is back.
                     if phase == .active {

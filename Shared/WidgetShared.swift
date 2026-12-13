@@ -18,6 +18,8 @@ struct WidgetSnapshot: Codable, Equatable {
     var progress: Double
     var isPlaying: Bool
     var updated: Date = Date()
+    /// The top of Want to read, for the medium widget. Optional, so older files still load.
+    var nextTitle: String? = nil
 
     static var fileURL: URL? { SharedContainer.url?.appendingPathComponent("widget.json") }
     static var coverURL: URL? { SharedContainer.url?.appendingPathComponent("widget-cover.jpg") }

@@ -649,6 +649,38 @@ final class Library {
 
     func storySoFar(for bookID: UUID) -> StorySoFar? { store.loadStorySoFar(for: bookID) }
 
+    // MARK: Atmosphere
+
+    @ObservationIgnored private var moods: [UUID: BookMood] = [:]
+    @ObservationIgnored private var moodWork: Set<UUID> = []
+    private(set) var moodVersion = 0
+
+    /// The book's mood scores, if worked out. Call `refreshMood` to work them out (or again, after more pages).
+    func mood(for bookID: UUID) -> BookMood? {
+        _ = moodVersion
+        if let cached = moods[bookID] { return cached }
+        guard let loaded = store.loadMood(for: bookID) else { return nil }
+        moods[bookID] = loaded
+        return loaded
+    }
+
+    /// Works out the mood off the main thread when it's missing or out of date. Text books only.
+    func refreshMood(for bookID: UUID) {
+        guard let book = book(id: bookID), audioInfo(for: bookID) == nil, book.convertedCount > 0,
+              mood(for: bookID)?.convertedPages != book.convertedCount, !moodWork.contains(bookID) else { return }
+        moodWork.insert(bookID)
+        let store = self.store
+        Task.detached(priority: .utility) {
+            let mood = MoodScorer.score(book)
+            try? store.saveMood(mood, for: bookID)
+            await MainActor.run {
+                self.moods[bookID] = mood
+                self.moodWork.remove(bookID)
+                self.moodVersion += 1
+            }
+        }
+    }
+
     func saveStorySoFar(_ recap: StorySoFar, for bookID: UUID) {
         try? store.saveStorySoFar(recap, for: bookID)
     }
