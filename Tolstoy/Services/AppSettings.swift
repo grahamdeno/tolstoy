@@ -61,6 +61,16 @@ final class AppSettings {
         didSet { defaults.set(fadeOut, forKey: Keys.fade) }
     }
 
+    /// Drift: a very quiet chime two minutes before the sleep timer ends; no answer marks where you drifted off.
+    var driftCheck: Bool {
+        didSet { defaults.set(driftCheck, forKey: Keys.drift) }
+    }
+
+    /// Open Night Glass on its own when a sleep timer starts.
+    var nightGlassWithTimer: Bool {
+        didSet { defaults.set(nightGlassWithTimer, forKey: Keys.nightGlass) }
+    }
+
     /// Optional minutes a day. Zero means off, which is the default. There are no streaks.
     var dailyGoalMinutes: Int {
         didSet { defaults.set(dailyGoalMinutes, forKey: Keys.goal) }
@@ -127,6 +137,8 @@ final class AppSettings {
         smartRewind = defaults.object(forKey: Keys.smartRewind) as? Bool ?? true
         shakeToExtend = defaults.object(forKey: Keys.shake) as? Bool ?? true
         fadeOut = defaults.object(forKey: Keys.fade) as? Bool ?? true
+        driftCheck = defaults.object(forKey: Keys.drift) as? Bool ?? false
+        nightGlassWithTimer = defaults.object(forKey: Keys.nightGlass) as? Bool ?? false
         dailyGoalMinutes = defaults.integer(forKey: Keys.goal)
         hasAPIKey = Keychain.readAPIKey() != nil
         sendsToAnthropic = defaults.bool(forKey: Keys.consent)
@@ -144,6 +156,8 @@ final class AppSettings {
     }
 
     private enum Keys {
+        static let drift = "driftCheck"
+        static let nightGlass = "nightGlassWithTimer"
         static let model = "transcriptionModel"
         static let rate = "speechRate"
         static let voice = "voiceIdentifier"

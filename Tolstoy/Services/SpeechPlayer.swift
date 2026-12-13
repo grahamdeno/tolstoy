@@ -29,6 +29,11 @@ final class SpeechPlayer: NSObject {
     @ObservationIgnored private var pausedAt: Date?
     @ObservationIgnored private var speakingSince: Date?
     @ObservationIgnored private var stoppedByTimerAt: Date?
+    /// Drift: where listening was when the quiet check played. Cleared if the listener answers.
+    @ObservationIgnored private var driftCandidate: ReadingPosition?
+    @ObservationIgnored private var driftChecked = false
+    /// Set while the Drift check waits for an answer, so Night Glass can pulse for anyone who can't hear the chime.
+    private(set) var driftCheckActive = false
     @ObservationIgnored private let shakes = ShakeWatcher()
     /// Set while the sleep timer pauses, so the log shows "Sleep timer stopped" rather than a pause as well.
     @ObservationIgnored private var pausingForTimer = false
@@ -190,6 +195,28 @@ final class SpeechPlayer: NSObject {
     static let smartRewindAfter: TimeInterval = 120
 
     /// Moves back or forward by paragraphs, crossing into the previous or next page or chapter.
+    /// Night Glass: moves by whole sentences. Narrator audio has no sentence timings, so it moves 15 seconds a step.
+    func skipSentences(_ delta: Int) {
+        guard delta != 0 else { return }
+        if narrator != nil {
+            seekNarrator(to: audioSeconds + Double(delta) * Self.narratorSkip)
+            return
+        }
+        guard let bookID, let book = library.book(id: bookID),
+              let text = spokenText ?? library.passage(bookID: bookID, at: position) else { return }
+        let here = spokenRange?.location ?? spokenOffset
+        switch Sentences.target(in: text, at: here, moving: delta) {
+        case .within(let offset):
+            play(bookID: bookID, from: position, atCharacter: offset)
+        case .nextParagraph:
+            jump(to: Self.position(book: book, from: position, movingParagraphs: 1))
+        case .previousParagraph:
+            let previous = Self.position(book: book, from: position, movingParagraphs: -1)
+            guard previous != position, let earlier = library.passage(bookID: bookID, at: previous) else { return }
+            play(bookID: bookID, from: previous, atCharacter: Sentences.starts(in: earlier).last ?? 0)
+        }
+    }
+
     func skipParagraphs(_ delta: Int) {
         if narrator != nil {
             seekNarrator(to: audioSeconds + Double(delta) * Self.narratorSkip)
@@ -232,6 +259,9 @@ final class SpeechPlayer: NSObject {
     func setSleepTimer(_ choice: SleepTimerChoice) {
         sleepTimer = choice
         stoppedByTimerAt = nil
+        driftCandidate = nil
+        driftChecked = false
+        driftCheckActive = false
         if case .minutes(let m) = choice { sleepDeadline = Date().addingTimeInterval(TimeInterval(m * 60)) } else { sleepDeadline = nil }
         timerTask?.cancel()
         guard choice != .off else { sleepRemaining = nil; shakes.stop(); return }
@@ -245,6 +275,16 @@ final class SpeechPlayer: NSObject {
         }
     }
 
+    /// The listener answered the Drift check (a touch in Night Glass, or a shake): ten more minutes, no drift mark.
+    func stillHere() {
+        guard driftCheckActive, case .minutes = sleepTimer, let deadline = sleepDeadline else { return }
+        driftCandidate = nil
+        driftCheckActive = false
+        driftChecked = false
+        sleepDeadline = max(deadline, Date()).addingTimeInterval(600)
+        tick()
+    }
+
     /// A shake adds ten minutes to a running timer, or starts listening again for ten minutes just after it stopped.
     /// Turning shake on or off takes effect at once while a timer runs.
     func refreshShakeWatcher() {
@@ -253,6 +293,7 @@ final class SpeechPlayer: NSObject {
 
     func extendSleepTimer() {
         guard settings.shakeToExtend else { return }
+        if driftCheckActive { stillHere(); return }
         if case .minutes = sleepTimer, let deadline = sleepDeadline {
             sleepDeadline = deadline.addingTimeInterval(600)
             tick()
@@ -274,6 +315,13 @@ final class SpeechPlayer: NSObject {
             }
             let left = deadline.timeIntervalSinceNow
             sleepRemaining = max(0, left)
+            // Drift: two minutes before the end, one very quiet chime while playing.
+            if settings.driftCheck, !driftChecked, isPlaying, left <= 120, left > 5 {
+                driftChecked = true
+                driftCandidate = position
+                driftCheckActive = true
+                SoftChime.play()
+            }
             if left <= 0 { sleepTimerFired() }
         case .endOfUnit:
             if narrator != nil, let bookID, let info = library.audioInfo(for: bookID) {
@@ -296,6 +344,11 @@ final class SpeechPlayer: NSObject {
         pausingForTimer = true
         pause()
         pausingForTimer = false
+        if let bookID, let drift = driftCandidate {
+            library.record(ListenEvent(kind: .drifted, position: drift), for: bookID)
+        }
+        driftCandidate = nil
+        driftCheckActive = false
         if let bookID { library.record(ListenEvent(kind: .timerStopped, position: position), for: bookID) }
         notice = "The sleep timer stopped listening."
         // Keep listening for a shake for five minutes, then rest the sensor.

@@ -117,11 +117,10 @@ struct MiniPlayer: View {
     private var talkButton: some View {
         Button(action: talk) {
             Text("Ask")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(Theme.onAccent)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .background(Theme.accent, in: Capsule())
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 10)
+                .frame(minWidth: 44, minHeight: 44)
         }
         .accessibilityLabel("Ask about this part")
     }
@@ -152,6 +151,8 @@ struct PlayerView: View {
     @State private var saved = false
     /// Cleared once the listener picks a place or closes the offer.
     @State private var dozedHandled = false
+    @State private var nightGlass = false
+    @State private var choosingVoice = false
     @State private var scrub: Double?
     @State private var confirmReconvert = false
     @State private var confirmDelete = false
@@ -279,7 +280,22 @@ struct PlayerView: View {
         }
         .fontDesign(.rounded)
         .background { CloudBackdrop(bookID: bookID, title: book.title) }
-        .sheet(item: $sheet) { which in which.view(bookID: bookID) }
+        .sheet(item: $sheet) { which in which.view(bookID: bookID, clouds: true) }
+        .fullScreenCover(isPresented: $nightGlass) { NightGlassView(bookID: bookID) }
+        .sheet(isPresented: $choosingVoice, onDismiss: { settings.markTipShown("chooseVoice") }) {
+            VoiceSheet(firstListen: true, sampleText: library.passage(bookID: bookID, at: book.position))
+                .presentationDetents([.medium, .large])
+        }
+        .task {
+            // Before the first listen to a text book, once: choose a voice (skipped if one is already chosen).
+            if audio == nil, settings.voiceIdentifier == nil, !settings.hasShownTip("chooseVoice"), !active {
+                choosingVoice = true
+            }
+        }
+        .onChange(of: player.sleepTimer) { old, new in
+            // Starting a sleep timer can open Night Glass on its own (a setting under Sleep timer).
+            if old == .off, new != .off, settings.nightGlassWithTimer, active { nightGlass = true }
+        }
         .bookActionAlerts(bookID: bookID, confirmReconvert: $confirmReconvert, confirmDelete: $confirmDelete) {
             // Close the screen behind first; the player goes with it. With nothing behind, just close the player.
             if let onDeleted { onDeleted() } else { dismiss() }
@@ -303,6 +319,15 @@ struct PlayerView: View {
             .foregroundStyle(Theme.ink)
             .accessibilityLabel("Close player")
             Spacer()
+            Button { nightGlass = true } label: {
+                Image(systemName: "moon.stars")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .glass(Circle())
+            }
+            .foregroundStyle(Theme.ink)
+            .accessibilityLabel("Night Glass")
+            .accessibilityHint("A player with no buttons, for bed.")
             AirPlayButton()
                 .frame(width: 44, height: 44)
                 .glass(Circle())
@@ -419,7 +444,10 @@ struct PlayerView: View {
             Text("The sleep timer stopped the book \(dozed.stoppedAt.formatted(.relative(presentation: .named))). Pick up from:")
                 .font(.subheadline)
                 .foregroundStyle(Theme.ink)
-            if let touched = dozed.lastTouched {
+            if let drifted = dozed.drifted {
+                dozedChoice("Where you drifted off", drifted)
+            }
+            if let touched = dozed.lastTouched, touched != dozed.drifted {
                 dozedChoice("Where you were before", touched)
             }
             dozedChoice("Where the timer stopped", dozed.stopped)
@@ -679,6 +707,24 @@ struct SheetGround: View {
     }
 }
 
+/// Behind the player's sheets: the player's colour clouds under frosted glass (solid with Reduce Transparency).
+struct CloudSheetBackdrop: View {
+    let bookID: UUID
+    @Environment(Library.self) private var library
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        if reduceTransparency {
+            Theme.ground.ignoresSafeArea()
+        } else {
+            ZStack {
+                CloudBackdrop(bookID: bookID, title: library.book(id: bookID)?.title ?? "")
+                Rectangle().fill(.regularMaterial).ignoresSafeArea()
+            }
+        }
+    }
+}
+
 /// Behind a book's sheets: its blurred cover under frosted glass.
 struct BookSheetBackdrop: View {
     let bookID: UUID
@@ -694,14 +740,24 @@ struct BookSheetBackdrop: View {
 }
 
 extension View {
-    /// Frosted glass over the book's cover, for the sheets a book opens.
-    func bookSheetStyle(bookID: UUID) -> some View {
-        self
-            .scrollContentBackground(.hidden)
-            .environment(\.glassSheet, true)
-            // The glass is dark in light and dark appearance alike, so the text is set for dark.
-            .environment(\.colorScheme, .dark)
-            .presentationBackground { BookSheetBackdrop(bookID: bookID) }
-            .presentationCornerRadius(28)
+    /// Frosted glass over the book's cover, for the sheets a book opens. From the player (`clouds`), the sheets
+    /// match it: light or dark with the phone, frosted over the same colour clouds.
+    @ViewBuilder
+    func bookSheetStyle(bookID: UUID, clouds: Bool = false) -> some View {
+        if clouds {
+            self
+                .scrollContentBackground(.hidden)
+                .environment(\.glassSheet, true)
+                .presentationBackground { CloudSheetBackdrop(bookID: bookID) }
+                .presentationCornerRadius(28)
+        } else {
+            self
+                .scrollContentBackground(.hidden)
+                .environment(\.glassSheet, true)
+                // The glass is dark in light and dark appearance alike, so the text is set for dark.
+                .environment(\.colorScheme, .dark)
+                .presentationBackground { BookSheetBackdrop(bookID: bookID) }
+                .presentationCornerRadius(28)
+        }
     }
 }
