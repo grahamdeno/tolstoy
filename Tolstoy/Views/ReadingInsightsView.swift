@@ -20,6 +20,12 @@ struct ReadingInsightsView: View {
         NavigationStack {
             List {
                 Section {
+                    ReaderProfileCard()
+                } header: {
+                    Text("You as a reader")
+                }
+
+                Section {
                     Chart(week) { entry in
                         BarMark(
                             x: .value("Day", entry.date, unit: .day),
@@ -54,6 +60,8 @@ struct ReadingInsightsView: View {
                     LabeledContent("Listened this year", value: Self.hours(library.activity.yearTotals().listened))
                     LabeledContent("Read this year", value: Self.hours(library.activity.yearTotals().read))
                 }
+
+                StatsSections()
 
                 Section {
                     Toggle("A daily goal", isOn: Binding(
@@ -157,5 +165,262 @@ private struct YearCard: View {
         .padding(36)
         .frame(width: 400, alignment: .leading)
         .background(Color(red: 0.04, green: 0.08, blue: 0.19))
+    }
+}
+
+/// The reader profile Claude wrote, with Write my profile or Write it again. Only runs when tapped.
+private struct ReaderProfileCard: View {
+    @Environment(Library.self) private var library
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.claudeAccess) private var claudeAccess
+    @State private var writing = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let profile = library.profile {
+                Text(profile.text)
+                    .font(.system(.body, design: .serif))
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Written by Claude on \(profile.written.formatted(date: .abbreviated, time: .omitted))")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondary)
+            } else {
+                Text("Claude can write a short profile of you as a reader from your reading totals and your library, with what to pick up next from your Want to read list.")
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let error {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button {
+                claudeAccess(.use(.readerProfile) { write() })
+            } label: {
+                HStack {
+                    if writing { ProgressView().controlSize(.small) }
+                    Text(writing ? "Writing…" : (library.profile == nil ? "Write my profile" : "Write it again"))
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .tint(Theme.accent)
+            .disabled(writing)
+            Text("Sends your time totals, your busiest time, and the titles and shelves of your books to Anthropic. Never book text, notes or highlights, and never documents or audiobook titles. Under a cent.")
+                .font(.footnote)
+                .foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 6)
+    }
+
+    private func write() {
+        guard settings.sendsToAnthropic, let key = Keychain.readAPIKey() else { return }
+        writing = true
+        error = nil
+        let summary = ReaderProfile.summary(library: library)
+        Task {
+            defer { writing = false }
+            do {
+                let text = try await ClaudeChat(apiKey: key, model: .economical).readerProfile(summary: summary)
+                library.saveProfile(ReaderProfile(text: text, written: Date()))
+            } catch is CancellationError {
+            } catch {
+                self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
+        }
+    }
+}
+
+/// The new measures: weeks, when you read, reading days, finishing, library makeup, highlights, Want to read.
+private struct StatsSections: View {
+    @Environment(Library.self) private var library
+    @Environment(AppSettings.self) private var settings
+
+    /// The heavier figures, worked out once when the screen opens and again when notes change, not on every redraw.
+    @State private var makeup = ReadingStats.Makeup()
+    @State private var shelves: [ReadingStats.ShelfCount] = []
+    @State private var highlighted: [ReadingStats.Highlighted] = []
+    @State private var longest: Book?
+
+    var body: some View {
+        let activity = library.activity
+        let weeks = ReadingStats.weeks(activity)
+        let slots = ReadingStats.slots(activity)
+        let months = ReadingStats.finishedByMonth(activity)
+        let favorite = ReadingStats.favoriteTime(activity)
+        let hasSlots = !(activity.slots ?? [:]).isEmpty
+
+        Section {
+            Chart {
+                ForEach(weeks) { week in
+                    BarMark(x: .value("Week", week.start, unit: .weekOfYear), y: .value("Hours", week.listened / 3600))
+                        .foregroundStyle(by: .value("Kind", "Listened"))
+                    BarMark(x: .value("Week", week.start, unit: .weekOfYear), y: .value("Hours", week.read / 3600))
+                        .foregroundStyle(by: .value("Kind", "Read"))
+                }
+            }
+            .chartForegroundStyleScale(["Listened": Theme.accent, "Read": Theme.secondary])
+            .chartXAxis {
+                AxisMarks(values: .stride(by: .weekOfYear, count: 3)) { _ in
+                    AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+                }
+            }
+            .frame(height: 170)
+            .accessibilityLabel("Hours listened and read each week, last 12 weeks")
+            .accessibilityValue(ReadingInsightsView.hours(weeks.reduce(0) { $0 + $1.listened + $1.read }) + " in all")
+        } header: {
+            Text("Last 12 weeks")
+        }
+        .task(id: library.notesVersion) {
+            makeup = ReadingStats.makeup(library)
+            shelves = ReadingStats.shelves(library)
+            highlighted = ReadingStats.mostHighlighted(library)
+            longest = ReadingStats.longestFinished(library)
+        }
+
+        Section {
+            if hasSlots {
+            Chart(slots) { slot in
+                RectangleMark(x: .value("Time", Self.blockLabel(slot.block)),
+                              y: .value("Day", Self.dayLabel(slot.weekday)),
+                              width: .ratio(0.9), height: .ratio(0.9))
+                    .foregroundStyle(by: .value("Minutes", slot.seconds / 60))
+                    .cornerRadius(3)
+            }
+            .chartForegroundStyleScale(range: Gradient(colors: [Theme.surface, Theme.accent]))
+            .chartLegend(.hidden)
+            .chartYScale(domain: (1...7).map(Self.dayLabel))
+            .chartXScale(domain: stride(from: 0, to: 24, by: 3).map(Self.blockLabel))
+            .frame(height: 210)
+            .accessibilityLabel("When you read and listen, by day and time of day")
+            .accessibilityValue(favorite.map { "Most often \($0)" } ?? "Not enough yet")
+            }
+            if let favorite {
+                Text("Most often: \(favorite).").font(.subheadline)
+            }
+        } header: {
+            Text("When you read")
+        } footer: {
+            Text("Recorded from this version on, so it fills in over the coming weeks.")
+        }
+
+        Section {
+            ReadingCalendar(date: Date(), active: ReadingStats.activeDays(activity, inMonthOf: Date()))
+            if let last = Calendar.current.date(byAdding: .month, value: -1, to: Date()) {
+                ReadingCalendar(date: last, active: ReadingStats.activeDays(activity, inMonthOf: last))
+            }
+        } header: {
+            Text("Reading days")
+        } footer: {
+            Text("A day counts with a minute or more. There's no streak to keep.")
+        }
+
+        Section {
+            Chart(months) { month in
+                BarMark(x: .value("Month", month.start, unit: .month), y: .value("Finished", month.finished))
+                    .foregroundStyle(Theme.accent)
+                    .cornerRadius(4)
+            }
+            .chartXAxis {
+                AxisMarks(values: .stride(by: .month, count: 2)) { _ in
+                    AxisValueLabel(format: .dateTime.month(.abbreviated))
+                }
+            }
+            .frame(height: 140)
+            .accessibilityLabel("Books finished each month, last 12 months")
+            .accessibilityValue("\(months.reduce(0) { $0 + $1.finished }) in all")
+            if let longest {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Longest finished").font(.subheadline).foregroundStyle(Theme.secondary)
+                    Text("\(longest.title), \(longest.pageCount) \(library.unitName(for: longest.id).lowercased())s")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        } header: {
+            Text("Finished")
+        }
+
+        Section {
+            LabeledContent("Books", value: "\(makeup.books)")
+            LabeledContent("Documents", value: "\(makeup.documents)")
+            if makeup.audiobooks > 0 {
+                LabeledContent("Audiobooks", value: "\(makeup.audiobooks), \(Int(makeup.audioHours.rounded())) hours")
+            }
+            if makeup.converted + makeup.notConverted > 0 {
+                LabeledContent("Scans converted", value: "\(makeup.converted) of \(makeup.converted + makeup.notConverted)")
+            }
+            LabeledContent("Want to read", value: "\(makeup.wanted)")
+            LabeledContent("Usual speed", value: AppSettings.speedLabel(settings.speedMultiplier))
+            if !shelves.isEmpty {
+                Chart(shelves) { shelf in
+                    BarMark(x: .value("Books", shelf.count), y: .value("Shelf", shelf.name))
+                        .foregroundStyle(Theme.accent)
+                        .cornerRadius(3)
+                        .annotation(position: .trailing) { Text("\(shelf.count)").font(.caption) }
+                }
+                .frame(height: CGFloat(max(shelves.count, 1)) * 30 + 20)
+                .accessibilityLabel("Books per shelf")
+            }
+        } header: {
+            Text("Your library")
+        }
+
+        if !highlighted.isEmpty {
+            Section {
+                ForEach(highlighted) { item in
+                    LabeledContent(item.title, value: "\(item.notes)")
+                }
+            } header: {
+                Text("Most highlighted")
+            }
+        }
+    }
+
+    static func dayLabel(_ weekday: Int) -> String {
+        Calendar.current.shortWeekdaySymbols[(weekday - 1) % 7]
+    }
+
+    static func blockLabel(_ block: Int) -> String {
+        let hour = block % 12 == 0 ? 12 : block % 12
+        return "\(hour)\(block < 12 ? "a" : "p")"
+    }
+}
+
+/// A month as a grid of days, the days with reading filled in.
+private struct ReadingCalendar: View {
+    let date: Date
+    let active: Set<Int>
+
+    var body: some View {
+        let calendar = Calendar.current
+        let days = calendar.range(of: .day, in: .month, for: date)?.count ?? 30
+        let first = calendar.dateInterval(of: .month, for: date)?.start ?? date
+        let lead = (calendar.component(.weekday, from: first) - calendar.firstWeekday + 7) % 7
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(date.formatted(.dateTime.month(.wide).year()))
+                .font(.subheadline.weight(.semibold))
+            LazyVGrid(columns: columns, spacing: 4) {
+                ForEach(0..<lead, id: \.self) { _ in Color.clear.frame(height: 22) }
+                ForEach(1...days, id: \.self) { day in
+                    Text("\(day)")
+                        .font(.caption2.monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .frame(maxWidth: .infinity, minHeight: 22)
+                        .foregroundStyle(active.contains(day) ? Theme.onAccent : Theme.secondary)
+                        .background(active.contains(day) ? Theme.accent : Theme.surface,
+                                    in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(date.formatted(.dateTime.month(.wide))): \(active.count) reading days")
     }
 }

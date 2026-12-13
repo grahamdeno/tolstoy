@@ -59,6 +59,11 @@ struct ReadingActivity: Codable, Hashable {
     var days: [String: Day] = [:]
     /// Book ID (uuidString) to the date it was finished.
     var finished: [String: Date] = [:]
+    /// Seconds by day of week and hour, keyed "weekday-hour" (weekday 1 is Sunday), for the "when you read" chart.
+    /// Recorded from 0.19.0 on; optional so older activity.json files still read.
+    var slots: [String: Double]?
+
+    static func slotKey(weekday: Int, hour: Int) -> String { "\(weekday)-\(hour)" }
 
     static func key(for date: Date, calendar: Calendar = .current) -> String {
         let c = calendar.dateComponents([.year, .month, .day], from: date)
@@ -75,6 +80,11 @@ struct ReadingActivity: Codable, Hashable {
         day.listened += l
         day.read += r
         days[k] = day
+        let c = calendar.dateComponents([.weekday, .hour], from: date)
+        let slot = Self.slotKey(weekday: c.weekday ?? 1, hour: c.hour ?? 0)
+        var all = slots ?? [:]
+        all[slot, default: 0] += l + r
+        slots = all
     }
 
     struct DayEntry: Identifiable, Hashable {

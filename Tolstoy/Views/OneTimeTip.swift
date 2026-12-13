@@ -7,7 +7,7 @@ enum Tip: String, CaseIterable {
     var text: String {
         switch self {
         case .playerVoice: return "For a more natural voice, tap Voice."
-        case .readerHold: return "Touch and hold a paragraph to listen from there, highlight it or ask about it."
+        case .readerHold: return "Tap a word to listen from there. Touch and hold for more."
         case .widget: return "Add the Tolstoy widget to keep this book on your Lock Screen."
         }
     }

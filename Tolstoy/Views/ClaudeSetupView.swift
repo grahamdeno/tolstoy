@@ -161,5 +161,6 @@ struct ClaudeSetupView: View {
         "Story so far: only the pages you've reached.",
         "Finding chapters, if you ask: the first words of each page.",
         "Sorting shelves: titles and short openings.",
+        "Your reader profile, if you ask: time totals, your busiest time, and the titles and shelves of your books. Never book text, notes, documents or audiobook titles.",
     ]
 }

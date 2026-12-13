@@ -76,6 +76,25 @@ struct BookStore {
         try encoder.encode(info).write(to: audioInfoURL(for: id), options: [.atomic])
     }
 
+    // MARK: Reader profile
+
+    /// profile.json: the reader profile Claude wrote, when asked.
+    var profileURL: URL { root.appendingPathComponent("profile.json") }
+
+    func loadProfile() -> ReaderProfile? {
+        guard let data = try? Data(contentsOf: profileURL) else { return nil }
+        guard let profile = try? decoder.decode(ReaderProfile.self, from: data) else {
+            setAside(profileURL)
+            return nil
+        }
+        return profile
+    }
+
+    func saveProfile(_ profile: ReaderProfile) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(profile).write(to: profileURL, options: [.atomic])
+    }
+
     // MARK: Pairs and fingerprints
 
     /// pairs.json: audiobook id to the ebook or PDF it's paired with.

@@ -483,6 +483,21 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
     place. Double tap still listens from the start of the paragraph; touch and hold still opens the menu.
   - A tap below the text or between paragraphs listens from the paragraph's start.
 
+## v0.19.0 Reader profile and better statistics (approved by Graham 2026-12-12)
+
+- **Reader profile (story).** As a reader, I want Claude to write a short profile of me as a reader from my stats
+  and library, so I can see my habits and what to read next.
+  - Only when I tap Write my profile or Write it again; kept on the phone (Books/profile.json) with its date.
+  - Sends time totals (all listening and reading, audiobooks included, with nothing showing which), the busiest time
+    of week, and the titles and shelf names of books only (finished, in progress, Want to read). Never documents,
+    audiobook titles, book text, notes or highlights. Titles are cut to one line. Through the permission screen; Haiku.
+  - Picks come only from my Want to read list (decided 2026-12-12: no books outside the library).
+- **Better statistics (story).** Last 12 weeks listened and read (stacked bars); when you read (day by
+  three-hour block heat map, recorded from this version on); reading-day calendars for this month and last (no
+  streaks); finished per month and the longest book finished; library makeup and books per shelf; usual speed;
+  most highlighted books.
+- **Reader tip** now reads "Tap a word to listen from there. Touch and hold for more." (approved 2026-12-12).
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.
