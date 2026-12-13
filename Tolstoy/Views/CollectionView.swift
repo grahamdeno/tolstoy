@@ -150,7 +150,7 @@ struct CollectionView: View {
     private var emptyMessage: String {
         switch filter {
         case .all: return "Nothing here yet. Add a PDF, EPUB or audiobook with the + button."
-        case .mostWanted: return "Nothing here yet. Tap the bookmark on any cover to add it, then rank it against the book above."
+        case .mostWanted: return "Nothing here yet. Touch and hold a cover, then choose Add to Want to read."
         case .kind(let kind): return "No \(kind.pluralTitle.lowercased()) yet. Anything you add here is filed as a \(kind.title.lowercased())."
         case .shelf: return "Nothing on this shelf yet."
         case .finished: return "Nothing finished yet. Books you finish, or mark finished from their menu, show here."

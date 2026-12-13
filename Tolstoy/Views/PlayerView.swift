@@ -349,8 +349,8 @@ struct PlayerView: View {
                 Spacer()
                 Text("-" + ListeningTime.label(times.unitLeft))
             }
-            .font(.footnote.monospacedDigit())
-            .foregroundStyle(Theme.secondary)
+            .font(.footnote.weight(.medium).monospacedDigit())
+            .foregroundStyle(Theme.ink.opacity(0.85))
             .accessibilityElement(children: .combine)
         }
     }
@@ -413,12 +413,12 @@ struct PlayerView: View {
                 Button { withAnimation { dozedHandled = true } } label: {
                     Image(systemName: "xmark").frame(width: 44, height: 44)
                 }
-                .foregroundStyle(Theme.secondary)
+                .foregroundStyle(Theme.ink)
                 .accessibilityLabel("Close")
             }
             Text("The sleep timer stopped the book \(dozed.stoppedAt.formatted(.relative(presentation: .named))). Pick up from:")
                 .font(.subheadline)
-                .foregroundStyle(Theme.secondary)
+                .foregroundStyle(Theme.ink)
             if let touched = dozed.lastTouched {
                 dozedChoice("Where you were before", touched)
             }
@@ -525,8 +525,8 @@ struct PlayerView: View {
                 Spacer()
                 Text("-" + ListeningTime.label(max(0, end - (scrub ?? seconds)) / speed))
             }
-            .font(.footnote.monospacedDigit())
-            .foregroundStyle(Theme.secondary)
+            .font(.footnote.weight(.medium).monospacedDigit())
+            .foregroundStyle(Theme.ink.opacity(0.85))
             .accessibilityElement(children: .combine)
         }
     }
