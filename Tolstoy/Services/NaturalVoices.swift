@@ -42,7 +42,7 @@ final class NaturalVoices {
 
     /// Chatterbox needs a phone with 8 GB of memory or more (the iPhone 15 Pro and later); on smaller phones iOS
     /// would close the app while it loads.
-    static var chatterboxFits: Bool { ProcessInfo.processInfo.physicalMemory >= 7_500_000_000 }
+    static var chatterboxFits: Bool { ProcessInfo.processInfo.physicalMemory >= 7_000_000_000 }
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
     private var attached = false
