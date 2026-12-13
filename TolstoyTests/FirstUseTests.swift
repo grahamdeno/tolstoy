@@ -217,4 +217,13 @@ final class ShelfOrderTests: XCTestCase {
         library.moveWantToTop(old.id)
         XCTAssertEqual(library.visibleWantOrder, [old.id, placed.id, new.id])
     }
+
+    func testSameRecordingUnderAnotherTitle() {
+        XCTAssertTrue(TitleMatch.similar("War and Peace Part 1", "War & Peace"))
+        XCTAssertTrue(TitleMatch.similar("Anna Karenina (Unabridged)", "Anna Karenina, Book One"))
+        XCTAssertFalse(TitleMatch.similar("War and Peace", "Peace Talks"))
+        XCTAssertTrue(TitleMatch.sameLength(36_000, 36_045))
+        XCTAssertFalse(TitleMatch.sameLength(36_000, 36_200))
+        XCTAssertFalse(TitleMatch.sameLength(300, 310), "short pieces never match on length")
+    }
 }

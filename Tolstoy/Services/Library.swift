@@ -256,6 +256,15 @@ final class Library {
         }) {
             return (match.id, false)
         }
+        // The same recording under another title or in another format: about the same length, and a title alike.
+        if newIsAudio, let length = audioInfo(for: bookID)?.duration,
+           let match = books.first(where: { other in
+               guard other.id != bookID, !ignoring.contains(other.id), isAudio(other.id),
+                     let theirs = audioInfo(for: other.id)?.duration else { return false }
+               return TitleMatch.sameLength(length, theirs) && TitleMatch.similar(other.title, new.title)
+           }) {
+            return (match.id, false)
+        }
         return nil
     }
 
