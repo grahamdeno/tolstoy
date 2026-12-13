@@ -57,6 +57,8 @@ struct LensView: View {
     private func go(deeper: Bool) {
         let next = Depth(rawValue: depth.rawValue + (deeper ? 1 : -1))
         guard let next, next == .shelf || bookID != nil else { return }
+        // Only a chapter tap picks a chapter; zooming goes to where you're reading.
+        section = nil
         Haptics.tap()
         withAnimation(reduceMotion ? nil : .spring(duration: 0.45)) { depth = next }
     }
@@ -68,6 +70,7 @@ struct LensView: View {
             ForEach(Depth.allCases, id: \.self) { d in
                 Button {
                     guard d == .shelf || bookID != nil else { return }
+                    section = nil
                     withAnimation(reduceMotion ? nil : .spring(duration: 0.45)) { depth = d }
                 } label: {
                     Image(systemName: d.symbol)
@@ -99,6 +102,7 @@ struct LensView: View {
                     let current = book.id == bookID
                     Button {
                         bookID = book.id
+                        section = nil
                         withAnimation(reduceMotion ? nil : .spring(duration: 0.45)) { depth = .book }
                     } label: {
                         VStack {
@@ -226,12 +230,18 @@ struct LensView: View {
                     proxy.scrollTo(here, anchor: .center)
                 }
                 .onChange(of: player.position) { _, p in
+                    // Listening moved into another chapter: follow it (unless a chapter was picked to browse).
+                    if section == nil, player.isActive(for: bookID), !lensParagraphs.contains(where: { $0.0.page == p.page }) {
+                        lensParagraphs = paragraphs(book: book, around: p)
+                    }
                     withAnimation(reduceMotion ? nil : .easeInOut) { proxy.scrollTo(p, anchor: .center) }
                 }
             }
             .overlay(alignment: .bottom) {
-                VStack(spacing: 0) {
+                VStack(spacing: Spacing.s) {
                     EchoChip(bookID: bookID)
+                        .padding(.horizontal, Spacing.m)
+                        .chrome(radius: 22)
                     currentCard(book: book)
                 }
                 .padding(.horizontal, Spacing.l)

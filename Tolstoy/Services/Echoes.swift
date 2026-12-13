@@ -34,6 +34,12 @@ final class Echoes {
     }
     private nonisolated(unsafe) static var models: [NLLanguage: NLEmbedding?] = [:]
     private nonisolated static let modelLock = NSLock()
+    private nonisolated static let useLock = NSLock()
+
+    nonisolated static func vector(_ model: NLEmbedding, _ text: String) -> [Double]? {
+        useLock.lock(); defer { useLock.unlock() }
+        return model.vector(for: text)
+    }
 
     func update(passage: String?, bookID: UUID?, library: Library) {
         guard passage != lastPassage else { return }
@@ -48,13 +54,14 @@ final class Echoes {
         let known = vectors
         work?.cancel()
         work = Task.detached(priority: .utility) { [weak self] in
-            guard let embedding = Echoes.embedding(for: passage), let here = embedding.vector(for: passage) else { return }
+            guard let embedding = Echoes.embedding(for: passage), let here = Echoes.vector(embedding, passage) else { return }
             var best: Echo?
             var fresh: [UUID: [Double]] = [:]
             for (book, title, note) in candidates {
                 // Cancelled by the next paragraph: keep the vectors worked out so far, so the next pass is quicker.
                 if Task.isCancelled { break }
-                guard let v = known[note.id] ?? embedding.vector(for: note.text) else { continue }
+                // One pass at a time uses the shared model.
+                guard let v = known[note.id] ?? Echoes.vector(embedding, note.text) else { continue }
                 fresh[note.id] = v
                 let d = Echoes.cosineDistance(here, v)
                 if d < Echoes.threshold, d < (best?.distance ?? .infinity) {
