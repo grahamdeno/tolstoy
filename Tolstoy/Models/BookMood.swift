@@ -6,10 +6,36 @@ import SwiftUI
 /// colour drifts rather than flickers. Stored per book in `mood.json`. Nothing is sent anywhere.
 struct BookMood: Codable, Equatable {
     var version = 1
-    /// How many pages had text when this was worked out; more pages converted means it's worked out again.
+    /// How many pages had text when this was worked out; more pages converted means the new ones are scored.
     var convertedPages: Int
-    /// Per page, per paragraph, -1 (tense, grim) to 1 (warm, tender). Nil for a page with no text yet.
-    var scores: [[Double]?]
+    /// Per page, per paragraph, the tagger's own score from -1 (tense, grim) to 1 (warm, tender). Nil for a page with
+    /// no text yet. Stored raw so only new pages need scoring; smoothed when loaded.
+    var raw: [[Double]?]
+    /// Smoothed over five paragraphs either side (not stored).
+    private(set) var scores: [[Double]?] = []
+    /// The whole book in 26 values, for the line on a cover (not stored).
+    private(set) var coverLine: [Double] = []
+
+    enum CodingKeys: String, CodingKey { case version, convertedPages, raw }
+
+    init(convertedPages: Int, raw: [[Double]?]) {
+        self.convertedPages = convertedPages
+        self.raw = raw
+        derive()
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        convertedPages = try c.decode(Int.self, forKey: .convertedPages)
+        raw = try c.decode([[Double]?].self, forKey: .raw)
+        derive()
+    }
+
+    private mutating func derive() {
+        scores = MoodScorer.smooth(raw, radius: 5)
+        coverLine = outline(count: 26)
+    }
 
     func score(at position: ReadingPosition) -> Double? {
         guard let page = scores[safe: position.page] ?? nil, !page.isEmpty else { return nil }
@@ -21,7 +47,7 @@ struct BookMood: Codable, Equatable {
         pages.flatMap { (scores[safe: $0] ?? nil) ?? [] }
     }
 
-    /// The whole book, thinned to at most `count` values (for the line on a cover).
+    /// The whole book, thinned to at most `count` values.
     func outline(count: Int) -> [Double] {
         let all = scores.compactMap { $0 }.flatMap { $0 }
         guard all.count > count, count > 0 else { return all }
@@ -33,12 +59,14 @@ struct BookMood: Codable, Equatable {
 }
 
 enum MoodScorer {
-    /// Scores every paragraph of the converted pages, then smooths over five paragraphs either side.
-    static func score(_ book: Book) -> BookMood {
+    /// Scores the paragraphs of converted pages. Pages already scored in `previous` are kept, so converting more
+    /// pages only scores the new ones.
+    static func score(_ book: Book, previous: BookMood? = nil) -> BookMood {
         let tagger = NLTagger(tagSchemes: [.sentimentScore])
         var raw: [[Double]?] = []
-        for page in book.pages {
+        for (index, page) in book.pages.enumerated() {
             guard let text = page.text else { raw.append(nil); continue }
+            if let kept = previous?.raw[safe: index] ?? nil { raw.append(kept); continue }
             let chunks = TextChunker.chunks(from: text)
             raw.append(chunks.map { chunk in
                 if FigureMarkup.token(in: chunk) != nil { return 0 }
@@ -47,7 +75,7 @@ enum MoodScorer {
                 return Double(tag?.rawValue ?? "0") ?? 0
             })
         }
-        return BookMood(convertedPages: book.convertedCount, scores: smooth(raw, radius: 5))
+        return BookMood(convertedPages: book.convertedCount, raw: raw)
     }
 
     /// A moving average across paragraph boundaries and pages, keeping each page's shape.

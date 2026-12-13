@@ -352,8 +352,9 @@ struct BookStore {
         return nil
     }
 
+    /// Writes only into a book folder that exists: a book deleted meanwhile isn't brought back.
     func saveMood(_ mood: BookMood, for id: UUID) throws {
-        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        guard FileManager.default.fileExists(atPath: folder(for: id).path) else { return }
         try encoder.encode(mood).write(to: moodURL(for: id), options: [.atomic])
     }
     var activityURL: URL { root.appendingPathComponent("activity.json") }

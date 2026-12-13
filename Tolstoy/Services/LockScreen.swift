@@ -1,5 +1,6 @@
 import ActivityKit
 import SwiftUI
+import UIKit
 import UserNotifications
 
 /// Bedside and converting progress as Live Activities, plus the "ready" notification. Everything is local: activities
@@ -23,17 +24,21 @@ enum LockScreen {
         guard enabled, let bookID, ActivityAuthorizationInfo().areActivitiesEnabled else { endListening(); return }
         // One update per paragraph at most: the sentence shown is the paragraph's opening.
         let shown = sentence.map(VoiceSheet.firstSentence) ?? lastSentence
+        // Stale after 20 minutes without an update, in case the app is closed while it's showing.
+        let stale = Date().addingTimeInterval(20 * 60)
         let state = TolstoyActivityAttributes.ContentState(mode: .listening, sentence: shown, place: place,
                                                            playing: playing, timerEnd: timerEnd, late: isLate())
         if let current = listening, current.attributes.bookID == bookID {
             guard current.content.state != state else { return }
             lastSentence = shown
-            Task { await current.update(ActivityContent(state: state, staleDate: nil)) }
+            Task { await current.update(ActivityContent(state: state, staleDate: stale)) }
         } else {
             endListening()
+            // iOS starts activities only from the foreground; from CarPlay or the Lock Screen it waits for the next open.
+            guard UIApplication.shared.applicationState == .active, playing else { return }
             lastSentence = shown
             listening = try? Activity.request(attributes: TolstoyActivityAttributes(bookID: bookID, title: title),
-                                              content: ActivityContent(state: state, staleDate: nil), pushType: nil)
+                                              content: ActivityContent(state: state, staleDate: stale), pushType: nil)
         }
     }
 
@@ -50,11 +55,12 @@ enum LockScreen {
         let state = TolstoyActivityAttributes.ContentState(mode: .converting, done: done, total: total)
         if let current = converting, current.attributes.bookID == bookID {
             guard current.content.state != state else { return }
-            Task { await current.update(ActivityContent(state: state, staleDate: nil)) }
+            Task { await current.update(ActivityContent(state: state, staleDate: Date().addingTimeInterval(20 * 60))) }
         } else {
             endConverting()
+            guard UIApplication.shared.applicationState == .active else { return }
             converting = try? Activity.request(attributes: TolstoyActivityAttributes(bookID: bookID, title: title),
-                                               content: ActivityContent(state: state, staleDate: nil), pushType: nil)
+                                               content: ActivityContent(state: state, staleDate: Date().addingTimeInterval(20 * 60)), pushType: nil)
         }
     }
 
@@ -81,48 +87,36 @@ enum LockScreen {
     }
 }
 
-/// Watches listening and converting, and drives Undertone and the Lock Screen from it. Applied once, at the root.
-struct ListeningExtras: ViewModifier {
-    @Environment(SpeechPlayer.self) private var player
-    @Environment(Library.self) private var library
-    @Environment(AppSettings.self) private var settings
-    @Environment(ConversionQueue.self) private var conversion
+/// Drives Undertone and the Lock Screen from the player and the conversion queue themselves (not from a view), so
+/// they keep up with the screen locked, from CarPlay and from the Lock Screen controls.
+@MainActor
+enum ListeningHooks {
+    static weak var player: SpeechPlayer?
+    static weak var library: Library?
+    static weak var settings: AppSettings?
+    static weak var conversion: ConversionQueue?
+    private static var pausedEnd: Task<Void, Never>?
+    private static var lastConvertUpdate = Date.distantPast
+    private static var lastPercent = -1
 
-    private var mood: Double? {
-        guard let id = player.bookID else { return nil }
-        return library.mood(for: id)?.score(at: player.position)
+    /// At launch: activities left by a previous run (a crash, or the app being closed) are ended.
+    static func start() {
+        for activity in Activity<TolstoyActivityAttributes>.activities {
+            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        }
     }
 
-    private var convertingDone: Int {
-        conversion.activeBookID.flatMap { library.book(id: $0)?.convertedCount } ?? 0
-    }
-
-    func body(content: Content) -> some View {
-        content
-            .onChange(of: player.isPlaying) { _, _ in refreshSound(); refreshBedside() }
-            .onChange(of: player.spokenText) { _, _ in refreshSound(); refreshBedside() }
-            .onChange(of: player.sleepRemaining == nil) { _, _ in refreshBedside() }
-            .onChange(of: settings.undertone) { _, on in if on, let id = player.bookID { library.refreshMood(for: id) }; refreshSound() }
-            .onChange(of: settings.undertoneVolume) { _, _ in refreshSound() }
-            .onChange(of: settings.lockScreenSentence) { _, _ in refreshBedside() }
-            .onChange(of: settings.lockScreenProgress) { _, on in if on { LockScreen.askForNotifications() }; refreshConverting() }
-            .onChange(of: convertingDone) { _, _ in refreshConverting() }
-            .onChange(of: conversion.activeBookID) { old, _ in
-                // A book that just finished converting: tell the reader it's ready.
-                if settings.lockScreenProgress, let old, let book = library.book(id: old), book.isFullyConverted {
-                    LockScreen.notifyReady(title: book.title, bookID: old)
-                    library.refreshMood(for: old)
-                }
-                refreshConverting()
-            }
-    }
-
-    private func refreshSound() {
+    /// Called by the player when playing starts or stops, a new paragraph begins, or the sleep timer changes.
+    static func listeningChanged() {
+        guard let player, let library, let settings else { return }
+        let mood = player.bookID.flatMap { library.mood(for: $0)?.score(at: player.position) }
         Undertone.shared.update(playing: player.isPlaying, narrator: player.isNarrating, enabled: settings.undertone,
                                 volume: settings.undertoneVolume, mood: mood)
+        refreshBedside()
     }
 
-    private func refreshBedside() {
+    static func refreshBedside() {
+        guard let player, let library, let settings else { return }
         let id = player.bookID
         let book = id.flatMap { library.book(id: $0) }
         let place: String = {
@@ -133,13 +127,55 @@ struct ListeningExtras: ViewModifier {
         LockScreen.updateListening(enabled: settings.lockScreenSentence && !player.isNarrating, bookID: id,
                                    title: book?.title ?? "", sentence: player.spokenText, place: place,
                                    playing: player.isPlaying,
-                                   timerEnd: player.sleepRemaining.map { Date().addingTimeInterval($0) })
+                                   // The timer only counts while playing, so paused shows no countdown.
+                                   timerEnd: player.isPlaying ? player.sleepRemaining.map { Date().addingTimeInterval($0) } : nil)
+        // Paused for 15 minutes, or stopped by the sleep timer: take the sentence off the Lock Screen.
+        pausedEnd?.cancel()
+        if !player.isPlaying {
+            pausedEnd = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 15 * 60 * 1_000_000_000)
+                guard !Task.isCancelled, ListeningHooks.player?.isPlaying == false else { return }
+                LockScreen.endListening()
+            }
+        }
     }
 
-    private func refreshConverting() {
+    /// Called by the conversion queue after each page and when a book is done. Lock Screen progress updates at most
+    /// every 20 seconds or each whole percent.
+    static func conversionChanged(finished: UUID? = nil) {
+        guard let library, let settings, let conversion else { return }
+        if let finished, let book = library.book(id: finished) {
+            if settings.moodColours || settings.undertone { library.refreshMood(for: finished) }
+            if settings.lockScreenProgress, book.isFullyConverted { LockScreen.notifyReady(title: book.title, bookID: finished) }
+        }
         let id = conversion.activeBookID
         let book = id.flatMap { library.book(id: $0) }
+        let percent = book.map { $0.convertedCount * 100 / max($0.pageCount, 1) } ?? -1
+        guard id == nil || percent != lastPercent || Date().timeIntervalSince(lastConvertUpdate) > 20 else { return }
+        lastPercent = percent
+        lastConvertUpdate = Date()
         LockScreen.updateConverting(enabled: settings.lockScreenProgress, bookID: id, title: book?.title ?? "",
                                     done: book?.convertedCount ?? 0, total: book?.pageCount ?? 0)
+    }
+}
+
+/// Settings changes (made with the app open) take effect at once.
+struct ListeningExtras: ViewModifier {
+    @Environment(SpeechPlayer.self) private var player
+    @Environment(Library.self) private var library
+    @Environment(AppSettings.self) private var settings
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: settings.undertone) { _, on in
+                if on, let id = player.bookID { library.refreshMood(for: id) }
+                ListeningHooks.listeningChanged()
+            }
+            .onChange(of: settings.undertoneVolume) { _, _ in ListeningHooks.listeningChanged() }
+            .onChange(of: settings.lockScreenSentence) { _, _ in ListeningHooks.refreshBedside() }
+            .onChange(of: settings.lockScreenProgress) { _, on in
+                if on { LockScreen.askForNotifications() }
+                ListeningHooks.conversionChanged()
+            }
     }
 }

@@ -183,7 +183,7 @@ struct BedsideActivity: Widget {
         ActivityConfiguration(for: TolstoyActivityAttributes.self) { context in
             BedsideView(title: context.attributes.title, state: context.state)
                 .padding(16)
-                .activityBackgroundTint(Color.black.opacity(0.75))
+                .activityBackgroundTint(Color.black)
                 .activitySystemActionForegroundColor(.white)
                 .widgetURL(URL(string: "tolstoy://book/\(context.attributes.bookID.uuidString)"))
         } dynamicIsland: { context in
@@ -223,7 +223,7 @@ struct BedsideView: View {
                         .font(.caption)
                 }
             }
-            .foregroundStyle(ink.opacity(0.8))
+            .foregroundStyle(ink)
             if state.mode == .converting {
                 Text("Turning pages into text").font(.subheadline.weight(.semibold))
                 ProgressView(value: Double(state.done), total: Double(max(state.total, 1)))
@@ -233,7 +233,7 @@ struct BedsideView: View {
                 Text(state.sentence)
                     .font(.system(.body, design: .serif))
                     .lineLimit(3)
-                Text(state.place).font(.caption).opacity(0.8)
+                Text(state.place).font(.caption)
             }
         }
         .foregroundStyle(ink)

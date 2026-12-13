@@ -10,7 +10,9 @@ import Observation
 @Observable
 final class SpeechPlayer: NSObject {
     private(set) var bookID: UUID?
-    private(set) var isPlaying = false
+    private(set) var isPlaying = false {
+        didSet { if isPlaying != oldValue { ListeningHooks.listeningChanged() } }
+    }
     private(set) var position: ReadingPosition = .start
     private(set) var notice: String?
     /// Listening reached a page still being converted; it carries on by itself when that page is ready.
@@ -18,7 +20,9 @@ final class SpeechPlayer: NSObject {
     /// Whether a book is converting or in line to convert (set by the app from the conversion queue).
     @ObservationIgnored var isBeingConverted: (UUID) -> Bool = { _ in false }
     /// The words being spoken right now, and the range of the current word within them (for read-along).
-    private(set) var spokenText: String?
+    private(set) var spokenText: String? {
+        didSet { if spokenText != oldValue, spokenText != nil { ListeningHooks.listeningChanged() } }
+    }
     private(set) var spokenRange: NSRange?
     /// The sleep timer, and seconds until it stops listening (updated each second while set).
     private(set) var sleepTimer: SleepTimerChoice = .off

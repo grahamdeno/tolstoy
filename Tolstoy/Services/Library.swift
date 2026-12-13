@@ -652,30 +652,37 @@ final class Library {
     // MARK: Atmosphere
 
     @ObservationIgnored private var moods: [UUID: BookMood] = [:]
+    /// Books with no mood file yet, so the disk isn't asked again on every redraw.
+    @ObservationIgnored private var moodMisses: Set<UUID> = []
     @ObservationIgnored private var moodWork: Set<UUID> = []
     private(set) var moodVersion = 0
 
-    /// The book's mood scores, if worked out. Call `refreshMood` to work them out (or again, after more pages).
+    /// The book's mood scores, if worked out. Call `refreshMood` to work them out (or score new pages).
     func mood(for bookID: UUID) -> BookMood? {
         _ = moodVersion
         if let cached = moods[bookID] { return cached }
-        guard let loaded = store.loadMood(for: bookID) else { return nil }
+        if moodMisses.contains(bookID) { return nil }
+        guard let loaded = store.loadMood(for: bookID) else { moodMisses.insert(bookID); return nil }
         moods[bookID] = loaded
         return loaded
     }
 
-    /// Works out the mood off the main thread when it's missing or out of date. Text books only.
-    func refreshMood(for bookID: UUID) {
+    /// Scores new pages off the main thread. Text books only. `force` re-scores after a convert-again.
+    func refreshMood(for bookID: UUID, force: Bool = false) {
         guard let book = book(id: bookID), audioInfo(for: bookID) == nil, book.convertedCount > 0,
-              mood(for: bookID)?.convertedPages != book.convertedCount, !moodWork.contains(bookID) else { return }
+              !moodWork.contains(bookID) else { return }
+        let previous = force ? nil : mood(for: bookID)
+        guard force || previous?.convertedPages != book.convertedCount else { return }
         moodWork.insert(bookID)
-        let store = self.store
         Task.detached(priority: .utility) {
-            let mood = MoodScorer.score(book)
-            try? store.saveMood(mood, for: bookID)
+            let mood = MoodScorer.score(book, previous: previous)
             await MainActor.run {
-                self.moods[bookID] = mood
                 self.moodWork.remove(bookID)
+                // Deleted while scoring: don't recreate its folder.
+                guard self.book(id: bookID) != nil else { return }
+                try? self.store.saveMood(mood, for: bookID)
+                self.moods[bookID] = mood
+                self.moodMisses.remove(bookID)
                 self.moodVersion += 1
             }
         }

@@ -214,11 +214,15 @@ struct ThickScrubber: View {
 struct MoodRibbon: View {
     let scores: [Double]
     let played: Double
+    var ink: Color = Theme.ink
 
     var body: some View {
         Canvas { context, size in
             let n = max(scores.count, 1)
             let w = size.width / CGFloat(n)
+            // A faint ink track behind the slices, and an ink playhead, so the place never depends on colour.
+            context.fill(Path(roundedRect: CGRect(x: 0, y: size.height / 2 - 1.5, width: size.width, height: 3), cornerRadius: 1.5),
+                         with: .color(ink.opacity(0.18)))
             for (i, score) in scores.enumerated() {
                 let height = size.height * (0.3 + 0.7 * min(abs(score) * 2.5, 1))
                 let rect = CGRect(x: CGFloat(i) * w, y: (size.height - height) / 2, width: w + 0.5, height: height)
@@ -226,6 +230,9 @@ struct MoodRibbon: View {
                 context.fill(Path(roundedRect: rect, cornerRadius: min(w, height) / 2),
                              with: .color(MoodPalette.color(score).opacity(heard ? 1 : 0.35)))
             }
+            let x = size.width * min(max(played, 0), 1)
+            context.fill(Path(roundedRect: CGRect(x: x - 1.5, y: 0, width: 3, height: size.height), cornerRadius: 1.5),
+                         with: .color(ink))
         }
         .accessibilityHidden(true)
     }

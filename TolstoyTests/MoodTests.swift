@@ -12,11 +12,23 @@ final class MoodTests: XCTestCase {
     }
 
     func testScoreAtPlaceAndOutline() {
-        let mood = BookMood(convertedPages: 2, scores: [[0.1, 0.2], [0.3], nil])
-        XCTAssertEqual(mood.score(at: ReadingPosition(page: 0, chunk: 1)), 0.2)
+        // Five either side covers all three paragraphs, so each smooths to their average.
+        let mood = BookMood(convertedPages: 2, raw: [[0.1, 0.2], [0.3], nil])
+        XCTAssertEqual(mood.score(at: ReadingPosition(page: 0, chunk: 1)) ?? 9, 0.2, accuracy: 0.0001)
         XCTAssertNil(mood.score(at: ReadingPosition(page: 2, chunk: 0)))
-        XCTAssertEqual(mood.scores(pages: 0...1), [0.1, 0.2, 0.3])
+        XCTAssertEqual(mood.scores(pages: 0...1).count, 3)
         XCTAssertEqual(mood.outline(count: 2).count, 2)
+    }
+
+    func testOnlyNewPagesAreScored() {
+        var book = Book(title: "T", pageCount: 2)
+        book.pages[0].text = "A page."
+        book.pages[1].text = "Another page."
+        let previous = BookMood(convertedPages: 1, raw: [[0.9], nil])
+        let mood = MoodScorer.score(book, previous: previous)
+        XCTAssertEqual(mood.raw[0], [0.9])
+        XCTAssertEqual(mood.raw[1]?.count, 1)
+        XCTAssertEqual(mood.convertedPages, 2)
     }
 
     func testPaletteEndsAndWords() {
@@ -50,7 +62,11 @@ final class MoodTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = BookStore(root: root)
         let id = UUID()
-        let mood = BookMood(convertedPages: 1, scores: [[0.25]])
+        let mood = BookMood(convertedPages: 1, raw: [[0.25]])
+        // No folder: a deleted book's folder is never recreated.
+        try store.saveMood(mood, for: id)
+        XCTAssertNil(store.loadMood(for: id))
+        try FileManager.default.createDirectory(at: store.moodURL(for: id).deletingLastPathComponent(), withIntermediateDirectories: true)
         try store.saveMood(mood, for: id)
         XCTAssertEqual(store.loadMood(for: id), mood)
     }

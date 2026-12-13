@@ -174,7 +174,7 @@ struct CoverTile: View {
             BookCover(title: book.title, pdfURL: pdfURL, width: 104)
                 .overlay(alignment: .bottom) {
                     // Atmosphere: a thin mood line of the whole book, in place of a plain progress bar.
-                    if settings.moodColours, let outline = library.mood(for: book.id)?.outline(count: 26), outline.count > 3 {
+                    if settings.moodColours, let outline = library.mood(for: book.id)?.coverLine, outline.count > 3 {
                         MoodRibbon(scores: outline, played: book.pageCount > 0 ? Double(book.position.page) / Double(book.pageCount) : 0)
                             .frame(height: 14)
                             .padding(.horizontal, 6)

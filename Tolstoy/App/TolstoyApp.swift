@@ -23,6 +23,11 @@ struct TolstoyApp: App {
         _player = State(initialValue: player)
         PlayerHub.player = player
         PlayerHub.library = library
+        ListeningHooks.player = player
+        ListeningHooks.library = library
+        ListeningHooks.settings = settings
+        ListeningHooks.conversion = conversion
+        ListeningHooks.start()
         _shelfSuggestions = State(initialValue: ShelfSuggestionQueue(library: library, settings: settings))
     }
 

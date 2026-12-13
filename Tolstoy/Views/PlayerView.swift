@@ -290,6 +290,8 @@ struct PlayerView: View {
         .fontDesign(.rounded)
         .background { CloudBackdrop(bookID: bookID, title: book.title, mood: moodScore(at: here)) }
         .onAppear { if settings.moodColours { library.refreshMood(for: bookID) } }
+        .onChange(of: settings.moodColours) { _, on in if on { library.refreshMood(for: bookID) } }
+        .onChange(of: book.convertedCount) { _, _ in if settings.moodColours { library.refreshMood(for: bookID) } }
         .sheet(item: $sheet, onDismiss: {
             // Night Glass opens after the Timer sheet closes, never on top of it.
             if nightGlassAfterSheet { nightGlassAfterSheet = false; nightGlass = true }
