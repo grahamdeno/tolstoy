@@ -53,10 +53,18 @@ struct WantableCover: View {
                 .coverZoomSource(book.id, in: coverZoom)
             }
             .buttonStyle(.plain)
-            WantButton(bookID: book.id) { rank(book) }
-                .offset(x: 10, y: -10)
+            // Only wanted books carry anything: a cloth ribbon with their place on the list.
+            if let place = library.wantRank(book.id) {
+                WantRibbon(place: place)
+                    .padding(.trailing, 10)
+                    .offset(y: -3)
+                    .allowsHitTesting(false)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
         }
+        .animation(.snappy, value: library.wantRank(book.id))
         .accessibilityElement(children: .contain)
+        .accessibilityValue(library.wantRank(book.id).map { "Want to read, number \($0)" } ?? "")
         .accessibilityAction(named: library.isWanted(book.id) ? "Remove from Want to read" : "Add to Want to read") {
             library.toggleWant(book.id)
         }
@@ -79,6 +87,41 @@ struct WantableCover: View {
     }
 }
 
+/// The ribbon hanging from a wanted book's cover, like a real bookmark ribbon, with its place on the list.
+struct WantRibbon: View {
+    let place: Int
+    @ScaledMetric(relativeTo: .caption2) private var width: CGFloat = 20
+
+    var body: some View {
+        Text("\(place)")
+            .font(.caption2.weight(.bold).monospacedDigit())
+            .foregroundStyle(Theme.onAccent)
+            .minimumScaleFactor(0.6)
+            .lineLimit(1)
+            .frame(width: width)
+            .padding(.top, 8)
+            .padding(.bottom, 10)
+            .background(Theme.accent, in: RibbonShape())
+            .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A ribbon end with a V notch cut into its bottom.
+struct RibbonShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let notch = min(rect.width * 0.45, 8)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY - notch))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
 /// Want to read items for a cover's long-press menu.
 struct WantMenu: View {
     let bookID: UUID
@@ -92,7 +135,12 @@ struct WantMenu: View {
             }
             Button("Remove from Want to read", systemImage: "bookmark.slash") { library.toggleWant(bookID) }
         } else {
-            Button("Add to Want to read", systemImage: "bookmark") { library.toggleWant(bookID) }
+            Button("Add to Want to read", systemImage: "bookmark") {
+                library.toggleWant(bookID)
+                Haptics.success()
+                // Added below other books: ask about the one above it right away.
+                if library.wantAbove(bookID) != nil { rank() }
+            }
         }
     }
 }

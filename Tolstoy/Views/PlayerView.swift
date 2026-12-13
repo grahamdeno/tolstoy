@@ -1,7 +1,7 @@
 import AVKit
 import SwiftUI
 
-/// The book's own cover, blurred and darkened to fill the screen behind the book page and the player.
+/// The book's own cover, blurred and darkened to fill the screen behind the book page and its sheets.
 struct CoverBackdrop: View {
     let bookID: UUID
     let title: String
@@ -159,7 +159,6 @@ struct PlayerView: View {
     var body: some View {
         if let book = library.book(id: bookID) {
             content(book)
-                .fontDesign(.rounded)
         }
     }
 
@@ -204,8 +203,8 @@ struct PlayerView: View {
                             .accessibilityAddTraits(.isHeader)
                         if chaptered, let found {
                             Text(chapterLine(found: found, page: here.page, pageCount: book.pageCount))
-                                .font(.footnote)
-                                .foregroundStyle(Theme.secondary)
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(Theme.ink.opacity(0.85))
                         }
                         if audio == nil {
                             LiveSentence(bookID: bookID, here: here) {
@@ -224,16 +223,21 @@ struct PlayerView: View {
                                     .font(.subheadline.weight(.semibold))
                                     .frame(minHeight: 44)
                             }
-                            .tint(Theme.accent)
+                            .tint(Theme.ink)
                             .accessibilityHint("Opens the ebook in the same chapter, at about the same point.")
                         }
                         if active, let notice = player.notice {
                             Text(notice)
                                 .font(.footnote)
-                                .foregroundStyle(Theme.secondary)
+                                .foregroundStyle(Theme.ink)
                                 .multilineTextAlignment(.center)
                         }
                     }
+                    // Text sits on glass, never straight on the colour clouds, so it keeps its contrast.
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .frame(maxWidth: .infinity)
+                    .glass(RoundedRectangle(cornerRadius: 28, style: .continuous))
 
                     if audio == nil, !dozedHandled, !(active && player.isPlaying),
                        let dozed = DozedOff.find(in: library.listenLog(for: bookID)) {
@@ -273,6 +277,7 @@ struct PlayerView: View {
                     .accessibilityAddTraits(.updatesFrequently)
             }
         }
+        .fontDesign(.rounded)
         .background { CloudBackdrop(bookID: bookID, title: book.title) }
         .sheet(item: $sheet) { which in which.view(bookID: bookID) }
         .bookActionAlerts(bookID: bookID, confirmReconvert: $confirmReconvert, confirmDelete: $confirmDelete) {
@@ -332,7 +337,8 @@ struct PlayerView: View {
                     onCommit: { value in
                         player.go(to: SectionScrub.position(at: Int(value), in: layout), in: bookID)
                         scrub = nil
-                    })
+                    },
+                    onCancel: { scrub = nil })
             } else {
                 Capsule().fill(Theme.secondary.opacity(0.22)).frame(height: 10).frame(height: 44).accessibilityHidden(true)
             }
@@ -482,7 +488,9 @@ struct PlayerView: View {
                 }
                 Text(title).font(.caption.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .foregroundStyle(highlighted ? PlayerStyle.indigo : Theme.ink)
+            .foregroundStyle(Theme.ink)
+            .symbolVariant(highlighted ? .fill : .none)
+            .fontWeight(highlighted ? .bold : .regular)
             .frame(maxWidth: .infinity, minHeight: 56)
         }
         .accessibilityLabel(value.map { "\(title), \($0)" } ?? title)
@@ -508,7 +516,8 @@ struct PlayerView: View {
                 onCommit: { value in
                     player.seek(toSeconds: value, in: bookID)
                     scrub = nil
-                })
+                },
+                onCancel: { scrub = nil })
             HStack {
                 Text(ListeningTime.label(max(0, (scrub ?? seconds) - start)))
                 Spacer()
@@ -587,9 +596,9 @@ private struct LiveSentence: View {
                         .foregroundStyle(Theme.ink.opacity(0.95))
                         .multilineTextAlignment(.center)
                         .lineLimit(5)
-                    Text("Read along")
+                    Label("Read along", systemImage: "text.book.closed")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(PlayerStyle.indigo)
+                        .foregroundStyle(Theme.ink)
                 }
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())

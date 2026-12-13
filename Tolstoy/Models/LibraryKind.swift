@@ -52,6 +52,8 @@ enum LibraryFilter: Hashable {
 enum LibraryRoute: Hashable {
     case book(UUID)
     case collection(LibraryFilter)
+    /// The reader, opened straight from the home screen's player.
+    case reader(UUID)
 }
 
 /// How a list of books is ordered. Want-to-read order is the default.

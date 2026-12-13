@@ -21,7 +21,7 @@ enum PlayerStyle {
     })
 }
 
-/// A book's main colour, worked out on the phone from its cover. Nil for grey or white scans, which then use indigo alone.
+/// A book's main colour, worked out on the phone from its cover. Grey or white scans use the book's cloth colour instead.
 enum CoverTint {
     private static var cache: [String: RGB?] = [:]
     private static let context = CIContext(options: [.workingColorSpace: NSNull()])
@@ -65,6 +65,7 @@ struct CloudBackdrop: View {
 
     @Environment(Library.self) private var library
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var tint: RGB?
 
     var body: some View {
@@ -73,12 +74,15 @@ struct CloudBackdrop: View {
             let w = geo.size.width, h = geo.size.height
             ZStack {
                 (dark ? Color.black : PlayerStyle.groundLight.color)
+                // Increase Contrast: a plain ground, no clouds.
+                if contrast != .increased {
                 cloud(tint?.color ?? PlayerStyle.indigo, size: w * 1.1, opacity: dark ? 0.55 : 0.5)
                     .position(x: w * 0.15, y: h * 0.18)
                 cloud(PlayerStyle.indigo, size: w * 0.95, opacity: dark ? 0.45 : 0.42)
                     .position(x: w * 0.95, y: h * 0.42)
                 cloud(dark ? (tint?.color ?? PlayerStyle.indigo) : PlayerStyle.peach.color, size: w, opacity: dark ? 0.25 : 0.45)
                     .position(x: w * 0.4, y: h * 0.72)
+                }
             }
             .frame(width: w, height: h)
             .clipped()
@@ -86,7 +90,8 @@ struct CloudBackdrop: View {
         .ignoresSafeArea()
         .accessibilityHidden(true)
         .task(id: bookID) {
-            tint = CoverTint.tint(for: library.pdfURL(for: bookID), fallback: CoverCloth.cloth(for: title).cloth)
+            let found = CoverTint.tint(for: library.pdfURL(for: bookID), fallback: CoverCloth.cloth(for: title).cloth)
+            withAnimation(.easeInOut(duration: 0.4)) { tint = found }
         }
     }
 
@@ -99,6 +104,8 @@ struct CloudBackdrop: View {
 struct GlassBackground<S: Shape>: ViewModifier {
     let shape: S
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var scheme
+    private var dark: Bool { scheme == .dark }
 
     func body(content: Content) -> some View {
         if reduceTransparency {
@@ -110,7 +117,7 @@ struct GlassBackground<S: Shape>: ViewModifier {
         } else {
             content
                 .background(.ultraThinMaterial, in: shape)
-                .overlay(shape.stroke(Color.white.opacity(0.45), lineWidth: 1))
+                .overlay(shape.stroke(Color.white.opacity(dark ? 0.15 : 0.45), lineWidth: 1))
         }
     }
 }
@@ -128,8 +135,12 @@ struct ThickScrubber: View {
     let valueText: String
     let onDrag: (Double) -> Void
     let onCommit: (Double) -> Void
+    /// The drag was cancelled or went mostly up and down (a scroll): forget it, don't seek.
+    var onCancel: () -> Void = {}
 
     @State private var lastStep: Int?
+    @State private var ended = false
+    @GestureState private var dragging = false
 
     private var span: Double { max(range.upperBound - range.lowerBound, 0.0001) }
     private var fraction: Double { min(max((value - range.lowerBound) / span, 0), 1) }
@@ -137,14 +148,17 @@ struct ThickScrubber: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.secondary.opacity(0.22))
+                Capsule().fill(Theme.secondary.opacity(0.3))
                 Capsule().fill(PlayerStyle.indigo).frame(width: max(10, geo.size.width * fraction))
             }
             .frame(height: 10)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
+            // A short minimum, and only sideways drags count, so a tap or a scroll never moves the book.
+            .gesture(DragGesture(minimumDistance: 8)
+                .updating($dragging) { _, state, _ in state = true }
                 .onChanged { drag in
+                    guard abs(drag.translation.width) >= abs(drag.translation.height) else { return }
                     let v = snapped(drag.location.x / max(geo.size.width, 1))
                     let s = Int(((v - range.lowerBound) / step).rounded())
                     if s != lastStep { UISelectionFeedbackGenerator().selectionChanged(); lastStep = s }
@@ -152,8 +166,18 @@ struct ThickScrubber: View {
                 }
                 .onEnded { drag in
                     lastStep = nil
-                    onCommit(snapped(drag.location.x / max(geo.size.width, 1)))
+                    ended = true
+                    if abs(drag.translation.width) >= abs(drag.translation.height) {
+                        onCommit(snapped(drag.location.x / max(geo.size.width, 1)))
+                    } else {
+                        onCancel()
+                    }
                 })
+            .onChange(of: dragging) { _, now in
+                // Ended without onEnded: the system cancelled the drag.
+                if !now, !ended { lastStep = nil; onCancel() }
+                if now { ended = false }
+            }
         }
         .frame(height: 44)
         .accessibilityElement()

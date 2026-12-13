@@ -54,6 +54,7 @@ struct LibraryView: View {
                 switch route {
                 case .book(let id): BookPageView(bookID: id).navigationTransition(.zoom(sourceID: id, in: coverZoom))
                 case .collection(let filter): CollectionView(filter: filter)
+                case .reader(let id): BookView(bookID: id, onDeleted: { path = [] })
                 }
             }
             .toolbar {
@@ -112,7 +113,8 @@ struct LibraryView: View {
             }
             .animation(.snappy, value: player.bookID)
             .fullScreenCover(item: $homePlayer) { target in
-                PlayerView(bookID: target.id, onReadAlong: { path = [.book(target.id)] },
+                // Read along opens the reader itself; for an audiobook, its paired ebook.
+                PlayerView(bookID: target.id, onReadAlong: { path = [.reader(library.pairedText(forAudio: target.id) ?? target.id)] },
                            onDeleted: { homePlayer = nil }).claudeAccessGate()
             }
             .onOpenURL { url in
