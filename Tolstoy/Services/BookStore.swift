@@ -532,6 +532,24 @@ struct BookStore {
         return raw.compactMap(UUID.init(uuidString:)).filter { seen.insert($0).inserted }
     }
 
+    var authorsURL: URL { root.appendingPathComponent("authors.json") }
+
+    /// Who wrote each book ("" for looked and found none). A damaged file is set aside, never deleted.
+    func loadAuthors() -> [UUID: String] {
+        guard let data = try? Data(contentsOf: authorsURL) else { return [:] }
+        guard let raw = try? decoder.decode([String: String].self, from: data) else {
+            setAside(authorsURL)
+            return [:]
+        }
+        return Dictionary(uniqueKeysWithValues: raw.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } })
+    }
+
+    func saveAuthors(_ authors: [UUID: String]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let raw = Dictionary(uniqueKeysWithValues: authors.map { ($0.key.uuidString, $0.value) })
+        try encoder.encode(raw).write(to: authorsURL, options: [.atomic])
+    }
+
     func saveWantOrder(_ order: [UUID]) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try encoder.encode(order.map(\.uuidString)).write(to: wantOrderURL, options: [.atomic])

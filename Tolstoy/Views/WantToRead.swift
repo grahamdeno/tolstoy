@@ -104,17 +104,21 @@ struct WantRibbon: View {
     var label = true
     @ScaledMetric(relativeTo: .caption2) private var width: CGFloat = 20
 
+    /// A red silk ribbon with gold numbers (5.6:1).
+    static let red = RGB(hex: 0x9E1C24)
+    static let gold = RGB(hex: 0xFFD54A)
+
     static func length(for place: Int) -> CGFloat { 30 + 5 * CGFloat(max(0, 6 - place)) }
 
     var body: some View {
         Text(label ? "\(place)" : "")
             .font(.caption2.weight(.bold).monospacedDigit())
-            .foregroundStyle(Theme.onAccent)
+            .foregroundStyle(Paper.pigment(Self.gold))
             .minimumScaleFactor(0.6)
             .lineLimit(1)
             .frame(width: width, height: length ?? Self.length(for: place), alignment: .bottom)
             .padding(.bottom, 10)
-            .background(Theme.accent, in: RibbonShape())
+            .background(Paper.pigment(Self.red), in: RibbonShape())
             .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
             .accessibilityHidden(true)
     }

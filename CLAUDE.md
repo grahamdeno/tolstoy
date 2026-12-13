@@ -52,7 +52,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   Listening and reading time and finished books are in `Books/activity.json` (no streaks; from 0.19.0 also `slots`, seconds by weekday and hour, optional). The reader profile Claude wrote, when asked, is in `Books/profile.json`. The widgets read
   `widget.json` (title, place, progress, playing, and from 0.22.0 the next title on Want to read) and `widget-cover.jpg` from the App Group
   `group.com.grahamdeno.tolstoy`, written by the app; deleted with the book they show. Shelves are
-  in `Books/shelves.json` and reader-set types (book or document) in `Books/kinds.json`, last-opened times in `Books/recents.json`, the want-to-read list in the reader's order in `Books/want-order.json` (seeded once from the old counts in `Books/wants.json`, which is left in place), audiobook-to-ebook pairs in `Books/pairs.json`, file fingerprints (SHA-256, for duplicates) in `Books/fingerprints.json`, declined shelf suggestions in
+  in `Books/shelves.json` and reader-set types (book or document) in `Books/kinds.json`, last-opened times in `Books/recents.json`, the want-to-read list in the reader's order in `Books/want-order.json` (seeded once from the old counts in `Books/wants.json`, which is left in place), audiobook-to-ebook pairs in `Books/pairs.json`, authors in `Books/authors.json` (book id to name, read on the phone from the EPUB package, audiobook tags or PDF info, or typed by the reader; "" means none found; from 0.31.0), file fingerprints (SHA-256, for duplicates) in `Books/fingerprints.json`, declined shelf suggestions in
   `Books/shelf-suggestions-declined.json`, and convert-again
   progress in `Books/reconvert.json` (damaged files set aside,
   never deleted). Pictures
