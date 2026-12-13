@@ -12,15 +12,17 @@ struct FirstPageView: View {
     @State private var step = 0
     @State private var speaker = SampleSpeaker()
     @State private var aside = false
-    @State private var scan = FirstPageView.makeScan()
+    /// Drawn once, at 1x (about 4.5 MB), and kept.
+    private static let scan = FirstPageView.makeScan()
 
     static let text = "Happy families are all alike; every unhappy family is unhappy in its own way. Everything was in confusion in the Oblonskys' house. The wife had discovered that the husband was carrying on an intrigue with a French girl, who had been a governess in their family, and she had announced to her husband that she could not go on living in the same house with him."
 
     var body: some View {
         NavigationStack {
+            ScrollView {
             VStack(spacing: Spacing.xl) {
                 page
-                    .frame(maxHeight: .infinity)
+                    .frame(minHeight: 320)
                 VStack(spacing: Spacing.m) {
                     Text(caption)
                         .font(.body)
@@ -34,6 +36,7 @@ struct FirstPageView: View {
                 }
             }
             .padding(Spacing.screen)
+            }
             .background(Theme.ground.ignoresSafeArea())
             .toolbar {
                 if step < 3 {
@@ -46,9 +49,9 @@ struct FirstPageView: View {
 
     private var caption: String {
         switch step {
-        case 0: return "This is a scanned page: only a picture of print. Tolstoy turns pages like this into text you can read and hear."
-        case 1: return "Your own pages are turned into text by Claude, with your own key. This one was done ahead of time, so nothing has left your iPhone."
-        case 2: return "Now hear it. Each word lights up as it's read. Slide the text aside any time to see the page as printed."
+        case 0: return "This is what a scanned page looks like: only a picture of print. Tolstoy turns pages like this into text you can read and hear."
+        case 1: return "Your own pages are turned into text by Claude, with your own key, and paid to Anthropic from your own account. This one was done ahead of time, so nothing has left your iPhone."
+        case 2: return "Now hear it. Each word lights up as it's read. In your own scanned books, open The printed pages from the reader's menu to slide the text aside and see the page as printed."
         default: return "That's Tolstoy. Add a scanned PDF, an EPUB or an audiobook to begin."
         }
     }
@@ -84,11 +87,11 @@ struct FirstPageView: View {
     /// The scan, with the text sheet waking up over it from step 1.
     private var page: some View {
         ZStack {
-            Image(uiImage: scan)
+            Image(uiImage: Self.scan)
                 .resizable()
                 .scaledToFit()
                 .shadow(color: .black.opacity(0.25), radius: 10, y: 6)
-                .accessibilityLabel("A scanned page of Anna Karenina")
+                .accessibilityLabel("A picture of a printed page of Anna Karenina")
             if step >= 1 {
                 ScrollView {
                     Text(spoken)
@@ -127,7 +130,9 @@ struct FirstPageView: View {
     /// A "scan" drawn on the phone: the passage set in a serif on aged paper, slightly askew.
     static func makeScan() -> UIImage {
         let size = CGSize(width: 900, height: 1260)
-        return UIGraphicsImageRenderer(size: size).image { ctx in
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
             UIColor(red: 0.93, green: 0.89, blue: 0.80, alpha: 1).setFill()
             ctx.fill(CGRect(origin: .zero, size: size))
             var generator = SystemRandomNumberGenerator()
@@ -171,6 +176,9 @@ final class SampleSpeaker: NSObject, AVSpeechSynthesizerDelegate {
 
     func speak(_ text: String) {
         synth.stopSpeaking(at: .immediate)
+        // Playback, so the sample is heard with the ring switch off.
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        try? AVAudioSession.sharedInstance().setActive(true)
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = VoiceList.available().first
         speaking = true
@@ -178,9 +186,11 @@ final class SampleSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     func stop() {
+        guard speaking else { return }
         synth.stopSpeaking(at: .immediate)
         speaking = false
         range = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString characterRange: NSRange, utterance: AVSpeechUtterance) {

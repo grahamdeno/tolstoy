@@ -50,22 +50,17 @@ struct PageAnchors: Codable, Equatable {
     }
 }
 
-struct BookAnchors: Codable, Equatable {
-    var version = 1
-    var pages: [Int: PageAnchors] = [:]
-}
-
 enum Anchoring {
     /// The words of a paragraph with their UTF-16 start offsets.
     static func words(in text: String) -> [(word: String, offset: Int)] {
-        var result: [(String, Int)] = []
+        var result: [(word: String, offset: Int)] = []
         let ns = text as NSString
         var i = 0
         while i < ns.length {
             while i < ns.length, CharacterSet.whitespacesAndNewlines.contains(UnicodeScalar(ns.character(at: i)) ?? " ") { i += 1 }
             let start = i
             while i < ns.length, !CharacterSet.whitespacesAndNewlines.contains(UnicodeScalar(ns.character(at: i)) ?? " ") { i += 1 }
-            if i > start { result.append((ns.substring(with: NSRange(location: start, length: i - start)), start)) }
+            if i > start { result.append((word: ns.substring(with: NSRange(location: start, length: i - start)), offset: start)) }
         }
         return result
     }
@@ -135,19 +130,28 @@ enum Anchoring {
     }
 }
 
-/// Page images of a scanned PDF, rendered on demand and kept briefly in memory.
-enum ScanCache {
-    private static let cache: NSCache<NSString, UIImage> = {
+/// Page images of a scanned PDF, rendered off the main thread, one at a time, with one open document per book.
+/// A render asked for by a view that has gone away (a fast flick through the filmstrip) is skipped.
+actor ScanRenderer {
+    static let shared = ScanRenderer()
+
+    private let cache: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
         // Large pages are a few MB each; small filmstrip frames almost nothing.
         c.totalCostLimit = 60_000_000
         return c
     }()
+    private var documents: [URL: PDFDocument] = [:]
 
-    static func image(url: URL, page: Int, maxDimension: CGFloat = 1400) -> UIImage? {
+    func image(url: URL, page: Int, maxDimension: CGFloat = 1400) -> UIImage? {
         let key = "\(url.path)#\(page)#\(Int(maxDimension))" as NSString
         if let hit = cache.object(forKey: key) { return hit }
-        guard let document = PDFDocument(url: url), let pdfPage = document.page(at: page),
+        guard !Task.isCancelled else { return nil }
+        if documents[url] == nil {
+            if documents.count > 2 { documents.removeAll() }
+            documents[url] = PDFDocument(url: url)
+        }
+        guard let pdfPage = documents[url]?.page(at: page),
               let image = PDFPageRenderer.image(for: pdfPage, maxDimension: maxDimension) else { return nil }
         cache.setObject(image, forKey: key, cost: Int(image.size.width * image.size.height * image.scale * image.scale * 4))
         return image

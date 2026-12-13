@@ -9,7 +9,7 @@ struct PalimpsestView: View {
     @Environment(Library.self) private var library
     @Environment(SpeechPlayer.self) private var player
     @Environment(\.dismiss) private var dismiss
-    @State private var shownPage: Int?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         NavigationStack {
@@ -27,7 +27,7 @@ struct PalimpsestView: View {
                     .background(Color(red: 0.12, green: 0.11, blue: 0.1).ignoresSafeArea())
                     .safeAreaInset(edge: .bottom) {
                         Filmstrip(bookID: bookID, count: book.pageCount, current: currentPage(book)) { page in
-                            withAnimation { proxy.scrollTo(page, anchor: .top) }
+                            withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(page, anchor: .top) }
                         }
                     }
                     .onAppear { proxy.scrollTo(currentPage(book), anchor: .top) }
@@ -47,52 +47,55 @@ struct PalimpsestView: View {
     }
 }
 
-/// One page: the scan underneath, the text sheet on top.
+/// One page: the scan underneath, the text sheet on top (at its natural height, no scrolling of its own).
 private struct PalimpsestPage: View {
     let bookID: UUID
     let index: Int
 
     @Environment(Library.self) private var library
     @Environment(SpeechPlayer.self) private var player
-    @Environment(AppSettings.self) private var settings
+    @Environment(ConversionQueue.self) private var conversion
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scan: UIImage?
     @State private var aside = false
     @State private var drag: CGFloat = 0
     @State private var sweep = false
+    @State private var width: CGFloat = 360
+    @State private var chunks: [String] = []
 
     private var text: String? { library.book(id: bookID)?.pages[safe: index]?.text }
-    private var chunks: [String] { text.map { TextChunker.chunks(from: $0) } ?? [] }
+    private var converting: Bool { conversion.isConverting(bookID) || conversion.isWaiting(bookID) }
 
     var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            ZStack {
-                scanLayer(width: w, height: geo.size.height)
-                if text != nil {
-                    sheet
-                        .offset(x: (aside ? -w * 0.92 : 0) + drag)
-                        .transition(.opacity.combined(with: .scale(scale: 0.98)))
-                        .gesture(DragGesture(minimumDistance: 12)
-                            .onChanged { v in
-                                guard abs(v.translation.width) > abs(v.translation.height) else { return }
-                                drag = aside ? max(0, v.translation.width) : min(0, v.translation.width)
-                            }
-                            .onEnded { v in
-                                let flip = abs(v.translation.width) > w * 0.3
-                                withAnimation(reduceMotion ? nil : .snappy) {
-                                    if flip { aside.toggle() }
-                                    drag = 0
-                                }
-                                if aside { library.findAnchors(for: bookID, page: index) }
-                            })
-                }
-            }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: text != nil)
-        }
-        .aspectRatio(scanRatio, contentMode: .fit)
-        .overlay(alignment: .bottomTrailing) {
+        ZStack(alignment: .top) {
+            GeometryReader { geo in scanLayer(width: geo.size.width, height: geo.size.height) }
+                .aspectRatio(scanRatio, contentMode: .fit)
             if text != nil {
+                sheet
+                    .offset(x: (aside ? -(width - 16) : 0) + drag)
+                    .allowsHitTesting(!aside)
+                    .accessibilityHidden(aside)
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                    .gesture(DragGesture(minimumDistance: 12)
+                        .onChanged { v in
+                            guard abs(v.translation.width) > abs(v.translation.height) else { return }
+                            drag = min(0, v.translation.width)
+                        }
+                        .onEnded { v in
+                            let flip = -v.translation.width > width * 0.3 && abs(v.translation.width) > abs(v.translation.height)
+                            withAnimation(reduceMotion ? nil : .snappy) {
+                                if flip { aside = true }
+                                drag = 0
+                            }
+                            if aside { library.findAnchors(for: bookID, page: index) }
+                        })
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: text != nil)
+        .overlay(alignment: .topTrailing) {
+            if text != nil {
+                // Solid and dark, so it reads on paper and on print alike.
                 Button(aside ? "Show the text" : "Show the page") {
                     withAnimation(reduceMotion ? nil : .snappy) { aside.toggle() }
                     if aside { library.findAnchors(for: bookID, page: index) }
@@ -101,15 +104,15 @@ private struct PalimpsestPage: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
-                .glass(Capsule())
+                .background(.black.opacity(0.78), in: Capsule())
                 .padding(8)
             }
         }
         .task(id: index) {
-            let url = library.pdfURL(for: bookID)
-            let page = index
-            scan = await Task.detached(priority: .userInitiated) { ScanCache.image(url: url, page: page) }.value
+            scan = await ScanRenderer.shared.image(url: library.pdfURL(for: bookID), page: index)
         }
+        .onAppear { chunks = text.map { TextChunker.chunks(from: $0) } ?? [] }
+        .onChange(of: text) { _, new in chunks = new.map { TextChunker.chunks(from: $0) } ?? [] }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Page \(index + 1)")
     }
@@ -129,7 +132,7 @@ private struct PalimpsestPage: View {
             } else {
                 Rectangle().fill(Color(red: 0.93, green: 0.9, blue: 0.84))
             }
-            if text == nil {
+            if text == nil, converting {
                 // The page wakes up: a light passes over the scan while it's being turned into text.
                 LinearGradient(colors: [.clear, .white.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
                     .frame(height: height * 0.18)
@@ -140,7 +143,9 @@ private struct PalimpsestPage: View {
                     }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
-                Text("Being turned into text")
+            }
+            if text == nil {
+                Text(converting ? "Being turned into text" : "Not converted yet")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12).padding(.vertical, 6)
@@ -182,8 +187,7 @@ private struct PalimpsestPage: View {
 
     /// The clean text on a cream sheet, the paragraph being read marked.
     private var sheet: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
                 ForEach(Array(chunks.enumerated()), id: \.offset) { offset, chunk in
                     let current = player.isActive(for: bookID) && player.position == ReadingPosition(page: index, chunk: offset)
                     Text(FigureMarkup.token(in: chunk).map { "[\($0.caption)]" } ?? chunk)
@@ -195,10 +199,14 @@ private struct PalimpsestPage: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .onTapGesture { player.play(bookID: bookID, from: ReadingPosition(page: index, chunk: offset)) }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction(named: "Listen from here") {
+                            player.play(bookID: bookID, from: ReadingPosition(page: index, chunk: offset))
+                        }
                 }
-            }
-            .padding(Spacing.l)
         }
+        .padding(Spacing.l)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(Color(red: 0.98, green: 0.96, blue: 0.91), in: RoundedRectangle(cornerRadius: 4))
         .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
     }
@@ -249,8 +257,7 @@ private struct FilmstripFrame: View {
         .overlay(RoundedRectangle(cornerRadius: 2).stroke(current ? PlayerStyle.indigoDark.color : .clear, lineWidth: 2))
         .frame(minWidth: 44, minHeight: 60)
         .task(id: page) {
-            let url = url, page = page
-            image = await Task.detached(priority: .utility) { ScanCache.image(url: url, page: page, maxDimension: 160) }.value
+            image = await ScanRenderer.shared.image(url: url, page: page, maxDimension: 160)
         }
     }
 }

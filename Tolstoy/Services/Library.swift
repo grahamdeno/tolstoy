@@ -695,18 +695,24 @@ final class Library {
 
     // MARK: Anchor
 
-    @ObservationIgnored private var anchorCache: [UUID: BookAnchors] = [:]
+    @ObservationIgnored private var anchorCache: [String: PageAnchors] = [:]
+    @ObservationIgnored private var anchorMisses: Set<String> = []
     @ObservationIgnored private var anchorWork: Set<String> = []
     private(set) var anchorsVersion = 0
 
     /// A scanned page's word boxes, if worked out. Call `findAnchors` to work them out on the phone.
     func anchors(for bookID: UUID, page: Int) -> PageAnchors? {
         _ = anchorsVersion
-        if anchorCache[bookID] == nil { anchorCache[bookID] = store.loadAnchors(for: bookID) }
-        return anchorCache[bookID]?.pages[page]
+        let key = "\(bookID)#\(page)"
+        if let hit = anchorCache[key] { return hit }
+        if anchorMisses.contains(key) { return nil }
+        guard let loaded = store.loadAnchors(for: bookID, page: page) else { anchorMisses.insert(key); return nil }
+        anchorCache[key] = loaded
+        return loaded
     }
 
-    /// Recognizes the printed words on a page (Vision, on the phone) and matches them to its text, off the main thread.
+    /// Recognizes the printed words on a page (Vision, on the phone), matches them to its text and saves them,
+    /// all off the main thread.
     func findAnchors(for bookID: UUID, page: Int) {
         let key = "\(bookID)#\(page)"
         guard !isEPUB(bookID), audioInfo(for: bookID) == nil, anchors(for: bookID, page: page) == nil,
@@ -714,16 +720,16 @@ final class Library {
         anchorWork.insert(key)
         let url = pdfURL(for: bookID)
         let chunks = TextChunker.chunks(from: text)
+        let store = self.store
         Task.detached(priority: .utility) {
-            let found = ScanCache.image(url: url, page: page, maxDimension: 2000)?.cgImage
-                .map { Anchoring.anchors(image: $0, chunks: chunks) }
+            let image = await ScanRenderer.shared.image(url: url, page: page, maxDimension: 2000)
+            let found = image?.cgImage.map { Anchoring.anchors(image: $0, chunks: chunks) }
+            if let found { try? store.saveAnchors(found, for: bookID, page: page) }
             await MainActor.run {
                 self.anchorWork.remove(key)
-                guard let found, self.book(id: bookID) != nil else { return }
-                var all = self.anchorCache[bookID] ?? self.store.loadAnchors(for: bookID)
-                all.pages[page] = found
-                self.anchorCache[bookID] = all
-                try? self.store.saveAnchors(all, for: bookID)
+                guard let found else { return }
+                self.anchorCache[key] = found
+                self.anchorMisses.remove(key)
                 self.anchorsVersion += 1
             }
         }
@@ -1077,13 +1083,9 @@ final class Library {
         let oldText = book(id: bookID)?.pages[safe: index]?.text
         // New text for a page: its word boxes no longer line up, so they're worked out again when next shown.
         if oldText != nil, !isEPUB(bookID) {
-            var all = anchorCache[bookID] ?? store.loadAnchors(for: bookID)
-            anchorCache[bookID] = all
-            if all.pages[index] != nil {
-                all.pages[index] = nil
-                anchorCache[bookID] = all
-                try? store.saveAnchors(all, for: bookID)
-            }
+            anchorCache["\(bookID)#\(index)"] = nil
+            anchorMisses.insert("\(bookID)#\(index)")
+            store.retireAnchors(for: bookID, page: index)
         }
         let saved = mutate(bookID) { book in
             guard book.pages.indices.contains(index) else { return }
