@@ -7,7 +7,7 @@ struct NaturalVoicesView: View {
     @Environment(Library.self) private var library
     @Environment(SpeechPlayer.self) private var player
     @Environment(AppSettings.self) private var settings
-    @State private var voices = NaturalVoices()
+    @State private var voices = NaturalVoices.shared
     @State private var apple = AVSpeechSynthesizer()
 
     /// A paragraph from the book in the player (or the most recent book), else a passage everyone knows.
@@ -52,7 +52,9 @@ struct NaturalVoicesView: View {
             Section {
                 switch voices.state {
                 case .notDownloaded:
-                    Button("Download the natural voices (about 170 MB)") { Task { await voices.prepare() } }
+                    Button(voices.downloadedBefore ? "Load the natural voices" : "Download the natural voices (about 170 MB)") {
+                        Task { await voices.prepare() }
+                    }
                         .frame(minHeight: 44)
                 case .downloading:
                     HStack { ProgressView(); Text("Downloading…") }.frame(minHeight: 44)
@@ -80,11 +82,11 @@ struct NaturalVoicesView: View {
             } header: {
                 Text("Natural voices (test)")
             } footer: {
-                Text("These voices run on your iPhone. The voice model downloads once, only when you tap Download; no book text is ever sent. Tell Claude which you prefer, and whether Tolstoy should read your books with it.")
+                Text("These voices run on your iPhone. The voice model comes from Hugging Face, downloaded once when you tap Download; no book text is ever sent. A test: the player still uses your Apple voice.")
             }
         }
         .settingsPage("Natural voices")
         .onAppear { if player.isPlaying { player.pause() } }
-        .onDisappear { voices.stop(); apple.stopSpeaking(at: .immediate) }
+        .onDisappear { voices.finish(); apple.stopSpeaking(at: .immediate) }
     }
 }

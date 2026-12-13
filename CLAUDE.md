@@ -78,4 +78,4 @@ Minimum iOS 18. iPhone only, portrait.
 ## Always reviewed in full
 
 Stored data and migrations, the Keychain code, `ClaudeTranscriber.swift`, `SpeechPlayer.swift`, Info.plist keys,
-the privacy manifest, the privacy guard, CI workflows, new dependencies (speech-swift `KokoroTTS`, branch main, from 0.33.0).
+the privacy manifest, the privacy guard, CI workflows, new dependencies (speech-swift `KokoroTTS`, pinned to revision e2fbb6d3de66ab5cb60440608ce1567e12778e87, from 0.33.0).

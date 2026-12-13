@@ -148,14 +148,14 @@ struct LibraryView: View {
             .confirmationDialog("Check shelves and duplicates", isPresented: $askTidy, titleVisibility: .visible) {
                 Button("Find duplicate copies") {
                     let found = library.findDuplicates()
-                    if found.isEmpty { noDuplicates = true } else { dialogs.importDecisions = ImportDecisionList(items: found) }
+                    if found.isEmpty { noDuplicates = true } else { dialogs.importDecisions = ImportDecisionList(items: found, scan: true) }
                 }
                 Button("Re-sort every book with Claude") {
                     claudeAccess(.use(.sortShelves) { shelfSuggestions.suggest(includeDeclined: true, resort: true) })
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Finding duplicates happens on your iPhone. Re-sorting sends book titles and short openings to Anthropic, and suggests only moves; you accept or decline each shelf.")
+                Text("Finding duplicates happens on your iPhone. Re-sorting sends the titles and short openings of up to 200 books to Anthropic (a few cents), and suggests only moves; you accept or decline each shelf.")
             }
             .alert("No duplicates found", isPresented: $noDuplicates) { Button("OK", role: .cancel) {} }
             .sheet(isPresented: $findingCovers) { CoverPickerSheet(bookIDs: coverQueue) }

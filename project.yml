@@ -11,7 +11,7 @@ settings:
 packages:
   SpeechSwift:
     url: https://github.com/soniqo/speech-swift
-    branch: main
+    revision: e2fbb6d3de66ab5cb60440608ce1567e12778e87
 targets:
   Tolstoy:
     type: application

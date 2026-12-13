@@ -674,7 +674,7 @@ enum PrivacyPoints {
         "Finding a free edition sends only the words in the search box to Project Gutenberg and LibriVox.",
         "Finding a cover, when you ask, sends only the book's title and author to Open Library and Apple Books.",
         "What to read next, when you ask, sends your reading summary and your own words from conversations and shadow studies, never book text or Claude's replies.",
-        "Natural voices download their voice model once, when you tap Download, and then run on your iPhone.",
+        "Natural voices download their voice model from Hugging Face once, when you tap Download, and then run on your iPhone.",
         "Following a narrator on the page, mood colours, Echoes and Undertone all work on your iPhone.",
         "Your books, text, highlights, listening and reading time stay on this iPhone (and in your iPhone's own backup if iCloud Backup is on). Backups go only to the folder you choose.",
     ]

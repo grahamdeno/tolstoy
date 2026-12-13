@@ -12,6 +12,9 @@ enum ImportDecision: Hashable {
 struct ImportDecisionList: Identifiable {
     let id = UUID()
     var items: [ImportDecision]
+    /// From Check shelves and duplicates: both copies are books already in the library, so nothing is deleted
+    /// without asking, Keep both is always offered, and Skip the rest only closes.
+    var scan = false
 }
 
 /// Steps through the decisions one at a time: compare duplicates side by side, or offer to pair.
@@ -22,6 +25,7 @@ struct ImportDecisionsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var index = 0
     @State private var confirmReplace = false
+    @State private var confirmKeepOlder = false
 
     private var current: ImportDecision? { list.items[safe: index] }
 
@@ -31,10 +35,17 @@ struct ImportDecisionsView: View {
                 switch current {
                 case .duplicate(let new, let existing, let identical):
                     if library.book(id: new) != nil, library.book(id: existing) != nil {
-                        DuplicateCompareView(newID: new, existingID: existing, identical: identical,
-                                             keepExisting: { remove(new) },
-                                             keepNew: identical ? nil : { confirmReplace = true },
-                                             keepBoth: identical ? nil : { next() })
+                        DuplicateCompareView(newID: new, existingID: existing, identical: identical && !list.scan,
+                                             scan: list.scan,
+                                             keepExisting: { if list.scan { confirmKeepOlder = true } else { remove(new) } },
+                                             keepNew: identical && !list.scan ? nil : { confirmReplace = true },
+                                             keepBoth: identical && !list.scan ? nil : { next() })
+                            .alert("Delete the newer copy?", isPresented: $confirmKeepOlder) {
+                                Button("Delete it", role: .destructive) { remove(new) }
+                                Button("Cancel", role: .cancel) {}
+                            } message: {
+                                Text(ImportDecisionsView.lossMessage(library: library, bookID: new))
+                            }
                             .alert("Delete the copy in your library?", isPresented: $confirmReplace) {
                                 Button("Delete it", role: .destructive) { remove(existing) }
                                 Button("Cancel", role: .cancel) {}
@@ -57,13 +68,14 @@ struct ImportDecisionsView: View {
             .toolbar {
                 if list.items.count - index > 1 {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Skip the rest") { skipRest() }
-                            .accessibilityHint("Keeps what's already in your library and leaves the rest unpaired.")
+                        Button(list.scan ? "Stop here" : "Skip the rest") { if list.scan { dismiss() } else { skipRest() } }
+                            .accessibilityHint(list.scan ? "Keeps every remaining copy as it is."
+                                               : "Keeps what's already in your library and leaves the rest unpaired.")
                     }
                 }
             }
         }
-        .interactiveDismissDisabled()
+        .interactiveDismissDisabled(!list.scan)
     }
 
     private func pairOffer(audio: UUID, text: UUID) -> some View {
@@ -149,6 +161,7 @@ struct DuplicateCompareView: View {
     let newID: UUID
     let existingID: UUID
     let identical: Bool
+    var scan = false
     let keepExisting: () -> Void
     /// Nil for identical files: there's nothing to gain by replacing one with the same file.
     let keepNew: (() -> Void)?
@@ -172,10 +185,10 @@ struct DuplicateCompareView: View {
                     VStack(spacing: 18) { columns }
                 }
                 VStack(spacing: 10) {
-                    Button(action: keepExisting) { Text("Keep the one I have").frame(maxWidth: .infinity, minHeight: 44) }
+                    Button(action: keepExisting) { Text(scan ? "Keep the older copy" : "Keep the one I have").frame(maxWidth: .infinity, minHeight: 44) }
                         .buttonStyle(.tolstoyPrimary)
                     if let keepNew {
-                        Button(action: keepNew) { Text("Keep the new one").frame(maxWidth: .infinity, minHeight: 44) }
+                        Button(action: keepNew) { Text(scan ? "Keep the newer copy" : "Keep the new one").frame(maxWidth: .infinity, minHeight: 44) }
                             .buttonStyle(.tolstoySecondary)
                     }
                     if let keepBoth {

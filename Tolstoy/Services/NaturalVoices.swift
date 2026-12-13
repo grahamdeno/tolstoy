@@ -9,6 +9,9 @@ import KokoroTTS
 @MainActor
 @Observable
 final class NaturalVoices {
+    /// One for the app, so the loaded model survives leaving and reopening the page.
+    static let shared = NaturalVoices()
+
     enum State: Equatable { case notDownloaded, downloading, ready, failed(String) }
 
     struct Voice: Identifiable, Hashable {
@@ -38,6 +41,7 @@ final class NaturalVoices {
         state = .downloading
         do {
             model = try await KokoroTTSModel.fromPretrained()
+            UserDefaults.standard.set(true, forKey: "naturalVoicesDownloaded")
             state = .ready
         } catch {
             state = .failed("The voices couldn't be downloaded. Check your connection and try again.")
@@ -84,4 +88,13 @@ final class NaturalVoices {
         node.stop()
         speaking = nil
     }
+
+    /// Leaving the page: stop, and let other apps' audio carry on.
+    func finish() {
+        stop()
+        if engine.isRunning { engine.stop() }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    var downloadedBefore: Bool { UserDefaults.standard.bool(forKey: "naturalVoicesDownloaded") }
 }

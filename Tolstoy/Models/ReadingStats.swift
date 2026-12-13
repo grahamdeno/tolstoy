@@ -219,7 +219,7 @@ struct ReaderProfile: Codable, Hashable {
             if !mine.isEmpty {
                 let who = Set(chat.messages.compactMap(\.persona)).map { $0 == .jung ? "Carl Jung" : "the author" }.sorted().joined(separator: " and ")
                 lines.append("Talked with \(who). The reader said:")
-                lines += mine.map { "  - " + clean(String($0.text.prefix(280))) }
+                lines += mine.map { "  - " + clean(String(ownWords($0.text).prefix(280))) }
             }
             if let study = library.store.loadShadowStudy(for: book.id) {
                 let guesses = study.entries.filter { !$0.skipped && !$0.guess.isEmpty }.suffix(5)
@@ -238,6 +238,17 @@ struct ReaderProfile: Codable, Hashable {
             out += block + "\n\n"
         }
         return out
+    }
+
+    /// What the reader typed, without a quoted passage from the book ("About this passage: "…"" comes first when they
+    /// started from a highlight), so no book text is sent.
+    static func ownWords(_ message: String) -> String {
+        let prefix = "About this passage: \""
+        guard message.hasPrefix(prefix) else { return message }
+        if let range = message.range(of: "\"\n\n", options: .backwards) {
+            return String(message[range.upperBound...])
+        }
+        return ""
     }
 
     static let suggestPrompt = """
