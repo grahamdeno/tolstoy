@@ -77,6 +77,8 @@ final class SpeechPlayer: NSObject {
     /// True while an audiobook's own recording is loaded.
     var isNarrating: Bool { narrator != nil }
     @ObservationIgnored private var currentUtterance: AVSpeechUtterance?
+    /// The next paragraph, already handed to the voice so it follows on without a gap.
+    @ObservationIgnored private var queued: (utterance: AVSpeechUtterance, position: ReadingPosition, text: String)?
     private let library: Library
     private let settings: AppSettings
 
@@ -560,6 +562,7 @@ final class SpeechPlayer: NSObject {
 
     private func stopSpeaking() {
         currentUtterance = nil
+        queued = nil
         spokenRange = nil
         synthesizer.stopSpeaking(at: .immediate)
     }
@@ -634,16 +637,57 @@ final class SpeechPlayer: NSObject {
         return start == 0 ? nil : (rest, start)
     }
 
-    private func speak(_ text: String, within paragraph: String? = nil, offset: Int = 0) {
+    private func makeUtterance(_ text: String) -> AVSpeechUtterance {
         let utterance = AVSpeechUtterance(string: text)
         utterance.rate = settings.speechRate
-        utterance.postUtteranceDelay = 0.25
+        utterance.preUtteranceDelay = 0
+        utterance.postUtteranceDelay = Self.pause(after: text)
         utterance.volume = fadeVolume
         if let id = settings.voiceIdentifier, let voice = AVSpeechSynthesisVoice(identifier: id) {
             utterance.voice = voice
         } else {
-            utterance.voice = AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
+            // No voice chosen: the best natural voice on the phone, never a robotic default.
+            utterance.voice = VoiceList.preferred() ?? AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
         }
+        return utterance
+    }
+
+    /// The breath after a paragraph, like a narrator's: none when a sentence runs on over a page break, short between
+    /// lines of dialogue, longer at the end of an ordinary paragraph.
+    nonisolated static func pause(after text: String) -> TimeInterval {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let last = trimmed.last else { return 0.3 }
+        let ends: Set<Character> = [".", "!", "?", "…", ":", ";", "\"", "”", "’", "'", ")", "]", "»"]
+        if !ends.contains(last) {
+            // A heading, a verse line or a list item: a clear pause. Longer text cut off mid-sentence by a page
+            // break: none, so the sentence runs on.
+            let heading = trimmed.count < 60 || !trimmed.contains(where: { $0.isLowercase })
+            return heading ? 0.5 : 0
+        }
+        let first = trimmed.first ?? " "
+        let dialogue: Set<Character> = ["\"", "“", "'", "‘", "—", "«"]
+        if dialogue.contains(first), trimmed.count < 160 { return 0.15 }
+        return 0.35
+    }
+
+    /// Hands the next paragraph to the voice now, so it starts the moment this one ends. Not with the end-of-chapter
+    /// timer (that decides at each paragraph whether to stop), and only for pages already converted.
+    private func queueNext() {
+        queued = nil
+        // While the sleep timer is fading out, each paragraph takes its volume as it starts, so don't line one up.
+        let fading = settings.fadeOut && sleepTimer != .off && (sleepRemaining ?? .infinity) < 90
+        guard sleepTimer != .endOfUnit, !fading, let bookID, let book = library.book(id: bookID),
+              let next = Self.nextSpeakable(book: book, after: position, readsCaptions: settings.readsCaptions),
+              let pageText = book.pages[safe: next.page]?.text,
+              let chunk = TextChunker.chunks(from: pageText)[safe: next.chunk],
+              let spoken = Self.spokenText(for: chunk, readsCaptions: settings.readsCaptions) else { return }
+        let utterance = makeUtterance(spoken)
+        queued = (utterance, next, spoken)
+        synthesizer.speak(utterance)
+    }
+
+    private func speak(_ text: String, within paragraph: String? = nil, offset: Int = 0) {
+        let utterance = makeUtterance(text)
         currentUtterance = utterance
         spokenText = paragraph ?? text
         spokenOffset = offset
@@ -652,6 +696,7 @@ final class SpeechPlayer: NSObject {
         if speakingSince == nil { speakingSince = Date() }
         synthesizer.speak(utterance)
         updateNowPlaying()
+        queueNext()
     }
 
     private func finishListening(at newPosition: ReadingPosition, message: String) {
@@ -719,6 +764,8 @@ final class SpeechPlayer: NSObject {
                 // End of this chapter: stop here, ready to start the next one.
                 let start = next.flatMap { n in BookSections.index(of: n.page, in: sections).map { sections[$0].pages.lowerBound } }
                 let target = ReadingPosition(page: start ?? min(position.page + 1, max(book.pageCount - 1, 0)), chunk: 0)
+                if queued != nil { synthesizer.stopSpeaking(at: .immediate) }
+                queued = nil
                 currentUtterance = nil
                 position = target
                 library.setPosition(bookID: bookID, position: target)
@@ -728,6 +775,19 @@ final class SpeechPlayer: NSObject {
                 releaseAudioSession()
                 return
             }
+        }
+        // The next paragraph is already playing: move the place and the read-along to it, and line up the one after.
+        if let next = queued, let bookID {
+            queued = nil
+            currentUtterance = next.utterance
+            position = next.position
+            library.setPosition(bookID: bookID, position: next.position)
+            spokenText = next.text
+            spokenOffset = 0
+            spokenRange = nil
+            updateNowPlaying()
+            queueNext()
+            return
         }
         position = ReadingPosition(page: position.page, chunk: position.chunk + 1)
         speakCurrent()

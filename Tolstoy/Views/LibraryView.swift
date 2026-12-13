@@ -33,6 +33,7 @@ struct LibraryView: View {
     @State private var homePlayer: BookPageView.PlayerTarget?
     /// First Page: the first launch shows one sample page before anything else.
     @State private var firstPage = false
+    @State private var lens = false
     @State private var dialogs = LibraryDialogState()
     @State private var path: [LibraryRoute] = []
 
@@ -68,6 +69,12 @@ struct LibraryView: View {
                         showSettings = true
                     } label: {
                         Label("Settings", systemImage: "gearshape")
+                    }
+                }
+                ToolbarItem(placement: .topBarLeading) {
+                    if !library.books.isEmpty {
+                        Button { lens = true } label: { Label("Lens", systemImage: "viewfinder") }
+                            .accessibilityHint("Shelf, book and sentence as one surface you zoom through.")
                     }
                 }
                 ToolbarItem(placement: .topBarLeading) {
@@ -125,6 +132,7 @@ struct LibraryView: View {
             .task {
                 if library.books.isEmpty, !settings.hasShownTip("firstPage") { firstPage = true }
             }
+            .fullScreenCover(isPresented: $lens) { LensView() }
             .fullScreenCover(item: $homePlayer) { target in
                 // Read along opens the reader itself; for an audiobook, its paired ebook.
                 PlayerView(bookID: target.id, onReadAlong: { path = [.reader(library.pairedText(forAudio: target.id) ?? target.id)] },

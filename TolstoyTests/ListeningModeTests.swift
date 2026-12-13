@@ -73,3 +73,13 @@ final class SentenceMoveTests: XCTestCase {
         XCTAssertEqual(move(ReadingPosition(page: 0, chunk: 0), 7, -9).1, 0)
     }
 }
+
+final class SmoothReadingTests: XCTestCase {
+    func testPausesFollowTheWriting() {
+        XCTAssertEqual(SpeechPlayer.pause(after: "and then, without a word to anyone in the house, he walked out into the"), 0, "a sentence running over a page break")
+        XCTAssertEqual(SpeechPlayer.pause(after: "PART ONE"), 0.5, accuracy: 0.001)
+        XCTAssertEqual(SpeechPlayer.pause(after: "Chapter 3"), 0.5, accuracy: 0.001)
+        XCTAssertEqual(SpeechPlayer.pause(after: "“Come here,” she said."), 0.15, accuracy: 0.001)
+        XCTAssertEqual(SpeechPlayer.pause(after: "It was a long winter, and the house was quiet for most of it."), 0.35, accuracy: 0.001)
+    }
+}

@@ -96,6 +96,7 @@ enum ListeningHooks {
     static weak var library: Library?
     static weak var settings: AppSettings?
     static weak var conversion: ConversionQueue?
+    static weak var echoes: Echoes?
     private static var pausedEnd: Task<Void, Never>?
     private static var lastConvertUpdate = Date.distantPast
     private static var lastPercent = -1
@@ -114,6 +115,7 @@ enum ListeningHooks {
         Undertone.shared.update(playing: player.isPlaying, narrator: player.isNarrating, enabled: settings.undertone,
                                 volume: settings.undertoneVolume, mood: mood)
         refreshBedside()
+        if settings.echoes { echoes?.update(passage: player.spokenText, bookID: player.bookID, library: library) }
     }
 
     static func refreshBedside() {
