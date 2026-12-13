@@ -42,7 +42,7 @@ struct TolstoyApp: App {
 
     var body: some Scene {
         WindowGroup {
-            LibraryView()
+            RootTabs()
                 .claudeAccessGate()
                 // Inside the environment below, so it can read the player, library, settings and conversion.
                 .modifier(ListeningExtras())

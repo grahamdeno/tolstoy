@@ -8,6 +8,8 @@ struct ReadingInsightsView: View {
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
+    /// Shown as a tab: no Done.
+    var inTab = false
 
     var body: some View {
         @Bindable var settings = settings
@@ -101,7 +103,7 @@ struct ReadingInsightsView: View {
             .navigationTitle("Your reading")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                if !inTab { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             }
         }
     }
