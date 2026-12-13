@@ -181,7 +181,7 @@ struct ListeningControl: ControlWidget {
 struct BedsideActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TolstoyActivityAttributes.self) { context in
-            BedsideView(title: context.attributes.title, state: context.state)
+            BedsideView(title: context.attributes.title, state: context.state, stale: context.isStale)
                 .padding(16)
                 .activityBackgroundTint(Color.black)
                 .activitySystemActionForegroundColor(.white)
@@ -189,7 +189,7 @@ struct BedsideActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {
-                    BedsideView(title: context.attributes.title, state: context.state)
+                    BedsideView(title: context.attributes.title, state: context.state, stale: context.isStale)
                 }
             } compactLeading: {
                 Image(systemName: context.state.mode == .converting ? "text.viewfinder" : "book")
@@ -209,6 +209,8 @@ struct BedsideActivity: Widget {
 struct BedsideView: View {
     let title: String
     let state: TolstoyActivityAttributes.ContentState
+    /// Past its stale date (paused a while, or the app closed): only the title, never the book's words.
+    var stale = false
 
     private var ink: Color { state.late ? Color(red: 1, green: 0.42, blue: 0.36) : .white }
 
@@ -224,7 +226,9 @@ struct BedsideView: View {
                 }
             }
             .foregroundStyle(ink)
-            if state.mode == .converting {
+            if stale {
+                Text(state.mode == .converting ? "Converting paused" : "Paused").font(.subheadline.weight(.semibold))
+            } else if state.mode == .converting {
                 Text("Turning pages into text").font(.subheadline.weight(.semibold))
                 ProgressView(value: Double(state.done), total: Double(max(state.total, 1)))
                     .tint(ink)

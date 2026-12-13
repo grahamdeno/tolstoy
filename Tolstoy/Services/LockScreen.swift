@@ -24,8 +24,9 @@ enum LockScreen {
         guard enabled, let bookID, ActivityAuthorizationInfo().areActivitiesEnabled else { endListening(); return }
         // One update per paragraph at most: the sentence shown is the paragraph's opening.
         let shown = sentence.map(VoiceSheet.firstSentence) ?? lastSentence
-        // Stale after 20 minutes without an update, in case the app is closed while it's showing.
-        let stale = Date().addingTimeInterval(20 * 60)
+        // Stale (title only, no words) 20 minutes after the last update while playing, 15 minutes after a pause.
+        // The widget hides the sentence by itself, even with the app suspended or closed.
+        let stale = Date().addingTimeInterval((playing ? 20 : 15) * 60)
         let state = TolstoyActivityAttributes.ContentState(mode: .listening, sentence: shown, place: place,
                                                            playing: playing, timerEnd: timerEnd, late: isLate())
         if let current = listening, current.attributes.bookID == bookID {
@@ -106,7 +107,7 @@ enum ListeningHooks {
         }
     }
 
-    /// Called by the player when playing starts or stops, a new paragraph begins, or the sleep timer changes.
+    /// Called by the player when playing starts or stops, or a new paragraph begins.
     static func listeningChanged() {
         guard let player, let library, let settings else { return }
         let mood = player.bookID.flatMap { library.mood(for: $0)?.score(at: player.position) }
@@ -129,7 +130,7 @@ enum ListeningHooks {
                                    playing: player.isPlaying,
                                    // The timer only counts while playing, so paused shows no countdown.
                                    timerEnd: player.isPlaying ? player.sleepRemaining.map { Date().addingTimeInterval($0) } : nil)
-        // Paused for 15 minutes, or stopped by the sleep timer: take the sentence off the Lock Screen.
+        // Paused for 15 minutes with the app running: take it off the Lock Screen (the stale date covers a suspended app).
         pausedEnd?.cancel()
         if !player.isPlaying {
             pausedEnd = Task { @MainActor in

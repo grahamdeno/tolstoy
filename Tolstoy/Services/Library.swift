@@ -669,8 +669,9 @@ final class Library {
 
     /// Scores new pages off the main thread. Text books only. `force` re-scores after a convert-again.
     func refreshMood(for bookID: UUID, force: Bool = false) {
+        // Not while converting again: old and new text are mixed until it's done; it's scored afresh then.
         guard let book = book(id: bookID), audioInfo(for: bookID) == nil, book.convertedCount > 0,
-              !moodWork.contains(bookID) else { return }
+              !moodWork.contains(bookID), !isReconverting(bookID) else { return }
         let previous = force ? nil : mood(for: bookID)
         guard force || previous?.convertedPages != book.convertedCount else { return }
         moodWork.insert(bookID)
@@ -1125,6 +1126,11 @@ final class Library {
     /// Starts converting the whole book again from page 1. Nothing is erased: each page's text and pictures
     /// are replaced only when its new version has been saved. Stopping partway leaves a mix of old and new pages.
     func startReconvert(bookID: UUID) {
+        // Every page's text will be replaced, so its mood starts again (the old scores are kept out of use, not reused).
+        let blank = BookMood(convertedPages: -1, raw: [])
+        moods[bookID] = blank
+        moodMisses.remove(bookID)
+        try? store.saveMood(blank, for: bookID)
         guard book(id: bookID) != nil else { return }
         reconvertProgress[bookID] = 0
         try? store.saveReconvert(reconvertProgress)

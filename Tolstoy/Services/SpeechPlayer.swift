@@ -511,6 +511,8 @@ final class SpeechPlayer: NSObject {
         bookID = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         releaseAudioSession()
+        // Stopped (or the book deleted): nothing stays on the Lock Screen.
+        LockScreen.endListening()
     }
 
     private func jump(to target: ReadingPosition) {
