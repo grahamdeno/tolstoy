@@ -4,13 +4,13 @@ import UniformTypeIdentifiers
 
 /// A plain-text list of the library's books, in three parts: ebooks with their paired audiobook, ebooks with no
 /// audiobook, and audiobooks with no ebook. Made on the phone and shared only where the reader sends it.
-/// Documents are left out.
+/// Documents are left out, unless one is the ebook half of a pair.
 enum BookListExport {
     struct Entry: Equatable {
         var title: String
         var author: String?
         var format: String   // "EPUB", "scanned PDF" or "audiobook"
-        var isbn: String? = nil
+        var isbns: [String] = []
     }
 
     struct Pair: Equatable {
@@ -18,7 +18,8 @@ enum BookListExport {
         var audiobook: Entry
     }
 
-    static func text(paired: [Pair], ebooksAlone: [Entry], audiobooksAlone: [Entry], date: Date = Date()) -> String {
+    static func text(paired: [Pair], ebooksAlone: [Entry], audiobooksAlone: [Entry], documentsLeftOut: Int = 0,
+                     date: Date = Date()) -> String {
         let byTitle: (Entry, Entry) -> Bool = { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         let total = paired.count + ebooksAlone.count + audiobooksAlone.count
         var lines = [
@@ -39,6 +40,9 @@ enum BookListExport {
         lines += ebooksAlone.sorted(by: byTitle).map { "- " + describe($0) }
         lines += ["", "## Audiobooks without an ebook (\(audiobooksAlone.count))"]
         lines += audiobooksAlone.sorted(by: byTitle).map { "- " + describe($0) }
+        if documentsLeftOut > 0 {
+            lines += ["", "\(documentsLeftOut) documents not listed."]
+        }
         return lines.joined(separator: "\n") + "\n"
     }
 
@@ -47,7 +51,7 @@ enum BookListExport {
         if let author = e.author, !author.isEmpty { s += " by \(author)" }
         var notes: [String] = []
         if e.format != "audiobook" { notes.append(e.format) }
-        if let isbn = e.isbn { notes.append("ISBN \(isbn)") }
+        if !e.isbns.isEmpty { notes.append("ISBN " + e.isbns.prefix(3).joined(separator: " or ")) }
         if !notes.isEmpty { s += " (\(notes.joined(separator: ", ")))" }
         return s
     }
@@ -73,31 +77,42 @@ extension Library {
             sources[book.id] = isEPUB(book.id) ? (store.epubURL(for: book.id), [])
                 : (nil, book.pages.prefix(12).compactMap(\.text))
         }
-        let isbns: [UUID: String] = await Task.detached(priority: .userInitiated) {
-            var found: [UUID: String] = [:]
+        let isbns: [UUID: [String]] = await Task.detached(priority: .userInitiated) {
+            var found: [UUID: [String]] = [:]
             for (id, source) in sources {
-                if let isbn = source.epub.flatMap(ISBNFinder.epubISBN) ?? ISBNFinder.inText(source.pages) { found[id] = isbn }
+                // An EPUB's own ISBN first; otherwise those printed in the first pages.
+                let list = source.epub.flatMap(ISBNFinder.epubISBN).map { [$0] } ?? ISBNFinder.inText(source.pages)
+                if !list.isEmpty { found[id] = list }
             }
             return found
         }.value
         func entry(_ book: Book) -> BookListExport.Entry {
             let format = isAudio(book.id) ? "audiobook" : isEPUB(book.id) ? "EPUB" : "scanned PDF"
-            return .init(title: book.title, author: author(of: book.id), format: format, isbn: isbns[book.id])
+            return .init(title: book.title, author: author(of: book.id), format: format, isbns: isbns[book.id] ?? [])
         }
         var paired: [BookListExport.Pair] = []
         var ebooks: [BookListExport.Entry] = []
         var audio: [BookListExport.Entry] = []
-        for book in books where kind(of: book) == .book {
+        // A pair is listed through its audiobook; an ebook whose audiobook is a document is listed on its own.
+        let listedAudio: (UUID) -> Bool = { id in self.book(id: id).map { self.kind(of: $0) == .book } ?? false }
+        var documents = 0
+        for book in books {
             if isAudio(book.id) {
+                guard kind(of: book) == .book else { documents += 1; continue }
                 if let textID = pairedText(forAudio: book.id), let text = self.book(id: textID) {
                     paired.append(.init(ebook: entry(text), audiobook: entry(book)))
                 } else {
                     audio.append(entry(book))
                 }
-            } else if pairedAudio(forText: book.id) == nil {
+            } else if let audioID = pairedAudio(forText: book.id), listedAudio(audioID) {
+                continue
+            } else if kind(of: book) == .book {
                 ebooks.append(entry(book))
+            } else {
+                documents += 1
             }
         }
-        return BookListExport.text(paired: paired, ebooksAlone: ebooks, audiobooksAlone: audio)
+        return BookListExport.text(paired: paired, ebooksAlone: ebooks, audiobooksAlone: audio,
+                                   documentsLeftOut: documents)
     }
 }
