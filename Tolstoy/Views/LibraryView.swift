@@ -45,7 +45,11 @@ struct LibraryView: View {
     @State private var showSuggestions = false
     /// With Lens as home, the library lists are shown when the reader taps Library.
     @State private var showLists = false
-    private var lensShowing: Bool { settings.lensHome && !showLists }
+    /// Lens has its own tab now; the library is always the library.
+    private var lensShowing: Bool { false }
+    @State private var findingFree = false
+    /// A book to open, from a widget link handled by the tabs.
+    @Binding var opening: UUID?
     @State private var dialogs = LibraryDialogState()
     @State private var path: [LibraryRoute] = []
 
@@ -78,42 +82,13 @@ struct LibraryView: View {
                 ToolbarItem(placement: .principal) {
                     Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
                 }
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        showSettings = true
-                    } label: {
-                        Label("Settings", systemImage: "gearshape")
-                    }
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    if !library.books.isEmpty {
-                        if settings.lensHome {
-                            Button { withAnimation(.snappy) { showLists.toggle() } } label: {
-                                Label(lensShowing ? "Library" : "Lens", systemImage: lensShowing ? "list.bullet" : "viewfinder")
-                                    .labelStyle(.titleAndIcon)
-                            }
-                            .accessibilityHint(lensShowing ? "Shows your library lists." : "Back to Lens.")
-                        } else {
-                            Button { lens = true } label: { Label("Lens", systemImage: "viewfinder") }
-                                .accessibilityHint("Shelf, book and sentence as one surface you zoom through.")
-                        }
-                    }
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    if !library.books.isEmpty {
-                        Button {
-                            showInsights = true
-                        } label: {
-                            Label("Your reading", systemImage: "chart.bar")
-                        }
-                    }
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     // On an empty library the center "Add a PDF" button is the only way in.
                     if Self.showsToolbarAdd(bookCount: library.shelfBooks.count) {
                         Menu {
                             Button("Add PDFs, EPUBs or audiobooks", systemImage: "doc.badge.plus") { showImporter = true }
                             Button("New shelf", systemImage: "books.vertical") { startNewShelf() }
+                            Button("Find a free book", systemImage: "magnifyingglass") { findingFree = true }
                         } label: {
                             Image(systemName: "plus")
                         }
@@ -131,10 +106,6 @@ struct LibraryView: View {
                     askToConvert(outcome)
                 }
             }
-            .sheet(isPresented: $showSettings) {
-                SettingsView()
-            }
-            .sheet(isPresented: $showInsights) { ReadingInsightsView().claudeAccessGate() }
             .safeAreaInset(edge: .bottom) {
                 // The book that's loaded stays one tap away on the home screen (not while searching).
                 // Also on Lens, so the full player (timer, speed, Night Glass) is one tap away.
@@ -161,10 +132,12 @@ struct LibraryView: View {
                 PlayerView(bookID: target.id, onReadAlong: { path = [.reader(library.pairedText(forAudio: target.id) ?? target.id)] },
                            onDeleted: { homePlayer = nil }).claudeAccessGate()
             }
-            .onOpenURL { url in
+            .onChange(of: opening) { _, id in
                 // A widget opens its book's page.
-                if let id = WidgetSnapshot.bookID(from: url), library.book(id: id) != nil { path = [.book(id)] }
+                if let id, library.book(id: id) != nil { path = [.book(id)] }
+                opening = nil
             }
+            .sheet(isPresented: $findingFree) { FindEditionSheet(bookID: nil) }
             .importNoticeAlert($importNotice)
             .libraryDialogs($dialogs)
         }

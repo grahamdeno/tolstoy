@@ -1,0 +1,103 @@
+import SwiftUI
+
+/// The app's places, named and always in the same spot at the bottom: Library, Lens, Notes, Your reading, Settings.
+/// Replaces the row of unlabeled icons that used to sit at the top of the home screen.
+struct RootTabs: View {
+    enum Place: Hashable { case library, lens, notes, reading, settings }
+
+    @Environment(Library.self) private var library
+    @Environment(AppSettings.self) private var settings
+    @State private var place: Place = .library
+    @State private var opening: UUID?
+    @State private var started = false
+
+    var body: some View {
+        TabView(selection: $place) {
+            Tab("Library", systemImage: "books.vertical", value: Place.library) {
+                LibraryView(opening: $opening)
+            }
+            if !library.books.isEmpty {
+                Tab("Lens", systemImage: "viewfinder", value: Place.lens) {
+                    LensView(embedded: true)
+                }
+            }
+            Tab("Notes", systemImage: "highlighter", value: Place.notes) {
+                AllNotesView()
+            }
+            Tab("Your reading", systemImage: "chart.bar", value: Place.reading) {
+                ReadingInsightsView(inTab: true).claudeAccessGate()
+            }
+            Tab("Settings", systemImage: "gearshape", value: Place.settings) {
+                SettingsView(inTab: true)
+            }
+        }
+        .tint(Theme.accent)
+        .onAppear {
+            guard !started else { return }
+            started = true
+            if settings.lensHome, !library.books.isEmpty { place = .lens }
+        }
+        .onOpenURL { url in
+            // A widget opens its book's page, on the Library tab.
+            if let id = WidgetSnapshot.bookID(from: url) {
+                place = .library
+                opening = id
+            }
+        }
+    }
+}
+
+/// Every highlight and saved moment, by book: the notes that used to be reachable only from inside each book.
+struct AllNotesView: View {
+    @Environment(Library.self) private var library
+    @State private var open: OpenBook?
+
+    struct OpenBook: Identifiable { let id: UUID }
+
+    private var withNotes: [(book: Book, notes: [ReadingNote])] {
+        library.books.compactMap { book in
+            let notes = library.notes(for: book.id)
+            return notes.isEmpty ? nil : (book, notes)
+        }
+        .sorted { ($0.notes.map(\.createdAt).max() ?? .distantPast) > ($1.notes.map(\.createdAt).max() ?? .distantPast) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            let books = withNotes
+            List {
+                if books.isEmpty {
+                    EmptyLine(text: "Highlights and saved moments from all your books gather here. Long-press a paragraph while reading and choose Highlight, or tap Save in the player.")
+                }
+                ForEach(books, id: \.book.id) { entry in
+                    Button { open = OpenBook(id: entry.book.id) } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(entry.book.title).font(.headline).foregroundStyle(Theme.ink)
+                            let highlights = entry.notes.filter { $0.kind == .highlight }.count
+                            let saved = entry.notes.count - highlights
+                            Text([highlights > 0 ? Plural.count(highlights, "highlight", "highlights") : nil,
+                                  saved > 0 ? Plural.count(saved, "saved moment", "saved moments") : nil]
+                                .compactMap { $0 }.joined(separator: " · "))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                            if let latest = entry.notes.max(by: { $0.createdAt < $1.createdAt }) {
+                                Text(latest.text)
+                                    .font(.system(.body, design: .serif))
+                                    .foregroundStyle(Theme.ink)
+                                    .lineLimit(3)
+                            }
+                        }
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens this book's notes.")
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.ground)
+            .navigationTitle("Notes")
+            .navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $open) { NotesView(bookID: $0.id) }
+        }
+    }
+}

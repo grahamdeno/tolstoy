@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
+    /// Shown as a tab: no Done.
+    var inTab = false
 
     @State private var voices: [AVSpeechSynthesisVoice] = []
     @State private var personalVoiceStatus = AVSpeechSynthesizer.personalVoiceAuthorizationStatus
@@ -140,9 +142,11 @@ struct SettingsView: View {
             .toolbarBackground(Theme.ground, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                        .disabled(backup.isRestoring)
+                if !inTab {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                            .disabled(backup.isRestoring)
+                    }
                 }
             }
 
@@ -513,7 +517,7 @@ extension SettingsView {
             } header: {
                 Text("Home")
             } footer: {
-                Text("Off: Tolstoy opens on your library, with Lens one tap away in the toolbar. On: it opens on Lens instead.")
+                Text("Off: Tolstoy opens on Library. On: it opens on the Lens tab.")
             }
         }
         .settingsPage("Appearance")

@@ -34,3 +34,4 @@
 | 2026-12-13 | v0.27.0 read on iPhone first, follow the narrator on the printed page, Lens off as home | Opus | Fable | #32 | 6 new tests; CI pending | Fable review pending |
 | 2026-12-13 | v0.28.0 Find a free edition (Gutenberg EPUBs, LibriVox audiobooks); Page/Both/Text; Bound as mocked up; mood wave scrubber; "Turns tense in 4 min" | Opus | Fable | #33 | 3 new tests; guard self-test 9 cases | Fable review pending |
 | 2026-12-13 | v0.29.0 Matte look (colour, black and white; light, dark, auto) and Settings tidied into six pages | Opus | Fable | #34 | MatteTests (3) | Fable review pending |
+| 2026-12-13 | v0.30.0 Labelled tab bar (Library, Lens, Notes, Your reading, Settings), all notes in one place, Find a free book from the library | Opus | Fable | #35 | CI pending | Fable review pending |

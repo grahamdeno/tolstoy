@@ -3,7 +3,8 @@ import SwiftUI
 /// Search Project Gutenberg (ebooks) and LibriVox (audiobooks) for a free edition of a book, and add it.
 /// Nothing is sent until the reader taps Search, and then only the words in the box.
 struct FindEditionSheet: View {
-    let bookID: UUID
+    /// The book to find an edition of; nil when searching from the library for any free book.
+    let bookID: UUID?
     @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
@@ -50,11 +51,11 @@ struct FindEditionSheet: View {
                     Text("Nothing found. Try fewer words, or the author's surname.").foregroundStyle(Theme.secondary)
                 }
             }
-            .navigationTitle("Find a free edition")
+            .navigationTitle(bookID == nil ? "Find a free book" : "Find a free edition")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { job?.cancel(); dismiss() } } }
             .onDisappear { job?.cancel() }
-            .onAppear { if query.isEmpty { query = library.book(id: bookID)?.title ?? "" } }
+            .onAppear { if query.isEmpty, let bookID { query = library.book(id: bookID)?.title ?? "" } }
         }
     }
 
@@ -119,7 +120,7 @@ struct FindEditionSheet: View {
                     let name = library.book(id: existing)?.title ?? "another book"
                     added = "Added, but it looks like \(name), already in your library. You can delete whichever copy you don't want."
                 } else {
-                    added = library.partner(of: bookID) == result.book.id ? "Added and paired with this book." : "Added to your library."
+                    added = bookID.map { library.partner(of: $0) == result.book.id } == true ? "Added and paired with this book." : "Added to your library."
                 }
             } catch is CancellationError {
                 problem = nil
