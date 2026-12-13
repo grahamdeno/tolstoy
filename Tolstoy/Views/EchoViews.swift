@@ -8,19 +8,22 @@ struct EchoChip: View {
     @State private var open: Echoes.Echo?
 
     var body: some View {
-        if settings.echoes, let echo = echoes.current, echo.bookID != bookID {
-            Button { open = echo } label: {
-                Label("Echoes \(echo.note.kind == .highlight ? "a highlight" : "a saved moment") in \(echo.bookTitle)",
-                      systemImage: "point.3.connected.trianglepath.dotted")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(2)
-                    .frame(minHeight: 44)
+        // The sheet hangs on a view that is always there, so it stays open when the next paragraph has no echo.
+        Group {
+            if settings.echoes, let echo = echoes.current, echo.bookID != bookID {
+                Button { open = echo } label: {
+                    Label("Echoes \(echo.note.kind == .highlight ? "a highlight" : "a saved moment") in \(echo.bookTitle)",
+                          systemImage: "point.3.connected.trianglepath.dotted")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(2)
+                        .frame(minHeight: 44)
+                }
+                .transition(.opacity)
             }
-            .transition(.opacity)
-            .sheet(isPresented: Binding(get: { open != nil }, set: { if !$0 { open = nil } })) {
-                if let open { EchoSheet(echo: open).presentationDetents([.medium, .large]) }
-            }
+        }
+        .sheet(isPresented: Binding(get: { open != nil }, set: { if !$0 { open = nil } })) {
+            if let open { EchoSheet(echo: open).presentationDetents([.medium, .large]) }
         }
     }
 }

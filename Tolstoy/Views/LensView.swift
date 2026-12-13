@@ -17,6 +17,8 @@ struct LensView: View {
     @State private var bookID: UUID?
     @State private var section: Int?
     @GestureState private var pinch: CGFloat = 1
+    /// The sentence depth's paragraphs, worked out when the chapter changes (not on every spoken word).
+    @State private var lensParagraphs: [(ReadingPosition, String)] = []
 
     var body: some View {
         ZStack(alignment: .trailing) {
@@ -81,11 +83,8 @@ struct LensView: View {
         .padding(4)
         .glass(Capsule())
         .padding(.trailing, 8)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Depth")
-        .accessibilityValue(depth.title)
-        .accessibilityAdjustableAction { direction in
-            go(deeper: direction == .increment)
+        .onChange(of: depth) { _, d in
+            UIAccessibility.post(notification: .screenChanged, argument: "\(d.title) view")
         }
     }
 
@@ -103,13 +102,16 @@ struct LensView: View {
                         withAnimation(reduceMotion ? nil : .spring(duration: 0.45)) { depth = .book }
                     } label: {
                         VStack {
+                            // The title runs up the spine and stops short of its ends.
+                            let height = 220 + 260 * Double(book.pageCount) / longest
                             Text(book.title)
                                 .font(.system(.footnote, design: .serif).weight(.semibold))
                                 .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .frame(width: height - 28)
                                 .rotationEffect(.degrees(-90))
-                                .fixedSize()
-                                .frame(width: current ? 64 : 44)
-                                .frame(maxHeight: .infinity)
+                                .frame(width: current ? 64 : 44, height: height)
                         }
                         .frame(width: current ? 64 : 44, height: 220 + 260 * Double(book.pageCount) / longest)
                         .background(CoverCloth.cloth(for: book.title).cloth.color, in: RoundedRectangle(cornerRadius: 4))
@@ -145,15 +147,15 @@ struct LensView: View {
                             let current = s.pages.contains(here.page)
                             let heard = s.pages.upperBound < here.page
                             Button {
+                                // Browsing a chapter never moves your place; tapping a paragraph or Listen does.
                                 section = index
-                                if player.isActive(for: bookID) { player.go(to: ReadingPosition(page: s.pages.lowerBound, chunk: 0), in: bookID) }
-                                else { library.setPosition(bookID: bookID, position: ReadingPosition(page: s.pages.lowerBound, chunk: 0)) }
                                 withAnimation(reduceMotion ? nil : .spring(duration: 0.45)) { depth = .sentence }
                             } label: {
                                 HStack {
                                     Text(s.title).font(.subheadline.weight(current ? .bold : .medium)).lineLimit(1)
                                     Spacer()
                                     Text("\(s.pages.count)").font(.caption.monospacedDigit())
+                                        .accessibilityLabel(Plural.count(s.pages.count, "page", "pages"))
                                 }
                                 .foregroundStyle(heard ? PlayerStyle.onIndigo : Theme.ink)
                                 .padding(.horizontal, Spacing.m)
@@ -211,36 +213,39 @@ struct LensView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: Spacing.m) {
-                        ForEach(paragraphs(book: book, around: here), id: \.0) { position, text in
-                            let speaking = player.isActive(for: bookID) && player.position == position
-                            Text(speaking && player.spokenText != nil
-                                 ? ReadAlong.attributed(player.spokenText!, current: player.spokenRange, mark: PlayerStyle.indigo, ink: PlayerStyle.onIndigo)
-                                 : AttributedString(text))
-                                .font(.system(.title3, design: .serif))
-                                .foregroundStyle(Theme.ink.opacity(speaking ? 1 : 0.75))
-                                .id(position)
-                                .onTapGesture { player.play(bookID: bookID, from: position) }
-                                .accessibilityAddTraits(.isButton)
-                                .accessibilityAction(named: "Listen from here") { player.play(bookID: bookID, from: position) }
+                        ForEach(lensParagraphs, id: \.0) { position, text in
+                            LensParagraph(bookID: bookID, position: position, text: text).id(position)
                         }
-                        EchoChip(bookID: bookID)
                     }
                     .padding(.horizontal, Spacing.l)
                     .padding(.top, 56)
                     .padding(.bottom, 120)
                 }
-                .onAppear { proxy.scrollTo(here, anchor: .center) }
+                .onAppear {
+                    lensParagraphs = paragraphs(book: book, around: here)
+                    proxy.scrollTo(here, anchor: .center)
+                }
                 .onChange(of: player.position) { _, p in
                     withAnimation(reduceMotion ? nil : .easeInOut) { proxy.scrollTo(p, anchor: .center) }
                 }
             }
-            .overlay(alignment: .bottom) { currentCard(book: book).padding(.horizontal, Spacing.l) }
+            .overlay(alignment: .bottom) {
+                VStack(spacing: 0) {
+                    EchoChip(bookID: bookID)
+                    currentCard(book: book)
+                }
+                .padding(.horizontal, Spacing.l)
+            }
         }
     }
 
     /// The paragraphs of the current chapter (or a few pages around the place, without chapters).
+    /// The paragraphs of the chapter chosen in the book depth, else the current one (or a few pages around the place).
     private func paragraphs(book: Book, around here: ReadingPosition) -> [(ReadingPosition, String)] {
-        let span = library.section(for: book.id, page: here.page)?.section.pages
+        guard book.pageCount > 0 else { return [] }
+        let sections = library.sections(for: book.id)
+        let span = section.flatMap { sections[safe: $0]?.pages }
+            ?? library.section(for: book.id, page: here.page)?.section.pages
             ?? max(0, here.page - 1)...min(book.pageCount - 1, here.page + 2)
         var result: [(ReadingPosition, String)] = []
         for page in span {
@@ -250,5 +255,25 @@ struct LensView: View {
             }
         }
         return result
+    }
+}
+
+/// One paragraph in the sentence depth: only it redraws as words are spoken.
+private struct LensParagraph: View {
+    let bookID: UUID
+    let position: ReadingPosition
+    let text: String
+    @Environment(SpeechPlayer.self) private var player
+
+    var body: some View {
+        let speaking = player.isActive(for: bookID) && player.position == position
+        Text(speaking && player.spokenText != nil
+             ? ReadAlong.attributed(player.spokenText!, current: player.spokenRange, mark: PlayerStyle.indigo, ink: PlayerStyle.onIndigo)
+             : AttributedString(text))
+            .font(.system(.title3, design: .serif))
+            .foregroundStyle(Theme.ink.opacity(speaking ? 1 : 0.75))
+            .onTapGesture { player.play(bookID: bookID, from: position) }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: "Listen from here") { player.play(bookID: bookID, from: position) }
     }
 }

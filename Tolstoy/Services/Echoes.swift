@@ -2,8 +2,8 @@ import Foundation
 import NaturalLanguage
 
 /// Echoes: your books talk to each other. While you listen, the passage is compared with the highlights and saved
-/// moments in your other books, using Apple's built-in sentence embedding (part of iOS, on the phone; it downloads
-/// nothing). Only strong matches are shown, and never as a sound or an interruption.
+/// moments in your other books, using Apple's sentence embedding (the model is part of iOS; the app sends nothing).
+/// Only strong matches are shown, and never as a sound or an interruption.
 @MainActor
 @Observable
 final class Echoes {
@@ -23,18 +23,24 @@ final class Echoes {
     private var lastPassage = ""
     private var work: Task<Void, Never>?
 
-    /// Built in on iOS for English; nil (and so no echoes) for other languages.
+    /// Part of iOS for English and a few other languages; nil (and so no echoes) for the rest. Loaded once per language.
     nonisolated static func embedding(for text: String) -> NLEmbedding? {
         let language = NLLanguageRecognizer.dominantLanguage(for: text) ?? .english
-        return NLEmbedding.sentenceEmbedding(for: language)
+        modelLock.lock(); defer { modelLock.unlock() }
+        if let model = models[language] { return model }
+        let model = NLEmbedding.sentenceEmbedding(for: language)
+        models[language] = model
+        return model
     }
+    private nonisolated(unsafe) static var models: [NLLanguage: NLEmbedding?] = [:]
+    private nonisolated static let modelLock = NSLock()
 
     func update(passage: String?, bookID: UUID?, library: Library) {
-        guard let passage, let bookID, passage.count >= 80, passage != lastPassage else {
-            if passage == nil { current = nil }
-            return
-        }
-        lastPassage = passage
+        guard passage != lastPassage else { return }
+        // A new passage: the old echo no longer applies.
+        current = nil
+        lastPassage = passage ?? ""
+        guard let passage, let bookID, passage.count >= 80 else { return }
         let candidates: [(UUID, String, ReadingNote)] = library.books
             .filter { $0.id != bookID }
             .flatMap { book in library.notes(for: book.id).filter { $0.text.count >= 40 }.map { (book.id, book.title, $0) } }
@@ -46,7 +52,8 @@ final class Echoes {
             var best: Echo?
             var fresh: [UUID: [Double]] = [:]
             for (book, title, note) in candidates {
-                if Task.isCancelled { return }
+                // Cancelled by the next paragraph: keep the vectors worked out so far, so the next pass is quicker.
+                if Task.isCancelled { break }
                 guard let v = known[note.id] ?? embedding.vector(for: note.text) else { continue }
                 fresh[note.id] = v
                 let d = Echoes.cosineDistance(here, v)
@@ -54,11 +61,12 @@ final class Echoes {
                     best = Echo(bookID: book, bookTitle: title, note: note, distance: d)
                 }
             }
-            let found = best
+            let found = Task.isCancelled ? nil : best
+            let cancelled = Task.isCancelled
             await MainActor.run {
                 guard let self else { return }
                 self.vectors.merge(fresh) { a, _ in a }
-                self.current = found
+                if !cancelled { self.current = found }
             }
         }
     }
