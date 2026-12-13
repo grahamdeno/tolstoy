@@ -57,9 +57,9 @@ final class SentenceMoveTests: XCTestCase {
     }
 
     func testCarriesAcrossParagraphs() {
-        let r = move(ReadingPosition(page: 0, chunk: 0), 7, 3)   // from "A two." forward 3: B two
+        let r = move(ReadingPosition(page: 0, chunk: 0), 7, 3)   // from "A two." forward 3: B three
         XCTAssertEqual(r.0, ReadingPosition(page: 1, chunk: 0))
-        XCTAssertEqual(r.1, 7)
+        XCTAssertEqual(r.1, 14)
     }
 
     func testBackAcrossParagraphs() {
