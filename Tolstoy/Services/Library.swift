@@ -533,11 +533,10 @@ final class Library {
     func updateNote(_ note: ReadingNote, in bookID: UUID) -> Bool {
         var list = notes(for: bookID)
         guard let i = list.firstIndex(where: { $0.id == note.id }) else { return false }
-        var changed = note
-        if list[i].kind == .highlight { changed.text = list[i].text }
-        let words = changed.note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        changed.note = words.isEmpty ? nil : words
-        list[i] = changed
+        // Only the words and a moment's passage change; position, kind and date stay as stored.
+        let words = note.note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        list[i].note = words.isEmpty ? nil : words
+        if list[i].kind == .moment { list[i].text = note.text }
         notesByBook[bookID] = list
         notesVersion += 1
         return (try? store.saveNotes(list, for: bookID)) != nil

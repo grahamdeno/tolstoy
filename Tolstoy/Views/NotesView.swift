@@ -20,6 +20,7 @@ struct NotesView: View {
     @State private var canRevisit = false
     @State private var editing: ReadingNote?
     @State private var deleting: ReadingNote?
+    @State private var deleteTitle = ""
 
     var body: some View {
         NavigationStack {
@@ -59,13 +60,14 @@ struct NotesView: View {
                                 play: { play(note) },
                                 ask: { chatOpen = ChatOpening(position: note.position, quote: note.text) },
                                 edit: { editing = note },
-                                delete: { deleting = note })
+                                delete: { askDelete(note) })
                             .swipeActions {
-                                Button("Delete", role: .destructive) { deleting = note }
+                                // No destructive role: that removes the row before the reader confirms.
+                                Button("Delete") { askDelete(note) }.tint(.red)
                                 Button("Edit") { editing = note }.tint(Theme.accent)
                             }
                             .accessibilityAction(named: "Edit") { editing = note }
-                            .accessibilityAction(named: "Delete") { deleting = note }
+                            .accessibilityAction(named: "Delete") { askDelete(note) }
                     }
                 }
             }
@@ -81,7 +83,7 @@ struct NotesView: View {
             .sheet(item: $editing) { note in
                 NoteEditor(note: note) { library.updateNote($0, in: bookID) }
             }
-            .confirmationDialog(deleting?.kind == .highlight ? "Delete this highlight?" : "Delete this saved moment?",
+            .confirmationDialog(deleteTitle,
                                 isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                 titleVisibility: .visible, presenting: deleting) { note in
                 Button("Delete", role: .destructive) { library.removeNote(note.id, from: bookID) }
@@ -107,6 +109,11 @@ struct NotesView: View {
         case .saved: return "Tap Save in the player to keep the moment you're listening to."
         default: return "Long-press a paragraph while reading and choose Highlight. Tap Save in the player to keep a moment."
         }
+    }
+
+    private func askDelete(_ note: ReadingNote) {
+        deleteTitle = note.kind == .highlight ? "Delete this highlight?" : "Delete this saved moment?"
+        deleting = note
     }
 
     private func play(_ note: ReadingNote) {
@@ -184,11 +191,13 @@ private struct NoteRow: View {
 /// (a highlight's passage is how the page finds it, so it stays as it is).
 struct NoteEditor: View {
     let note: ReadingNote
-    let save: (ReadingNote) -> Void
+    /// Returns false when the notes file couldn't be written.
+    let save: (ReadingNote) -> Bool
 
     @Environment(\.dismiss) private var dismiss
     @State private var words = ""
     @State private var passage = ""
+    @State private var failed = false
 
     var body: some View {
         NavigationStack {
@@ -216,6 +225,8 @@ struct NoteEditor: View {
                     }
                 }
             }
+            .interactiveDismissDisabled(words != (note.note ?? "") || passage != note.text)
+            .alert("Couldn't save. Try again.", isPresented: $failed) { Button("OK", role: .cancel) {} }
             .navigationTitle(note.kind == .highlight ? "Highlight" : "Saved moment")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -226,10 +237,11 @@ struct NoteEditor: View {
                         changed.note = words
                         let trimmed = passage.trimmingCharacters(in: .whitespacesAndNewlines)
                         if note.kind == .moment, !trimmed.isEmpty { changed.text = trimmed }
-                        save(changed)
-                        dismiss()
+                        if save(changed) { dismiss() } else { failed = true }
                     }
-                    .disabled(note.kind == .moment && passage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    // A moment saved with no passage (an audiobook, say) can still take a note.
+                    .disabled(note.kind == .moment && !note.text.isEmpty
+                              && passage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .onAppear {
