@@ -41,6 +41,8 @@ final class SpeechPlayer: NSObject {
     private let synthesizer = AVSpeechSynthesizer()
     /// A tapped word to start from: the next time this paragraph is spoken, speech begins at this character offset.
     @ObservationIgnored private var startOffset: (position: ReadingPosition, offset: Int)?
+    /// A sentence chosen while paused (Night Glass): the next resume speaks from it.
+    @ObservationIgnored private var pausedStart: (position: ReadingPosition, offset: Int)?
     /// How far into the paragraph the current utterance begins, so read-along word marks line up with the paragraph.
     @ObservationIgnored private var spokenOffset = 0
 
@@ -97,6 +99,8 @@ final class SpeechPlayer: NSObject {
     func isActive(for id: UUID) -> Bool { bookID == id }
 
     func play(bookID: UUID, from start: ReadingPosition? = nil) {
+        answeredDrift()
+        pausedStart = nil
         narratorLoadToken = nil
         library.markOpened(bookID)
         guard let book = library.book(id: bookID) else { return }
@@ -171,6 +175,12 @@ final class SpeechPlayer: NSObject {
 
     func resume() {
         answeredDrift()
+        if let start = pausedStart, let bookID, start.position == position {
+            pausedStart = nil
+            play(bookID: bookID, from: start.position, atCharacter: start.offset)
+            return
+        }
+        pausedStart = nil
         narratorLoadToken = nil
         guard let bookID else { return }
         let longPause = pausedAt.map { Date().timeIntervalSince($0) >= Self.smartRewindAfter } ?? false
@@ -214,10 +224,14 @@ final class SpeechPlayer: NSObject {
         let target = Self.position(book: book, from: position, offset: offset, movingSentences: delta) { [library] in
             library.passage(bookID: bookID, at: $0)
         }
+        // Already at the first or last sentence of the book: nothing to do.
+        let currentStart = Sentences.starts(in: library.passage(bookID: bookID, at: position) ?? "").last { $0 <= offset } ?? 0
+        if target.position == position, target.offset == currentStart { return }
         if isPlaying {
             play(bookID: bookID, from: target.position, atCharacter: target.offset)
         } else {
-            jump(to: target.position)
+            if target.position != position { jump(to: target.position) }
+            pausedStart = (target.position, target.offset)
         }
     }
 
@@ -498,6 +512,7 @@ final class SpeechPlayer: NSObject {
     private func jump(to target: ReadingPosition) {
         guard let bookID else { return }
         answeredDrift()
+        pausedStart = nil
         if target != position { library.record(ListenEvent(kind: .moved, position: target, from: position), for: bookID) }
         if narrator != nil, let info = library.audioInfo(for: bookID) {
             seekNarrator(to: info.start(of: target.page))

@@ -293,6 +293,7 @@ struct PlayerView: View {
         .task {
             // Before the very first listen, once: choose a voice. Not for anyone who has listened before, or has a voice.
             try? await Task.sleep(nanoseconds: 600_000_000)
+            guard !Task.isCancelled else { return }
             if audio == nil, settings.voiceIdentifier == nil, !settings.hasShownTip("chooseVoice"), !active,
                library.books.allSatisfy({ library.listenLog(for: $0.id).isEmpty }) {
                 choosingVoice = true

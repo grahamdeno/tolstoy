@@ -102,7 +102,7 @@ struct NightGlassView: View {
         .accessibilityHint("Swipe up or down to move by sentence.")
         .accessibilityAction { tap() }
         .accessibilityAction(.magicTap) { tap() }
-        .accessibilityAction(.escape) { dismiss() }
+        .accessibilityAction(.escape) { answerDrift(); dismiss() }
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: answerDrift(); player.skipSentences(1)
