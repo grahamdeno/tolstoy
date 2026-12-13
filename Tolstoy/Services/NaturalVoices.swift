@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import ChatterboxTTS
 import KokoroTTS
 
 /// A test of natural-sounding voices that run on the iPhone (Kokoro-82M, Apache 2.0, through the speech-swift
@@ -29,8 +30,13 @@ final class NaturalVoices {
     ]
 
     private(set) var state: State = .notDownloaded
+    /// Chatterbox: bigger and slower, better emphasis. It speaks in the voice of a short reference clip, made here
+    /// by a Kokoro voice, so no real person's voice is copied.
+    private(set) var chatterboxState: State = .notDownloaded
     private(set) var speaking: String?
+    private(set) var rendering: String?
     private var model: KokoroTTSModel?
+    private var chatterbox: ChatterboxTTSModel?
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
     private var attached = false
@@ -40,7 +46,7 @@ final class NaturalVoices {
         guard model == nil, state != .downloading else { return }
         state = .downloading
         do {
-            model = try await KokoroTTSModel.fromPretrained()
+            model = try await KokoroTTSModel.fromPretrained(offlineMode: downloadedBefore)
             UserDefaults.standard.set(true, forKey: "naturalVoicesDownloaded")
             state = .ready
         } catch {
@@ -48,19 +54,59 @@ final class NaturalVoices {
         }
     }
 
-    /// Reads the text in one voice, replacing anything already playing.
+    var chatterboxDownloadedBefore: Bool { UserDefaults.standard.bool(forKey: "chatterboxDownloaded") }
+
+    /// Downloads (first time, about 1.3 GB) and loads Chatterbox.
+    func prepareChatterbox() async {
+        guard chatterbox == nil, chatterboxState != .downloading else { return }
+        chatterboxState = .downloading
+        do {
+            chatterbox = try await ChatterboxTTSModel.fromPretrained(offlineMode: chatterboxDownloadedBefore)
+            UserDefaults.standard.set(true, forKey: "chatterboxDownloaded")
+            chatterboxState = .ready
+        } catch {
+            chatterboxState = .failed("Chatterbox couldn't be downloaded or doesn't fit in this iPhone's memory.")
+        }
+    }
+
+    /// Reads the text in one Kokoro voice, replacing anything already playing.
     func play(_ text: String, voice: Voice) async {
         guard let model else { return }
         stop()
+        rendering = voice.id
+        let id = voice.id
+        let samples = await Task.detached(priority: .userInitiated) {
+            (try? model.synthesize(text: text, voice: id)) ?? []
+        }.value
+        guard rendering == voice.id else { return }
+        rendering = nil
         speaking = voice.id
-        let samples: [Float]
-        do {
-            samples = try await model.synthesize(text: text, voice: voice.id)
-        } catch {
-            speaking = nil
-            return
-        }
-        guard speaking == voice.id, !samples.isEmpty,
+        await playSamples(samples, id: voice.id)
+    }
+
+    /// Reads the text with Chatterbox in the given Kokoro voice's character (that voice reads a reference line,
+    /// and Chatterbox takes on its voice with its own, more expressive delivery).
+    func playChatterbox(_ text: String, like voice: Voice) async {
+        guard let model, let chatterbox else { return }
+        stop()
+        let key = "chatterbox:" + voice.id
+        rendering = key
+        let id = voice.id
+        let samples = await Task.detached(priority: .userInitiated) { () -> [Float] in
+            let reference = (try? model.synthesize(
+                text: "It was a quiet evening, and the house was full of books, letters and old photographs.", voice: id)) ?? []
+            guard !reference.isEmpty else { return [] }
+            return (try? chatterbox.clone(referenceSamples: reference, sampleRate: 24_000, text: text,
+                                          languageId: "en", exaggeration: 0.6)) ?? []
+        }.value
+        guard rendering == key else { return }
+        rendering = nil
+        speaking = key
+        await playSamples(samples, id: key)
+    }
+
+    private func playSamples(_ samples: [Float], id: String) async {
+        guard speaking == id, !samples.isEmpty,
               let format = AVAudioFormat(standardFormatWithSampleRate: 24_000, channels: 1),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else {
             speaking = nil
@@ -79,7 +125,7 @@ final class NaturalVoices {
         try? AVAudioSession.sharedInstance().setActive(true)
         if !engine.isRunning { try? engine.start() }
         node.scheduleBuffer(buffer) { [weak self] in
-            Task { @MainActor in if self?.speaking == voice.id { self?.speaking = nil } }
+            Task { @MainActor in if self?.speaking == id { self?.speaking = nil } }
         }
         node.play()
     }
@@ -87,6 +133,7 @@ final class NaturalVoices {
     func stop() {
         node.stop()
         speaking = nil
+        rendering = nil
     }
 
     /// Leaving the page: stop, and let other apps' audio carry on.
