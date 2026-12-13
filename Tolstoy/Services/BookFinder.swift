@@ -225,13 +225,17 @@ enum CoverFinder {
         return UIImage(data: data)
     }
 
-    /// The picture, as a JPEG no larger than 900 points tall.
+    /// The picture, as a JPEG no taller than 600 pixels (never enlarged).
     static func download(_ candidate: Candidate) async -> Data? {
         guard isAllowedImage(candidate.image), let data = await get(candidate.image), let image = UIImage(data: data),
               image.size.width > 40 else { return nil }
-        let scale = min(1, 900 / image.size.height)
-        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-        return UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+        let shrink = min(1, 600 / pixels.height)
+        let size = CGSize(width: (pixels.width * shrink).rounded(), height: (pixels.height * shrink).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1   // pixels, not points: a 3x screen would otherwise triple it
+        return UIGraphicsImageRenderer(size: size, format: format)
+            .image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
             .jpegData(compressionQuality: 0.85)
     }
 

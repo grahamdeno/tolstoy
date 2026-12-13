@@ -23,7 +23,8 @@ struct CoverPickerSheet: View {
                 } else {
                     VStack(spacing: 12) {
                         Image(systemName: "checkmark.circle").font(.largeTitle).foregroundStyle(Theme.accent)
-                        Text(kept == 0 ? "No covers kept." : "Kept \(Plural.count(kept, "cover", "covers")).")
+                        Text(bookIDs.isEmpty ? "Every book already has a cover."
+                             : kept == 0 ? "No covers kept." : "Kept \(Plural.count(kept, "cover", "covers")).")
                             .font(.headline).foregroundStyle(Theme.ink)
                         Button("Done") { dismiss() }.buttonStyle(.tolstoyPrimary).frame(maxWidth: 240)
                     }
@@ -55,7 +56,7 @@ struct CoverPickerSheet: View {
                         .foregroundStyle(Theme.secondary)
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 12)], spacing: 14) {
-                    ForEach(candidates) { c in
+                    ForEach(Array(candidates.enumerated()), id: \.element.id) { n, c in
                         Button { keep(c, book: book) } label: {
                             VStack(spacing: 4) {
                                 ZStack {
@@ -75,7 +76,7 @@ struct CoverPickerSheet: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(saving != nil || previews[c.image] == nil)
-                        .accessibilityLabel("Cover from \(c.source)")
+                        .accessibilityLabel("Cover \(n + 1) of \(candidates.count), from \(c.source)")
                         .accessibilityHint("Keeps this cover for \(book.title).")
                     }
                 }
@@ -94,6 +95,7 @@ struct CoverPickerSheet: View {
         candidates = []
         previews = [:]
         let found = await CoverFinder.search(title: book.title, author: library.author(of: id), audiobook: library.isAudio(id))
+        guard !Task.isCancelled else { return }
         candidates = found
         searching = false
         for c in found {

@@ -85,7 +85,7 @@ struct ListeningSheet: View {
                     .foregroundStyle(Theme.accent)
                     // Common speeds, one line, each label kept whole.
                     ViewThatFits(in: .horizontal) {
-                        presetRow(columns: 5)
+                        HStack(spacing: 8) { ForEach(Self.presets, id: \.self) { presetChip($0) } }
                         presetRow(columns: 3)
                     }
                     Toggle("Rewind a little after a long pause", isOn: $settings.smartRewind)
@@ -136,9 +136,13 @@ struct ListeningSheet: View {
 
     private func presetRow(columns: Int) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
-            ForEach(Self.presets, id: \.self) { preset in
-                let on = abs(settings.speedMultiplier - preset) < 0.001
-                Button { settings.speedMultiplier = preset } label: {
+            ForEach(Self.presets, id: \.self) { presetChip($0) }
+        }
+    }
+
+    private func presetChip(_ preset: Double) -> some View {
+        let on = abs(settings.speedMultiplier - preset) < 0.001
+        return Button { settings.speedMultiplier = preset } label: {
                     Text(Self.presetLabel(preset))
                         .font(.subheadline.weight(.semibold).monospacedDigit())
                         .lineLimit(1)
@@ -150,8 +154,6 @@ struct ListeningSheet: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(AppSettings.speedLabel(preset))
                 .accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
     }
 
     private func choiceRow(_ title: String, selected: Bool, detail: String? = nil,

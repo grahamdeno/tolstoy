@@ -47,6 +47,7 @@ struct LibraryView: View {
     private var lensShowing: Bool { false }
     @State private var findingFree = false
     @State private var findingCovers = false
+    @State private var coverQueue: [UUID] = []
     /// A book to open, from a widget link handled by the tabs.
     @Binding var opening: UUID?
     @State private var dialogs = LibraryDialogState()
@@ -89,8 +90,9 @@ struct LibraryView: View {
                             Button("Add PDFs, EPUBs or audiobooks", systemImage: "doc.badge.plus") { showImporter = true }
                             Button("New shelf", systemImage: "books.vertical") { startNewShelf() }
                             Button("Find a free book", systemImage: "magnifyingglass") { findingFree = true }
-                            if !library.booksLackingCovers.isEmpty {
-                                Button("Find missing covers", systemImage: "photo.on.rectangle") { findingCovers = true }
+                            Button("Find missing covers", systemImage: "photo.on.rectangle") {
+                                coverQueue = library.booksLackingCovers.map(\.id)   // taken once, so keeping one skips none
+                                findingCovers = true
                             }
                         } label: {
                             Image(systemName: "plus")
@@ -141,7 +143,7 @@ struct LibraryView: View {
                 opening = nil
             }
             .sheet(isPresented: $findingFree) { FindEditionSheet(bookID: nil) }
-            .sheet(isPresented: $findingCovers) { CoverPickerSheet(bookIDs: library.booksLackingCovers.map(\.id)) }
+            .sheet(isPresented: $findingCovers) { CoverPickerSheet(bookIDs: coverQueue) }
             .importNoticeAlert($importNotice)
             .libraryDialogs($dialogs)
         }
