@@ -19,8 +19,9 @@ struct CoverBackdrop: View {
                     .scaledToFill()
                     .blur(radius: 60, opaque: true)
                     .scaleEffect(1.4)
+                    .printed()
             } else {
-                CoverCloth.cloth(for: title).cloth.color
+                Paper.pigment(CoverCloth.cloth(for: title).cloth)
             }
         }
         .clipped()
@@ -453,7 +454,7 @@ struct PlayerView: View {
                     .foregroundStyle(PlayerStyle.onIndigo)
                     .frame(width: 84, height: 84)
                     .background(PlayerStyle.indigo, in: Circle())
-                    .shadow(color: PlayerStyle.indigo.opacity(0.45), radius: 18, y: 8)
+                    .shadow(color: Look.shared.paper ? .clear : PlayerStyle.indigo.opacity(0.45), radius: 18, y: 8)
             }
             .disabled(book.convertedCount == 0)
             .accessibilityLabel(active && player.isPlaying ? "Pause" : "Listen")

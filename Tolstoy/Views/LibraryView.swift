@@ -371,10 +371,10 @@ private struct LibraryMark: View {
             // Midnight and amber: the shelf in navy, the spines from the cover cloths.
             let wood = Theme.ink.opacity(0.85)
             let spineColors: [Color] = [
-                CoverCloth.oxblood.cloth.color,
+                Paper.pigment(CoverCloth.oxblood.cloth),
                 Theme.accent,
-                CoverCloth.navy.cloth.color,
-                CoverCloth.forest.cloth.color,
+                Paper.pigment(CoverCloth.navy.cloth),
+                Paper.pigment(CoverCloth.forest.cloth),
             ]
             let shelfY = [size.height * 0.46, size.height * 0.86]
             let shelfH = size.height * 0.07

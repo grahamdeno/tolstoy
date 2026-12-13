@@ -37,15 +37,16 @@ enum Contrast {
 /// Chrome colors. Light and dark live in the asset catalog so the system appearance switches them.
 enum Theme {
     /// The one shadow colour: midnight, not brown.
-    static let navyShadow = RGB(hex: 0x0B1530).color.opacity(0.2)
-    static let accent = Color("AccentColor")
-    static let onAccent = Color("OnAccent")
-    static let ground = Color("Ground")
-    static let surface = Color("Surface")
-    static let ink = Color("Ink")
-    static let secondary = Color("InkSecondary")
-    static let hairline = Color("Hairline")
-    static let warning = Color("Warning")
+    /// Paper has no shadows: it's flat.
+    static var navyShadow: Color { Look.shared.paper ? .clear : RGB(hex: 0x0B1530).color.opacity(0.2) }
+    static var accent: Color { Look.shared.paper ? Paper.accent : Color("AccentColor") }
+    static var onAccent: Color { Look.shared.paper ? Paper.onAccent : Color("OnAccent") }
+    static var ground: Color { Look.shared.paper ? Paper.ground : Color("Ground") }
+    static var surface: Color { Look.shared.paper ? Paper.surface : Color("Surface") }
+    static var ink: Color { Look.shared.paper ? Paper.ink : Color("Ink") }
+    static var secondary: Color { Look.shared.paper ? Paper.secondary : Color("InkSecondary") }
+    static var hairline: Color { Look.shared.paper ? Paper.hairline : Color("Hairline") }
+    static var warning: Color { Look.shared.paper ? Paper.warning : Color("Warning") }
 }
 
 /// Multiplier on top of the system's body size, so Dynamic Type still applies.
@@ -99,6 +100,10 @@ enum ReaderLeading: String, CaseIterable, Identifiable {
 /// The reading page. Independent of the system appearance, except when no choice is stored.
 enum ReaderTheme: String, CaseIterable, Identifiable {
     case paper, sepia, ink
+    /// The Matte look's pages (light and night). Not offered on their own: Matte chooses them.
+    case matte, matteNight
+
+    static var allCases: [ReaderTheme] { [.paper, .sepia, .ink] }
 
     var id: String { rawValue }
 
@@ -107,6 +112,8 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
         case .paper: return "Paper"
         case .sepia: return "Sepia"
         case .ink: return "Ink"
+        case .matte: return "Matte"
+        case .matteNight: return "Matte, night"
         }
     }
 
@@ -124,6 +131,7 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
 
     /// A stored choice wins. With none stored, Ink follows a dark appearance and Paper a light one.
     static func resolved(stored: ReaderTheme?, dark: Bool) -> ReaderTheme {
+        if Look.shared.paper { return dark ? .matteNight : .matte }
         if let stored { return stored }
         return dark ? .ink : .paper
     }
@@ -133,6 +141,8 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
         case .paper: return 0xF6F2EA
         case .sepia: return 0xE9D7B8
         case .ink: return 0x0B1530
+        case .matte: return 0xE8E6E1
+        case .matteNight: return 0x2B2B29
         }
     }
 
@@ -141,6 +151,8 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
         case .paper: return 0x13213F
         case .sepia: return 0x2A1D12
         case .ink: return 0xF4EFE6
+        case .matte: return 0x2A2927
+        case .matteNight: return 0xD9D6CF
         }
     }
 
@@ -149,6 +161,8 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
         case .paper: return 0x4A5677
         case .sepia: return 0x5C4832
         case .ink: return 0xA9B3CF
+        case .matte: return 0x5A5853
+        case .matteNight: return 0xA6A39C
         }
     }
 
@@ -157,6 +171,8 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
         case .paper: return 0x9A4F0A
         case .sepia: return 0x844206
         case .ink: return 0xF5A54A
+        case .matte: return 0x4E5189
+        case .matteNight: return 0xB4B2E6
         }
     }
 
@@ -165,6 +181,8 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
         case .paper: return 0xF3DDB8
         case .sepia: return 0xDCC49A
         case .ink: return 0x26365F
+        case .matte: return 0xD3CFC6
+        case .matteNight: return 0x45443F
         }
     }
 
@@ -173,6 +191,8 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
         case .paper: return 0xFFFDF8
         case .sepia: return 0xF6E6C8
         case .ink: return 0x16234A
+        case .matte: return 0xDFDCD5
+        case .matteNight: return 0x353532
         }
     }
 
@@ -180,6 +200,8 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
         switch self {
         case .paper, .sepia: return 0xA12C2C
         case .ink: return 0xF2A7A0
+        case .matte: return 0x93392C
+        case .matteNight: return 0xE39A88
         }
     }
 
@@ -187,6 +209,8 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
         switch self {
         case .paper, .sepia: return 0x6F6256
         case .ink: return 0x7D8BB5
+        case .matte: return 0x8A877F
+        case .matteNight: return 0x6E6C66
         }
     }
 
@@ -194,6 +218,8 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
         switch self {
         case .paper, .sepia: return 0xDDD5C6
         case .ink: return 0x2E3D68
+        case .matte: return 0xCFCBC3
+        case .matteNight: return 0x45443F
         }
     }
 }

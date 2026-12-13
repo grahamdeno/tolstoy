@@ -10,13 +10,15 @@ enum PlayerStyle {
     static let groundLight = RGB(hex: 0xF2F3F7)
     static let peach = RGB(hex: 0xF4C7A8)
 
-    /// Indigo that follows light and dark.
-    static let indigo = Color(UIColor { traits in
+    /// Indigo that follows light and dark; Paper's ink-blue under Paper.
+    static var indigo: Color { Look.shared.paper ? Paper.accent : indigoStandard }
+    static var onIndigo: Color { Look.shared.paper ? Paper.onAccent : onIndigoStandard }
+    static let indigoStandard = Color(UIColor { traits in
         let c = traits.userInterfaceStyle == .dark ? indigoDark : indigoLight
         return UIColor(red: c.r, green: c.g, blue: c.b, alpha: 1)
     })
     /// Text on indigo: white in light, deep indigo in dark (both pass AA).
-    static let onIndigo = Color(UIColor { traits in
+    static let onIndigoStandard = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark ? UIColor(red: 0.04, green: 0.03, blue: 0.19, alpha: 1) : .white
     })
 }
@@ -75,15 +77,18 @@ struct CloudBackdrop: View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             ZStack {
-                (dark ? Color.black : PlayerStyle.groundLight.color)
+                let paper = Look.shared.paper
+                let wash = paper ? 0.55 : 1.0   // Paper: a faint watercolour wash, never a glow
+                (paper ? Theme.ground : dark ? Color.black : PlayerStyle.groundLight.color)
                 // Increase Contrast: a plain ground, no clouds.
                 if contrast != .increased {
-                cloud(tint?.color ?? PlayerStyle.indigo, size: w * 1.1, opacity: dark ? 0.55 : 0.5)
+                cloud(tint.map(Paper.pigment) ?? PlayerStyle.indigo, size: w * 1.1, opacity: (dark ? 0.55 : 0.5) * wash)
                     .position(x: w * 0.15, y: h * 0.18)
-                cloud(mood.map(MoodPalette.color) ?? PlayerStyle.indigo, size: w * 0.95, opacity: dark ? 0.45 : 0.42)
+                cloud(mood.map(MoodPalette.color) ?? PlayerStyle.indigo, size: w * 0.95, opacity: (dark ? 0.45 : 0.42) * wash)
                     .position(x: w * 0.95, y: h * 0.42)
                     .animation(.easeInOut(duration: 2.5), value: mood)
-                cloud(dark ? (tint?.color ?? PlayerStyle.indigo) : PlayerStyle.peach.color, size: w, opacity: dark ? 0.25 : 0.45)
+                cloud(dark ? (tint.map(Paper.pigment) ?? PlayerStyle.indigo) : Paper.pigment(PlayerStyle.peach), size: w,
+                      opacity: (dark ? 0.25 : 0.45) * wash)
                     .position(x: w * 0.4, y: h * 0.72)
                 }
             }
@@ -111,7 +116,12 @@ struct GlassBackground<S: Shape>: ViewModifier {
     private var dark: Bool { scheme == .dark }
 
     func body(content: Content) -> some View {
-        if reduceTransparency {
+        if Look.shared.paper {
+            // Paper: a printed panel with a hairline, no glass and no blur.
+            content
+                .background(Theme.surface.opacity(0.94), in: shape)
+                .overlay(shape.stroke(Theme.hairline, lineWidth: 1))
+        } else if reduceTransparency {
             content
                 .background(Theme.surface, in: shape)
                 .overlay(shape.stroke(Theme.secondary.opacity(0.3), lineWidth: 1))

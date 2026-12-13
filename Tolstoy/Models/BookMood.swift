@@ -146,7 +146,7 @@ enum MoodPalette {
         return amber
     }
 
-    static func color(_ score: Double) -> Color { rgb(score).color }
+    static func color(_ score: Double) -> Color { Paper.pigment(rgb(score)) }
 
     /// Plain words, shown only when the reader turns mood words on.
     static func word(_ score: Double) -> String {
