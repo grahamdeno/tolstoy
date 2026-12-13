@@ -37,3 +37,4 @@
 | 2026-12-13 | v0.30.0 Labelled tab bar (Library, Lens, Notes, Your reading, Settings), all notes in one place, Find a free book from the library | Opus | Fable | #35 | CI pending | Fable review pending |
 | 2026-12-13 | v0.31.0 Want to read as a draggable list with covers, titles and authors (authors.json); red ribbons with gold numbers | Opus | Fable | #36 | AuthorTests (3) | Fable review pending |
 | 2026-12-13 | v0.32.0 Find a cover; reading order of every unfinished book, no cover ribbons; speed sheet; searchable pairing; ebook or audiobook marks in Find a free book; audiobook duplicates by length | Opus | Fable | #37 | reading-order and cover-host tests | Fable review pending |
+| 2026-12-13 | v0.33.0 Natural voices test (Kokoro), What to read next from conversations and shadow studies, Check shelves and duplicates | Opus | Fable | #38 | CI pending | Fable review pending |

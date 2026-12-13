@@ -95,6 +95,23 @@ struct BookStore {
         try encoder.encode(profile).write(to: profileURL, options: [.atomic])
     }
 
+    var suggestionsURL: URL { root.appendingPathComponent("suggestions.json") }
+
+    /// The last What to read next Claude wrote (same shape as the profile). A damaged file is set aside.
+    func loadSuggestions() -> ReaderProfile? {
+        guard let data = try? Data(contentsOf: suggestionsURL) else { return nil }
+        guard let value = try? decoder.decode(ReaderProfile.self, from: data) else {
+            setAside(suggestionsURL)
+            return nil
+        }
+        return value
+    }
+
+    func saveSuggestions(_ value: ReaderProfile) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(value).write(to: suggestionsURL, options: [.atomic])
+    }
+
     // MARK: Pairs and fingerprints
 
     /// pairs.json: audiobook id to the ebook or PDF it's paired with.

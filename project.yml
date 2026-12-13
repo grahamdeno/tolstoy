@@ -6,8 +6,12 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.32.0"
+    MARKETING_VERSION: "0.33.0"
     CURRENT_PROJECT_VERSION: "8"
+packages:
+  SpeechSwift:
+    url: https://github.com/soniqo/speech-swift
+    revision: e2fbb6d3de66ab5cb60440608ce1567e12778e87
 targets:
   Tolstoy:
     type: application
@@ -17,6 +21,9 @@ targets:
       - Shared
     dependencies:
       - target: TolstoyWidgets
+      # Natural voices test (0.33.0): Kokoro-82M on the phone, Apache 2.0. Model downloaded once on request.
+      - package: SpeechSwift
+        product: KokoroTTS
     entitlements:
       path: Tolstoy/Tolstoy.entitlements
       properties:

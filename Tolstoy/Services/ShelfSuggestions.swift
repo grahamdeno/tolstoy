@@ -127,14 +127,15 @@ final class ShelfSuggestionQueue {
 
     /// Plans shelves for every book on no shelf (or just `bookIDs`). Books declined before are left out
     /// unless `includeDeclined` is set, as it is for the Sort my library button.
-    func suggest(for bookIDs: [UUID]? = nil, includeDeclined: Bool = false) {
+    /// `resort`: look at every book, shelved or not, and offer only moves (books whose best shelf isn't their current one).
+    func suggest(for bookIDs: [UUID]? = nil, includeDeclined: Bool = false, resort: Bool = false) {
         // Nothing is sent until the reader has agreed to send to Anthropic.
         guard task == nil, settings.sendsToAnthropic, let key = Keychain.readAPIKey() else { return }
         let pendingIDs = Set(pending.flatMap(\.bookIDs))
         let candidates = (bookIDs.map { ids in library.shelfBooks.filter { ids.contains($0.id) } } ?? library.shelfBooks)
             .filter { book in
                 // Audiobooks never leave the phone, so they aren't sent for sorting.
-                !library.isAudio(book.id) && library.shelf(containing: book.id) == nil
+                !library.isAudio(book.id) && (resort || library.shelf(containing: book.id) == nil)
                     && !pendingIDs.contains(book.id)
                     && (includeDeclined || !library.declinedShelfSuggestions.contains(book.id))
             }
@@ -150,8 +151,20 @@ final class ShelfSuggestionQueue {
             do {
                 let reply = try await client.planShelves(prompt: prompt)
                 guard let self else { return }
-                let groups = ShelfSuggestionLogic.parsePlan(reply, books: books, shelves: self.library.shelves)
+                var groups = ShelfSuggestionLogic.parsePlan(reply, books: books, shelves: self.library.shelves)
                 if groups.isEmpty { self.lastError = "Claude didn't return a shelf plan. Try again." }
+                if resort {
+                    // Only moves: drop books already on the shelf suggested for them.
+                    groups = groups.compactMap { group in
+                        var g = group
+                        g.bookIDs = group.bookIDs.filter { id in
+                            guard let current = self.library.shelf(containing: id) else { return true }
+                            return current.id != (group.shelfID ?? ShelfSuggestionLogic.match(group.name, in: self.library.shelves)?.id)
+                        }
+                        return g.bookIDs.isEmpty ? nil : g
+                    }
+                    if groups.isEmpty, self.lastError == nil { self.lastError = "Every book looks to be on the right shelf." }
+                }
                 self.merge(groups)
             } catch is CancellationError {
             } catch let e as TranscribeError {

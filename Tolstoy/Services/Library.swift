@@ -268,6 +268,22 @@ final class Library {
         return nil
     }
 
+    /// Every duplicate already in the library, each newer copy set against the older one it matches (once per pair).
+    func findDuplicates() -> [ImportDecision] {
+        let ordered = books.sorted { $0.createdAt < $1.createdAt }
+        var seen = Set<UUID>()
+        var found: [ImportDecision] = []
+        for (i, book) in ordered.enumerated() where !seen.contains(book.id) {
+            // Compare only with older books, so each pair is offered once with the newer copy as "new".
+            let newer = Set(ordered[i...].map(\.id))
+            if let match = duplicate(of: book.id, ignoring: newer.union(seen)) {
+                found.append(.duplicate(new: book.id, existing: match.existing, identical: match.identical))
+                seen.insert(book.id)
+            }
+        }
+        return found
+    }
+
     func setFingerprint(_ print: String, for bookID: UUID) {
         fingerprints[bookID] = print
         try? store.saveFingerprints(fingerprints)

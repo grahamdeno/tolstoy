@@ -91,6 +91,11 @@ final class AppSettings {
         didSet { defaults.set(lockScreenProgress, forKey: "lockScreenProgress") }
     }
 
+    /// Ask Claude what to read next by itself whenever a book is finished (off until the reader turns it on).
+    var suggestOnFinish: Bool {
+        didSet { defaults.set(suggestOnFinish, forKey: "suggestOnFinish") }
+    }
+
     /// New scanned PDFs are read on the iPhone first (free); Claude is the upgrade.
     var readOnPhoneFirst: Bool {
         didSet { defaults.set(readOnPhoneFirst, forKey: "readOnPhoneFirst") }
@@ -212,6 +217,7 @@ final class AppSettings {
         Look.shared.paper = defaults.bool(forKey: "matte")
         Look.shared.greyscale = defaults.bool(forKey: "matteGreyscale")
         readOnPhoneFirst = defaults.object(forKey: "readOnPhoneFirst") as? Bool ?? true
+        suggestOnFinish = defaults.bool(forKey: "suggestOnFinish")
         nightGlassWithTimer = defaults.object(forKey: Keys.nightGlass) as? Bool ?? false
         dailyGoalMinutes = defaults.integer(forKey: Keys.goal)
         hasAPIKey = Keychain.readAPIKey() != nil
