@@ -222,6 +222,7 @@ struct PlayerView: View {
                                 onReadAlong?()
                             }
                             OneTimeTip(tip: .playerVoice)
+                            EchoChip(bookID: bookID)
                         } else if library.pairedText(forAudio: bookID) != nil, let onReadAlong {
                             Button {
                                 player.savePlaceNow()

@@ -8,6 +8,7 @@ struct TolstoyApp: App {
     @State private var player: SpeechPlayer
     @State private var shelfSuggestions: ShelfSuggestionQueue
     @State private var backup = BackupRunner()
+    @State private var echoes = Echoes()
 
     init() {
         let library = Library()
@@ -54,6 +55,8 @@ struct TolstoyApp: App {
                 .environment(player)
                 .environment(shelfSuggestions)
                 .environment(backup)
+                .environment(echoes)
+                .onAppear { ListeningHooks.echoes = echoes }
                 .task { await library.fingerprintMissingBooks() }
                 .tint(Theme.accent)
         }

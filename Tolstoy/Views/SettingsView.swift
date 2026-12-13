@@ -426,6 +426,7 @@ struct AtmosphereSettings: View {
             if settings.moodColours {
                 Toggle("Say the mood in words", isOn: $settings.moodWords)
             }
+            Toggle("Echoes from your other books", isOn: $settings.echoes)
             Toggle("Undertone", isOn: $settings.undertone)
             if settings.undertone {
                 Slider(value: $settings.undertoneVolume, in: 0...1) { Text("Undertone volume") }

@@ -91,6 +91,11 @@ final class AppSettings {
         didSet { defaults.set(lockScreenProgress, forKey: "lockScreenProgress") }
     }
 
+    /// Echoes: show when a passage resembles a highlight or saved moment in another of your books (on the phone).
+    var echoes: Bool {
+        didSet { defaults.set(echoes, forKey: "echoes") }
+    }
+
     /// Undertone's own volume, 0 to 1 (it always sits far below the voice).
     var undertoneVolume: Double {
         didSet { defaults.set(undertoneVolume, forKey: "undertoneVolume") }
@@ -174,6 +179,7 @@ final class AppSettings {
         lockScreenSentence = defaults.object(forKey: "lockScreenSentence") as? Bool ?? false
         lockScreenProgress = defaults.object(forKey: "lockScreenProgress") as? Bool ?? false
         undertoneVolume = defaults.object(forKey: "undertoneVolume") as? Double ?? 0.4
+        echoes = defaults.object(forKey: "echoes") as? Bool ?? true
         nightGlassWithTimer = defaults.object(forKey: Keys.nightGlass) as? Bool ?? false
         dailyGoalMinutes = defaults.integer(forKey: Keys.goal)
         hasAPIKey = Keychain.readAPIKey() != nil
