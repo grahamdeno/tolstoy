@@ -76,6 +76,8 @@ final class Library {
         // A restore brings its own authors file: forget the old names so they aren't saved over it.
         authors = [:]
         authorsLoaded = false
+        audibleStore = nil
+        audibleLoaded = false
         notesByBook = [:]
         logs = [:]
         chapterMaps = [:]

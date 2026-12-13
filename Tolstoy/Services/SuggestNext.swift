@@ -12,7 +12,9 @@ enum SuggestNext {
         }
         if let audible = library.audible, !audible.titles.isEmpty {
             // Imported Audible history: what they own there and listened to most, so picks don't repeat it.
-            let most = audible.titles.sorted { $0.listened > $1.listened }.prefix(30)
+            // Only real titles: with an ASIN or listening, and never one known only by its ASIN.
+            let most = audible.titles.filter { ($0.asin != nil || $0.listened > 0) && $0.title != $0.asin }
+                .sorted { $0.listened > $1.listened }.prefix(30)
                 .map { "\"\(ReaderProfile.clean($0.title))\"\($0.author.map { " by " + ReaderProfile.clean($0) } ?? "") (\(Int($0.listened / 3600)) h)" }
             summary += "\nAudible library (\(audible.titles.count) titles; they own these, don't suggest them), most listened: \(most.joined(separator: "; "))."
         }

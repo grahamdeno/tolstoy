@@ -26,10 +26,22 @@ struct AudibleSection: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
-                Button("Bring in a newer copy") { picking = true }.frame(minHeight: 44)
-                Button("Remove Audible history", role: .destructive) { confirmRemove = true }.frame(minHeight: 44)
+                Button { picking = true } label: {
+                    HStack { if importing { ProgressView().controlSize(.small) }; Text(importing ? "Reading…" : "Bring in a newer copy") }
+                        .frame(minHeight: 44)
+                }
+                .disabled(importing)
+                .fileImporter(isPresented: $picking, allowedContentTypes: [.zip, .folder, .commaSeparatedText]) { load($0) }
+                Button("Remove Audible history", role: .destructive) { confirmRemove = true }
+                    .frame(minHeight: 44)
+                    .alert("Remove your Audible history from Tolstoy?", isPresented: $confirmRemove) {
+                        Button("Remove", role: .destructive) { library.removeAudible() }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("Your Audible account isn't touched. You can bring it in again any time.")
+                    }
             } else {
-                Text("Bring in your Audible library and listening history from the copy of your data Amazon sends you. Your stats include it, and What to read next knows what you already own there.")
+                Text("Bring in your Audible library and listening history from the copy of your data Amazon sends you. See your Audible listening here, and What to read next knows what you already own there.")
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("How to get your Audible data") { showSteps.toggle() }.frame(minHeight: 44)
@@ -44,6 +56,7 @@ struct AudibleSection: View {
                 }
                 .buttonStyle(.tolstoyPrimary)
                 .disabled(importing)
+                .fileImporter(isPresented: $picking, allowedContentTypes: [.zip, .folder, .commaSeparatedText]) { load($0) }
             }
             if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.warning) }
         } header: {
@@ -51,21 +64,16 @@ struct AudibleSection: View {
         } footer: {
             Text("Read on your iPhone and kept there. Audible books themselves can't play in Tolstoy; they're copy-protected.")
         }
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.zip, .folder, .commaSeparatedText]) { result in
-            guard case .success(let url) = result else { return }
-            importing = true
-            problem = nil
-            Task {
-                defer { importing = false }
-                do { _ = try await library.importAudible(from: url) }
-                catch { problem = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
-            }
-        }
-        .alert("Remove your Audible history from Tolstoy?", isPresented: $confirmRemove) {
-            Button("Remove", role: .destructive) { library.removeAudible() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Your Audible account isn't touched. You can bring it in again any time.")
+    }
+
+    private func load(_ result: Result<URL, Error>) {
+        guard case .success(let url) = result else { return }
+        importing = true
+        problem = nil
+        Task {
+            defer { importing = false }
+            do { _ = try await library.importAudible(from: url) }
+            catch { problem = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
         }
     }
 }

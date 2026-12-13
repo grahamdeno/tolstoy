@@ -23,4 +23,14 @@ final class AudibleTests: XCTestCase {
         XCTAssertEqual(AudibleImport.seconds("75 min", milliseconds: false), 4500)
         XCTAssertEqual(AudibleImport.seconds("4,520,000", milliseconds: true), 4520)
     }
+
+    func testTitleOnlyRowsJoinTheirASINAndNonBookTablesAreSkipped() {
+        let library = "Product Name,Author,ASIN\nAnna Karenina,Leo Tolstoy,B001\n"
+        let listening = "Start Date,Title,Event Duration (ms)\n2026-12-12 20:00:00 UTC,Anna Karenina,3600000\n"
+        let devices = "Device Name,Registered\nGraham's iPhone,yes\n"
+        let data = AudibleImport.parse([("Audible/Library.csv", library), ("Audible/Listening.csv", listening), ("Audible/Devices.csv", devices)])
+        XCTAssertEqual(data.titles.count, 1)
+        XCTAssertEqual(data.titles.first?.listened ?? 0, 3600, accuracy: 0.1)
+        XCTAssertEqual(data.days["2026-12-12"] ?? 0, 3600, accuracy: 0.1)
+    }
 }
