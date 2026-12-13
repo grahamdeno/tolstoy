@@ -16,6 +16,9 @@ struct FindEditionSheet: View {
     @State private var progress = 0.0
     @State private var sizeLine = ""
     @State private var job: Task<Void, Never>?
+    @State private var show: Show = .all
+
+    enum Show: String, CaseIterable { case all = "All", ebooks = "Ebooks", audiobooks = "Audiobooks" }
     @State private var added: String?
 
     var body: some View {
@@ -39,8 +42,15 @@ struct FindEditionSheet: View {
                 if let problem { Label(problem, systemImage: "exclamationmark.circle").foregroundStyle(Theme.warning) }
                 if let added { Label(added, systemImage: "checkmark.circle").foregroundStyle(Theme.ink) }
 
-                let ebooks = results.filter { $0.kind == .epub }
-                let audio = results.filter { $0.kind == .audiobook }
+                if !results.isEmpty {
+                    Picker("Show", selection: $show) {
+                        ForEach(Show.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(Color.clear)
+                }
+                let ebooks = show == .audiobooks ? [] : results.filter { $0.kind == .epub }
+                let audio = show == .ebooks ? [] : results.filter { $0.kind == .audiobook }
                 if !ebooks.isEmpty {
                     Section("Ebooks · Project Gutenberg") { ForEach(ebooks) { row($0) } }
                 }
@@ -61,6 +71,16 @@ struct FindEditionSheet: View {
 
     private func row(_ found: BookFinder.Found) -> some View {
         HStack(alignment: .center, spacing: 12) {
+            // What it is, at a glance: a book or headphones, and the word under it.
+            VStack(spacing: 2) {
+                Image(systemName: found.kind == .epub ? "book.closed" : "headphones")
+                    .font(.title3)
+                Text(found.kind == .epub ? "Ebook" : "Audio")
+                    .font(.caption2.weight(.semibold))
+            }
+            .foregroundStyle(Theme.accent)
+            .frame(width: 44)
+            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(found.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                 let detail = [found.author, found.seconds.map { Duration.seconds($0).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)) }]
@@ -85,6 +105,7 @@ struct FindEditionSheet: View {
         }
         .frame(minHeight: 44)
         .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(found.kind == .epub ? "Ebook" : "Audiobook"): \(found.title)")
     }
 
     private func search() {

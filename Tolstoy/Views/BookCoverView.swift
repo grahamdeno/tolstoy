@@ -29,7 +29,7 @@ struct BookCover: View {
         }
         .shadow(color: Theme.navyShadow, radius: 4, y: 2)
         .accessibilityHidden(true)
-        .task(id: pdfURL.path) {
+        .task(id: "\(pdfURL.path)#\(CoverRefresh.shared.version)") {
             thumbnail = ThumbnailCache.image(for: pdfURL)
         }
     }
@@ -75,9 +75,18 @@ enum ThumbnailCache {
         return cache
     }()
 
+    /// Drops a cached picture so a newly found cover shows.
+    static func forget(_ url: URL) { cache.removeObject(forKey: url.path as NSString) }
+
     static func image(for url: URL) -> UIImage? {
         let key = url.path as NSString
         if let hit = cache.object(forKey: key) { return hit }
+        // A cover the reader chose with Find a cover comes first, for any kind of book.
+        let found = url.deletingLastPathComponent().appendingPathComponent("found-cover.jpg")
+        if let image = UIImage(contentsOfFile: found.path) {
+            cache.setObject(image, forKey: key)
+            return image
+        }
         if !FileManager.default.fileExists(atPath: url.path) {
             // EPUBs keep their cover picture beside where the PDF would be.
             let cover = url.deletingLastPathComponent().appendingPathComponent("cover.jpg")
@@ -92,4 +101,11 @@ enum ThumbnailCache {
         cache.setObject(image, forKey: key)
         return image
     }
+}
+
+/// Bumped when a found cover is saved, so covers already on screen load again.
+@Observable
+final class CoverRefresh {
+    static let shared = CoverRefresh()
+    var version = 0
 }

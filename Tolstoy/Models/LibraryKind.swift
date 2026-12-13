@@ -64,7 +64,7 @@ enum LibrarySort: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .mostWanted: return "Want to read"
+        case .mostWanted: return "Reading order"
         case .recentlyAdded: return "Recently added"
         case .title: return "Title"
         }

@@ -31,10 +31,21 @@ final class Library {
     @ObservationIgnored private var findingAuthors = false
     /// A score per wanted book for sorting (higher is wanted more), from `wantOrder`.
     var wants: [UUID: Int] { WantList.scores(visibleWantOrder) }
-    /// The list without books that didn't load (a damaged book.json keeps its place in the saved order).
+    /// The reading order: every unfinished book. The reader's saved order first; books not placed yet follow,
+    /// newest added first. Finished books leave it; a damaged book.json keeps its place in the saved order.
     var visibleWantOrder: [UUID] {
-        let known = Set(books.map(\.id))
-        return wantOrder.filter { known.contains($0) }
+        let unfinished = books.filter { !isFinished($0.id) }
+        let known = Set(unfinished.map(\.id))
+        let placed = wantOrder.filter { known.contains($0) }
+        let placedSet = Set(placed)
+        let rest = unfinished.filter { !placedSet.contains($0.id) }.sorted { $0.createdAt > $1.createdAt }.map(\.id)
+        return placed + rest
+    }
+
+    /// Writes the whole reading order down before a move, so unplaced books keep the places they were shown in.
+    private func placeAll() {
+        let saved = Set(wantOrder)
+        wantOrder += visibleWantOrder.filter { !saved.contains($0) }
     }
     /// Books whose shelf suggestion the reader declined; automatic suggestions skip them.
     private(set) var declinedShelfSuggestions: Set<UUID> = []
@@ -243,6 +254,15 @@ final class Library {
         if let match = books.first(where: { other in
             other.id != bookID && !ignoring.contains(other.id) && TitleMatch.same(other.title, new.title) && isAudio(other.id) == newIsAudio
         }) {
+            return (match.id, false)
+        }
+        // The same recording under another title or in another format: about the same length, and a title alike.
+        if newIsAudio, let length = audioInfo(for: bookID)?.duration,
+           let match = books.first(where: { other in
+               guard other.id != bookID, !ignoring.contains(other.id), isAudio(other.id),
+                     let theirs = audioInfo(for: other.id)?.duration else { return false }
+               return TitleMatch.sameLength(length, theirs) && TitleMatch.similar(other.title, new.title)
+           }) {
             return (match.id, false)
         }
         return nil
@@ -855,7 +875,8 @@ final class Library {
 
     // MARK: Want to read
 
-    func isWanted(_ bookID: UUID) -> Bool { wantOrder.contains(bookID) }
+    /// Every unfinished book is in the reading order.
+    func isWanted(_ bookID: UUID) -> Bool { book(id: bookID) != nil && !isFinished(bookID) }
 
     var wantCountOnList: Int { visibleWantOrder.count }
 
@@ -875,6 +896,7 @@ final class Library {
     /// Swaps the book with the one above it. Returns false at the top.
     @discardableResult
     func moveWantUp(_ bookID: UUID) -> Bool {
+        placeAll()
         guard let above = wantAbove(bookID), let moved = WantList.swapping(bookID, above, in: wantOrder) else { return false }
         wantOrder = moved
         saveWantOrder()
@@ -884,6 +906,7 @@ final class Library {
     /// Swaps the book with the one below it. Returns false at the bottom.
     @discardableResult
     func moveWantDown(_ bookID: UUID) -> Bool {
+        placeAll()
         guard let below = WantList.below(bookID, in: visibleWantOrder),
               let moved = WantList.swapping(bookID, below, in: wantOrder) else { return false }
         wantOrder = moved
@@ -904,10 +927,42 @@ final class Library {
 
     /// Moves a book to the top of the want-to-read list.
     func moveWantToTop(_ bookID: UUID) {
+        placeAll()
         guard let i = wantOrder.firstIndex(of: bookID) else { return }
         wantOrder.remove(at: i)
         wantOrder.insert(bookID, at: 0)
         saveWantOrder()
+    }
+
+    // MARK: Covers
+
+    /// The book shows only a cloth cover: no picture of its own, no scan, and none found.
+    func lacksCover(_ bookID: UUID) -> Bool {
+        let folder = store.folder(for: bookID)
+        return ["found-cover.jpg", "cover.jpg", "source.pdf"]
+            .allSatisfy { !FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path) }
+    }
+
+    var booksLackingCovers: [Book] { books.filter { lacksCover($0.id) } }
+
+    /// Keeps the cover the reader chose (`found-cover.jpg`, shown before any other picture).
+    func saveFoundCover(_ jpeg: Data, for bookID: UUID) throws {
+        let folder = store.folder(for: bookID)
+        guard FileManager.default.fileExists(atPath: folder.path) else { return }
+        try jpeg.write(to: folder.appendingPathComponent("found-cover.jpg"), options: [.atomic])
+        ThumbnailCache.forget(pdfURL(for: bookID))
+        CoverRefresh.shared.version += 1
+    }
+
+    /// Goes back to the book's own cover.
+    func removeFoundCover(for bookID: UUID) {
+        try? FileManager.default.removeItem(at: store.folder(for: bookID).appendingPathComponent("found-cover.jpg"))
+        ThumbnailCache.forget(pdfURL(for: bookID))
+        CoverRefresh.shared.version += 1
+    }
+
+    func hasFoundCover(_ bookID: UUID) -> Bool {
+        FileManager.default.fileExists(atPath: store.folder(for: bookID).appendingPathComponent("found-cover.jpg").path)
     }
 
     // MARK: Authors
@@ -1031,7 +1086,7 @@ final class Library {
     func title(for filter: LibraryFilter) -> String {
         switch filter {
         case .all: return "All"
-        case .mostWanted: return "Want to read"
+        case .mostWanted: return "Reading order"
         case .finished: return "Finished"
         case .kind(let kind): return kind.pluralTitle
         case .shelf(let id): return shelves.first { $0.id == id }?.name ?? "Shelf"

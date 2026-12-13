@@ -137,6 +137,22 @@ enum TitleMatch {
         let ka = key(a), kb = key(b)
         return !ka.isEmpty && ka == kb
     }
+
+    /// Loosely alike: most of the shorter title's words (ignoring small ones) appear in the other, as with
+    /// "War and Peace Part 1" and "War & Peace". Used only together with a matching length.
+    static func similar(_ a: String, _ b: String) -> Bool {
+        let small: Set<String> = ["and", "of", "the", "a", "an", "part", "book", "unabridged", "audiobook", "edition", "vol", "volume"]
+        let wa = Set(key(a).split(separator: " ").map(String.init)).subtracting(small)
+        let wb = Set(key(b).split(separator: " ").map(String.init)).subtracting(small)
+        let shorter = wa.count <= wb.count ? wa : wb, longer = wa.count <= wb.count ? wb : wa
+        guard !shorter.isEmpty else { return false }
+        return Double(shorter.intersection(longer).count) / Double(shorter.count) >= 0.6
+    }
+
+    /// Two recordings of the same length to within a minute (and at least ten minutes long, so short pieces don't match).
+    static func sameLength(_ a: Double, _ b: Double) -> Bool {
+        min(a, b) >= 600 && abs(a - b) <= 60
+    }
 }
 
 /// Putting several audio files in order as one book.

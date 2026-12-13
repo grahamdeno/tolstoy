@@ -3,7 +3,8 @@
 # Promise: page images go only to Anthropic; books, text and listening stay on the phone.
 # Enforced here:
 #   1. The only network host in app code is api.anthropic.com (console.anthropic.com is allowed as a plain link),
-#      except BookFinder.swift, which may also use www.gutenberg.org and librivox.org (reader-initiated search).
+#      except BookFinder.swift, which may also use www.gutenberg.org and librivox.org (free editions) and
+#      openlibrary.org, covers.openlibrary.org and itunes.apple.com (covers), all reader-initiated.
 #   2. Only ClaudeTranscriber.swift and BookFinder.swift may use a network API (URLSession, web views, sockets...).
 #   3. No analytics or tracking SDK names appear anywhere in app code.
 # Usage: scripts/privacy-guard.sh [source-dir]   (default: Tolstoy)
@@ -13,7 +14,7 @@ set -euo pipefail
 ALLOWED_HOSTS='^(api\.anthropic\.com|console\.anthropic\.com)$'
 NETWORK_FILES='^(ClaudeTranscriber\.swift|BookFinder\.swift)$'
 FINDER_FILE='BookFinder.swift'
-FINDER_HOSTS='^(www\.gutenberg\.org|librivox\.org)$'
+FINDER_HOSTS='^(www\.gutenberg\.org|librivox\.org|openlibrary\.org|covers\.openlibrary\.org|itunes\.apple\.com)$'
 # Other ways to reach the network. None may appear outside the transcriber.
 NETWORK_APIS='URLSession|NWConnection|CFNetwork|NSURLConnection|AsyncImage|WKWebView|SFSafariViewController|import Network|import WebKit|NSStream|CFStream'
 BANNED='Firebase|Amplitude|Mixpanel|Segment|Sentry|Crashlytics|AppsFlyer|Adjust|FacebookSDK|GoogleAnalytics|TelemetryDeck'

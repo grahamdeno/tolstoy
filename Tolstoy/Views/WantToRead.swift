@@ -58,36 +58,25 @@ struct WantableCover: View {
                 )
                 .frame(width: width)
                 .coverZoomSource(book.id, in: coverZoom)
-                // Only wanted books carry anything: a cloth ribbon with their place on the list. It sits inside the link,
-                // so a tap on it opens the book like the rest of the cover.
-                .overlay(alignment: .topTrailing) {
-                    if let place = library.wantRank(book.id) {
-                        ribbon(place)
-                    }
-                }
+                // No ribbons on covers: every unfinished book is in the reading order, and several are read at once.
             }
-            .accessibilityValue(library.wantRank(book.id).map { "Want to read, number \($0)" } ?? "")
+            .accessibilityValue(library.wantRank(book.id).map { "Number \($0) in your reading order" } ?? "")
             .buttonStyle(.plain)
         }
         .animation(.snappy, value: library.wantRank(book.id))
         .accessibilityElement(children: .contain)
-        .accessibilityAction(named: library.isWanted(book.id) ? "Remove from Want to read" : "Add to Want to read") {
-            let adding = !library.isWanted(book.id)
-            library.toggleWant(book.id)
-            if adding, library.wantAbove(book.id) != nil { rank(book) }
-        }
         .accessibilityActions {
             if let place = library.wantRank(book.id) {
                 if place > 1 {
-                    Button("Move up in Want to read") {
+                    Button("Move up in reading order") {
                         library.moveWantUp(book.id)
-                        AccessibilityNotification.Announcement("Number \(place - 1) in Want to read").post()
+                        AccessibilityNotification.Announcement("Number \(place - 1) in your reading order").post()
                     }
                 }
                 if place < library.wantCountOnList {
-                    Button("Move down in Want to read") {
+                    Button("Move down in reading order") {
                         library.moveWantDown(book.id)
-                        AccessibilityNotification.Announcement("Number \(place + 1) in Want to read").post()
+                        AccessibilityNotification.Announcement("Number \(place + 1) in your reading order").post()
                     }
                 }
             }
@@ -148,19 +137,11 @@ struct WantMenu: View {
     var body: some View {
         if library.isWanted(bookID) {
             if library.wantAbove(bookID) != nil {
-                Button("Rank in Want to read", systemImage: "arrow.up.arrow.down") { rank() }
+                Button("Read next", systemImage: "arrow.up.to.line") { library.moveWantToTop(bookID); Haptics.success() }
                 Button("Move up", systemImage: "arrow.up") { library.moveWantUp(bookID) }
             }
             if let place = library.wantRank(bookID), place < library.wantCountOnList {
                 Button("Move down", systemImage: "arrow.down") { library.moveWantDown(bookID) }
-            }
-            Button("Remove from Want to read", systemImage: "bookmark.slash") { library.toggleWant(bookID) }
-        } else {
-            Button("Add to Want to read", systemImage: "bookmark") {
-                library.toggleWant(bookID)
-                Haptics.success()
-                // Added below other books: ask about the one above it right away.
-                if library.wantAbove(bookID) != nil { rank() }
             }
         }
     }
@@ -183,14 +164,14 @@ struct WantRankView: View {
                         done(book)
                     }
                 } else {
-                    Text("This isn't on your Want to read list.")
+                    Text("This book is finished, so it isn't in your reading order.")
                         .foregroundStyle(Theme.secondary)
                 }
             }
             .padding(20)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(SheetGround())
-            .navigationTitle("Want to read")
+            .navigationTitle("Reading order")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
@@ -258,7 +239,7 @@ struct WantRankView: View {
         VStack(spacing: 16) {
             BookCover(title: book.title, pdfURL: library.pdfURL(for: book.id), width: 120)
                 .accessibilityHidden(true)
-            Text("\(book.title) is at the top of your Want to read list.")
+            Text("\(book.title) is at the top of your reading order.")
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)

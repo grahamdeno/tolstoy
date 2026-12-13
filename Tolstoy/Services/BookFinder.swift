@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// Finds free, public-domain editions of a book: an EPUB from Project Gutenberg, or an audiobook from LibriVox.
 /// Only when the reader taps Search, and only the words in the search box are sent, to those two sites. No Claude
@@ -141,6 +142,110 @@ enum BookFinder {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest) async -> URLRequest? {
             BookFinder.isAllowedDownload(request.url) ? request : nil
+        }
+    }
+}
+
+// MARK: Covers
+
+/// Finds a cover for a book that has none: Open Library (printed books) and Apple's book and audiobook search.
+/// Only when the reader asks, and only the title and author are sent. The chosen picture is kept on the phone.
+enum CoverFinder {
+    struct Candidate: Identifiable, Hashable {
+        var id: URL { image }
+        var image: URL
+        var source: String
+    }
+
+    /// Pictures come only from these sites and their own servers (Open Library's covers are kept at the Internet
+    /// Archive; Apple's at mzstatic.com), over https, including after a redirect.
+    static func isAllowedImage(_ url: URL?) -> Bool {
+        guard let url, url.scheme == "https", let host = url.host?.lowercased() else { return false }
+        return ["openlibrary.org", "archive.org", "mzstatic.com"].contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+
+    private static let session = URLSession(configuration: .ephemeral)
+
+    private static func get(_ url: URL) async -> Data? {
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        request.setValue("Tolstoy (iPhone app; a reader's own search)", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await session.data(for: request, delegate: RedirectGuard()),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return data
+    }
+
+    /// Up to six likely covers, Open Library's first.
+    static func search(title: String, author: String?, audiobook: Bool) async -> [Candidate] {
+        async let open = openLibrary(title: title, author: author)
+        async let apple = appleBooks(title: title, author: author, audiobook: audiobook)
+        let (a, b) = await (open, apple)
+        var seen = Set<URL>()
+        return (audiobook ? b + a : a + b).filter { seen.insert($0.image).inserted }.prefix(6).map { $0 }
+    }
+
+    private struct OpenLibraryReply: Decodable {
+        struct Doc: Decodable { var cover_i: Int? }
+        var docs: [Doc]
+    }
+
+    static func openLibrary(title: String, author: String?) async -> [Candidate] {
+        var parts = URLComponents(string: "https://openlibrary.org/search.json")!
+        parts.queryItems = [URLQueryItem(name: "title", value: title), URLQueryItem(name: "limit", value: "8"),
+                            URLQueryItem(name: "fields", value: "cover_i")]
+        if let author, !author.isEmpty { parts.queryItems?.append(URLQueryItem(name: "author", value: author)) }
+        guard let data = await get(parts.url!), let reply = try? JSONDecoder().decode(OpenLibraryReply.self, from: data)
+        else { return [] }
+        return reply.docs.compactMap(\.cover_i).prefix(4).compactMap {
+            URL(string: "https://covers.openlibrary.org/b/id/\($0)-L.jpg").map { Candidate(image: $0, source: "Open Library") }
+        }
+    }
+
+    private struct AppleReply: Decodable {
+        struct Item: Decodable { var artworkUrl100: String? }
+        var results: [Item]
+    }
+
+    static func appleBooks(title: String, author: String?, audiobook: Bool) async -> [Candidate] {
+        var parts = URLComponents(string: "https://itunes.apple.com/search")!
+        parts.queryItems = [URLQueryItem(name: "term", value: [title, author ?? ""].joined(separator: " ")),
+                            URLQueryItem(name: "media", value: audiobook ? "audiobook" : "ebook"),
+                            URLQueryItem(name: "limit", value: "4")]
+        guard let data = await get(parts.url!), let reply = try? JSONDecoder().decode(AppleReply.self, from: data)
+        else { return [] }
+        return reply.results.compactMap(\.artworkUrl100).compactMap { raw in
+            URL(string: raw.replacingOccurrences(of: "100x100", with: "600x600"))
+        }
+        .filter(isAllowedImage)
+        .map { Candidate(image: $0, source: "Apple Books") }
+    }
+
+    /// A picture to show while choosing (fetched here, so nothing else in the app touches the network).
+    static func preview(_ candidate: Candidate) async -> UIImage? {
+        guard isAllowedImage(candidate.image), let data = await get(candidate.image) else { return nil }
+        return UIImage(data: data)
+    }
+
+    /// The picture, as a JPEG no taller than 600 pixels (never enlarged).
+    static func download(_ candidate: Candidate) async -> Data? {
+        guard isAllowedImage(candidate.image), let data = await get(candidate.image), let image = UIImage(data: data),
+              image.size.width > 40 else { return nil }
+        let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+        let shrink = min(1, 600 / pixels.height)
+        let size = CGSize(width: (pixels.width * shrink).rounded(), height: (pixels.height * shrink).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1   // pixels, not points: a 3x screen would otherwise triple it
+        return UIGraphicsImageRenderer(size: size, format: format)
+            .image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+            .jpegData(compressionQuality: 0.85)
+    }
+
+    /// Refuses a redirect to any other site.
+    private final class RedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest) async -> URLRequest? {
+            guard let host = request.url?.host?.lowercased(), request.url?.scheme == "https" else { return nil }
+            let api = ["openlibrary.org", "itunes.apple.com"].contains { host == $0 || host.hasSuffix("." + $0) }
+            return api || CoverFinder.isAllowedImage(request.url) ? request : nil
         }
     }
 }

@@ -193,7 +193,7 @@ struct ReaderProfile: Codable, Hashable {
         if !shelves.isEmpty { lines.append("Shelves: \(shelves).") }
         if !finished.isEmpty { lines.append("Finished: \(titles(finished)).") }
         if !started.isEmpty { lines.append("In progress: \(titles(started)).") }
-        if !wanted.isEmpty { lines.append("Want to read, in the reader's order: \(titles(wanted)).") }
+        if !wanted.isEmpty { lines.append("Reading order (unfinished books, the reader's order): \(titles(wanted)).") }
         return lines.joined(separator: "\n")
     }
 
@@ -211,7 +211,7 @@ struct ReaderProfile: Codable, Hashable {
     Format, plain text, no markdown headings:
     One paragraph (3 or 4 sentences) on how they read: when, how much, listening or reading, what kinds of books.
     Then three or four lines starting with "- ", each one pattern you notice, grounded in the numbers or titles.
-    Then a line "Up next:" and two or three picks from their Want to read list only (never a book that isn't listed), \
+    Then a line "Up next:" and two or three picks from their reading order only (never a book that isn't listed), \
     each with a short reason tied to what they've read.
     No flattery, no guilt, no streaks, no advice to read more. Plain words. Under 220 words.
     """

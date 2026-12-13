@@ -198,4 +198,32 @@ final class ShelfOrderTests: XCTestCase {
         XCTAssertEqual(Library(store: BookStore(root: root)).shelves.map(\.name), ["B", "A"], "saved")
         _ = a
     }
+
+    @MainActor
+    func testReadingOrderHoldsEveryUnfinishedBook() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BookStore(root: root)
+        var old = Book(title: "Old", pageCount: 1); old.createdAt = Date(timeIntervalSince1970: 100)
+        var new = Book(title: "New", pageCount: 1); new.createdAt = Date(timeIntervalSince1970: 200)
+        let placed = Book(title: "Placed", pageCount: 1), done = Book(title: "Done", pageCount: 1)
+        for b in [old, new, placed, done] { try store.save(b) }
+        try store.saveWantOrder([placed.id])
+        let library = Library(store: store)
+        library.setFinished(done.id, true)
+        XCTAssertEqual(library.visibleWantOrder, [placed.id, new.id, old.id], "placed first, then newest added; finished left out")
+        XCTAssertTrue(library.isWanted(old.id))
+        XCTAssertFalse(library.isWanted(done.id))
+        library.moveWantToTop(old.id)
+        XCTAssertEqual(library.visibleWantOrder, [old.id, placed.id, new.id])
+    }
+
+    func testSameRecordingUnderAnotherTitle() {
+        XCTAssertTrue(TitleMatch.similar("War and Peace Part 1", "War & Peace"))
+        XCTAssertTrue(TitleMatch.similar("Anna Karenina (Unabridged)", "Anna Karenina, Book One"))
+        XCTAssertFalse(TitleMatch.similar("War and Peace", "Peace Talks"))
+        XCTAssertTrue(TitleMatch.sameLength(36_000, 36_045))
+        XCTAssertFalse(TitleMatch.sameLength(36_000, 36_200))
+        XCTAssertFalse(TitleMatch.sameLength(300, 310), "short pieces never match on length")
+    }
 }
