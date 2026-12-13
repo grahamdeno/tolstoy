@@ -488,8 +488,9 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - **Reader profile (story).** As a reader, I want Claude to write a short profile of me as a reader from my stats
   and library, so I can see my habits and what to read next.
   - Only when I tap Write my profile or Write it again; kept on the phone (Books/profile.json) with its date.
-  - Sends reading totals, the most active time, shelf names and titles (finished, in progress, Want to read).
-    Never book text, notes or highlights, and nothing about audiobooks. Through the permission screen; Haiku.
+  - Sends time totals (all listening and reading, audiobooks included, with nothing showing which), the busiest time
+    of week, and the titles and shelf names of books only (finished, in progress, Want to read). Never documents,
+    audiobook titles, book text, notes or highlights. Titles are cut to one line. Through the permission screen; Haiku.
   - Picks come only from my Want to read list (decided 2026-12-12: no books outside the library).
 - **Better statistics (story).** Last 12 weeks listened and read (stacked bars); when you read (day by
   three-hour block heat map, recorded from this version on); reading-day calendars for this month and last (no

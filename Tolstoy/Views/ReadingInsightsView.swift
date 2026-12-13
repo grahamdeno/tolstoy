@@ -209,7 +209,7 @@ private struct ReaderProfileCard: View {
             .buttonStyle(.bordered)
             .tint(Theme.accent)
             .disabled(writing)
-            Text("Sends your reading totals and book titles to Anthropic, never book text, notes or highlights. Under a cent.")
+            Text("Sends your time totals, your busiest time, and the titles and shelves of your books to Anthropic. Never book text, notes or highlights, and never documents or audiobook titles. Under a cent.")
                 .font(.footnote)
                 .foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -221,7 +221,7 @@ private struct ReaderProfileCard: View {
         guard settings.sendsToAnthropic, let key = Keychain.readAPIKey() else { return }
         writing = true
         error = nil
-        let summary = ReaderProfile.summary(library: library, speed: settings.speedMultiplier)
+        let summary = ReaderProfile.summary(library: library)
         Task {
             defer { writing = false }
             do {
@@ -240,14 +240,19 @@ private struct StatsSections: View {
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
 
+    /// The heavier figures, worked out once when the screen opens and again when notes change, not on every redraw.
+    @State private var makeup = ReadingStats.Makeup()
+    @State private var shelves: [ReadingStats.ShelfCount] = []
+    @State private var highlighted: [ReadingStats.Highlighted] = []
+    @State private var longest: Book?
+
     var body: some View {
         let activity = library.activity
         let weeks = ReadingStats.weeks(activity)
         let slots = ReadingStats.slots(activity)
         let months = ReadingStats.finishedByMonth(activity)
-        let makeup = ReadingStats.makeup(library)
-        let shelves = ReadingStats.shelves(library)
-        let highlighted = ReadingStats.mostHighlighted(library)
+        let favorite = ReadingStats.favoriteTime(activity)
+        let hasSlots = !(activity.slots ?? [:]).isEmpty
 
         Section {
             Chart {
@@ -270,8 +275,15 @@ private struct StatsSections: View {
         } header: {
             Text("Last 12 weeks")
         }
+        .task(id: library.notesVersion) {
+            makeup = ReadingStats.makeup(library)
+            shelves = ReadingStats.shelves(library)
+            highlighted = ReadingStats.mostHighlighted(library)
+            longest = ReadingStats.longestFinished(library)
+        }
 
         Section {
+            if hasSlots {
             Chart(slots) { slot in
                 RectangleMark(x: .value("Time", Self.blockLabel(slot.block)),
                               y: .value("Day", Self.dayLabel(slot.weekday)),
@@ -285,8 +297,9 @@ private struct StatsSections: View {
             .chartXScale(domain: stride(from: 0, to: 24, by: 3).map(Self.blockLabel))
             .frame(height: 210)
             .accessibilityLabel("When you read and listen, by day and time of day")
-            .accessibilityValue(ReadingStats.favoriteTime(activity).map { "Most often \($0)" } ?? "Not enough yet")
-            if let favorite = ReadingStats.favoriteTime(activity) {
+            .accessibilityValue(favorite.map { "Most often \($0)" } ?? "Not enough yet")
+            }
+            if let favorite {
                 Text("Most often: \(favorite).").font(.subheadline)
             }
         } header: {
@@ -320,8 +333,13 @@ private struct StatsSections: View {
             .frame(height: 140)
             .accessibilityLabel("Books finished each month, last 12 months")
             .accessibilityValue("\(months.reduce(0) { $0 + $1.finished }) in all")
-            if let longest = ReadingStats.longestFinished(library) {
-                LabeledContent("Longest finished", value: "\(longest.title), \(longest.pageCount) \(library.unitName(for: longest.id).lowercased())s")
+            if let longest {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Longest finished").font(.subheadline).foregroundStyle(Theme.secondary)
+                    Text("\(longest.title), \(longest.pageCount) \(library.unitName(for: longest.id).lowercased())s")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
             }
         } header: {
             Text("Finished")
@@ -392,6 +410,8 @@ private struct ReadingCalendar: View {
                 ForEach(1...days, id: \.self) { day in
                     Text("\(day)")
                         .font(.caption2.monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
                         .frame(maxWidth: .infinity, minHeight: 22)
                         .foregroundStyle(active.contains(day) ? Theme.onAccent : Theme.secondary)
                         .background(active.contains(day) ? Theme.accent : Theme.surface,

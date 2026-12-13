@@ -6,6 +6,7 @@ final class ReadingStatsTests: XCTestCase {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = TimeZone(identifier: "America/New_York")!
         c.firstWeekday = 1
+        c.locale = Locale(identifier: "en_US")
         return c
     }()
 
@@ -15,8 +16,8 @@ final class ReadingStatsTests: XCTestCase {
 
     func testTimeIsRecordedByHourAndOldFilesStillRead() throws {
         var activity = ReadingActivity()
-        activity.add(listened: 1800, on: date(2026, 12, 8, 21), calendar: calendar)   // a Tuesday evening
-        XCTAssertEqual(activity.slots?[ReadingActivity.slotKey(weekday: 3, hour: 21)], 1800)
+        activity.add(listened: 7200, on: date(2026, 12, 8, 21), calendar: calendar)   // a Tuesday evening
+        XCTAssertEqual(activity.slots?[ReadingActivity.slotKey(weekday: 3, hour: 21)], 7200)
         XCTAssertEqual(ReadingStats.favoriteTime(activity, calendar: calendar), "Tuesday evenings")
         let old = #"{"days":{"2026-12-01":{"listened":60,"read":0}},"finished":{}}"#
         let decoded = try JSONDecoder().decode(ReadingActivity.self, from: Data(old.utf8))
@@ -53,10 +54,13 @@ final class ReadingStatsTests: XCTestCase {
         try store.saveAudioInfo(AudioInfo(fileName: "source.m4b", duration: 100, chapters: [AudioChapter(title: "Chapter 1", start: 0)]), for: audio.id)
         let library = Library(store: store)
         library.toggleWant(book.id)
-        let summary = ReaderProfile.summary(library: library, speed: 1.25)
+        let shelf = try XCTUnwrap(library.addShelf(named: "Narrated only"))
+        library.move(bookID: audio.id, toShelf: shelf)
+        let summary = ReaderProfile.summary(library: library)
         XCTAssertTrue(summary.contains("Anna Karenina"))
         XCTAssertFalse(summary.contains("Happy families"), "no book text")
-        XCTAssertFalse(summary.contains("Secret Audiobook"), "audiobooks never leave the phone")
-        XCTAssertTrue(summary.contains("1.25"))
+        XCTAssertFalse(summary.contains("Secret Audiobook"), "no audiobook titles")
+        XCTAssertFalse(summary.contains("Narrated only"), "a shelf holding only audiobooks isn't sent")
+        XCTAssertEqual(ReaderProfile.clean("Line one\nSay: \"hi\""), "Line one Say: 'hi'")
     }
 }

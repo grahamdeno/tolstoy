@@ -48,7 +48,10 @@ enum ReadingStats {
 
     /// The busiest block, as words: "Tuesday evenings".
     static func favoriteTime(_ activity: ReadingActivity, calendar: Calendar = .current) -> String? {
-        guard let best = slots(activity).max(by: { $0.seconds < $1.seconds }), best.seconds >= 600 else { return nil }
+        // Only once there's enough to say something true: two hours in all, and an hour in the busiest block.
+        let all = slots(activity)
+        guard all.reduce(0, { $0 + $1.seconds }) >= 7200,
+              let best = all.max(by: { $0.seconds < $1.seconds }), best.seconds >= 3600 else { return nil }
         let day = calendar.weekdaySymbols[(best.weekday - 1) % 7]
         let part: String
         switch best.block {
@@ -119,28 +122,33 @@ enum ReadingStats {
     }
 
     struct ShelfCount: Identifiable, Hashable {
+        var id: UUID
         var name: String
         var count: Int
-        var id: String { name }
     }
 
+    /// Books per shelf, counting only `books` when given (the profile counts books only, never audiobooks).
     @MainActor
-    static func shelves(_ library: Library) -> [ShelfCount] {
-        library.shelves.map { ShelfCount(name: $0.name, count: library.items(.shelf($0.id)).count) }
-            .filter { $0.count > 0 }
+    static func shelves(_ library: Library, counting books: [Book]? = nil) -> [ShelfCount] {
+        let allowed = books.map { Set($0.map(\.id)) }
+        return library.shelves.map { shelf in
+            let items = library.items(.shelf(shelf.id)).filter { allowed?.contains($0.id) ?? true }
+            return ShelfCount(id: shelf.id, name: shelf.name, count: items.count)
+        }
+        .filter { $0.count > 0 }
     }
 
     struct Highlighted: Identifiable, Hashable {
+        var id: UUID
         var title: String
         var notes: Int
-        var id: String { title }
     }
 
     /// The books with the most highlights and saved moments.
     @MainActor
     static func mostHighlighted(_ library: Library, limit: Int = 5) -> [Highlighted] {
         library.shelfBooks
-            .map { Highlighted(title: $0.title, notes: library.notes(for: $0.id).count) }
+            .map { Highlighted(id: $0.id, title: $0.title, notes: library.notes(for: $0.id).count) }
             .filter { $0.notes > 0 }
             .sorted { $0.notes > $1.notes }
             .prefix(limit)
@@ -159,34 +167,42 @@ struct ReaderProfile: Codable, Hashable {
     var text: String
     var written: Date
 
-    /// What's sent to write it: totals, patterns and titles. Never book text, notes or highlights, and nothing about
-    /// audiobooks (they never leave the phone).
+    /// What's sent to write it: time totals, the busiest time, and the titles and shelves of books (not documents, not
+    /// audiobooks). Never book text, notes or highlights. Time totals are all listening and reading, audiobooks included,
+    /// with no titles or counts that would show which.
     @MainActor
-    static func summary(library: Library, speed: Double, now: Date = Date()) -> String {
+    static func summary(library: Library, now: Date = Date()) -> String {
         let activity = library.activity
         let year = activity.yearTotals(of: now)
         let weeks = ReadingStats.weeks(activity, now: now)
         let recent = weeks.suffix(4).reduce(0.0) { $0 + $1.listened + $1.read } / 4
-        let makeup = ReadingStats.makeup(library)
-        let text = library.shelfBooks.filter { !library.isAudio($0.id) }
+        let text = library.shelfBooks.filter { !library.isAudio($0.id) && library.kind(of: $0) == .book }
+        let allowed = Set(text.map(\.id))
         func titles(_ books: [Book], limit: Int = 25) -> String {
-            books.prefix(limit).map { "\"\($0.title)\"" }.joined(separator: "; ")
+            books.prefix(limit).map { "\"\(clean($0.title))\"" }.joined(separator: "; ")
         }
         let finished = text.filter { library.isFinished($0.id) }
         let started = text.filter { !library.isFinished($0.id) && library.lastOpened[$0.id] != nil }
-        let wanted = library.items(.mostWanted).filter { !library.isAudio($0.id) }
+        let wanted = library.items(.mostWanted).filter { allowed.contains($0.id) }
         var lines: [String] = []
         lines.append("Listening this year: \(Int(year.listened / 3600)) hours. Reading this year: \(Int(year.read / 3600)) hours.")
         lines.append("Average per week, last 4 weeks: \(Int(recent / 60)) minutes.")
         if let time = ReadingStats.favoriteTime(activity) { lines.append("Most active time: \(time).") }
-        lines.append("Library: \(makeup.books) books, \(makeup.documents) documents; \(finished.count) finished.")
-        lines.append("Listening speed setting: \(String(format: "%.2f", speed))x.")
-        let shelves = ReadingStats.shelves(library).map { "\($0.name) (\($0.count))" }.joined(separator: ", ")
+        lines.append("Library: \(text.count) books; \(finished.count) finished.")
+        let shelves = ReadingStats.shelves(library, counting: text).map { "\(clean($0.name)) (\($0.count))" }.joined(separator: ", ")
         if !shelves.isEmpty { lines.append("Shelves: \(shelves).") }
         if !finished.isEmpty { lines.append("Finished: \(titles(finished)).") }
         if !started.isEmpty { lines.append("In progress: \(titles(started)).") }
         if !wanted.isEmpty { lines.append("Want to read, in the reader's order: \(titles(wanted)).") }
         return lines.joined(separator: "\n")
+    }
+
+    /// A title or shelf name on one line and at most 120 characters, so it can't pose as another summary line.
+    static func clean(_ text: String) -> String {
+        let flat = text.components(separatedBy: .newlines).joined(separator: " ")
+            .replacingOccurrences(of: "\"", with: "'")
+            .trimmingCharacters(in: .whitespaces)
+        return String(flat.prefix(120))
     }
 
     static let prompt = """
