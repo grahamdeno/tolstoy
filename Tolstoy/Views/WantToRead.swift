@@ -26,6 +26,8 @@ struct WantableCover: View {
             shown.highPriorityGesture(LongPressGesture(minimumDuration: 0.3)
                 .sequenced(before: DragGesture(minimumDistance: 0))
                 .onChanged { value in
+                    // A light tap when the hold takes, so you know you can drag.
+                    if case .second(true, nil) = value { Haptics.tap(.light) }
                     if case .second(true, let drag?) = value {
                         ribbonDrag = max(-24, min(24, drag.translation.height / 3))
                     }
@@ -143,6 +145,10 @@ struct WantMenu: View {
         if library.isWanted(bookID) {
             if library.wantAbove(bookID) != nil {
                 Button("Rank in Want to read", systemImage: "arrow.up.arrow.down") { rank() }
+                Button("Move up", systemImage: "arrow.up") { library.moveWantUp(bookID) }
+            }
+            if let place = library.wantRank(bookID), place < library.wantCountOnList {
+                Button("Move down", systemImage: "arrow.down") { library.moveWantDown(bookID) }
             }
             Button("Remove from Want to read", systemImage: "bookmark.slash") { library.toggleWant(bookID) }
         } else {
