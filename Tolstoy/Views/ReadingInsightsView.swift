@@ -68,6 +68,8 @@ struct ReadingInsightsView: View {
                     Text("This year")
                 }
 
+                AudibleSection()
+
                 Section {
                     SuggestNextCard()
                 } header: {

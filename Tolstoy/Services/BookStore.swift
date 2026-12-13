@@ -96,6 +96,24 @@ struct BookStore {
         try encoder.encode(profile).write(to: profileURL, options: [.atomic])
     }
 
+    var audibleURL: URL { root.appendingPathComponent("audible.json") }
+
+    /// The reader's imported Audible history. A damaged file is set aside, never deleted.
+    func loadAudible() -> AudibleData? {
+        guard let data = try? Data(contentsOf: audibleURL) else { return nil }
+        guard let value = try? decoder.decode(AudibleData.self, from: data) else {
+            setAside(audibleURL)
+            return nil
+        }
+        return value
+    }
+
+    func saveAudible(_ value: AudibleData?) throws {
+        guard let value else { try? FileManager.default.removeItem(at: audibleURL); return }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(value).write(to: audibleURL, options: [.atomic])
+    }
+
     var suggestionsURL: URL { root.appendingPathComponent("suggestions.json") }
 
     /// The last What to read next Claude wrote (same shape as the profile). A damaged file is set aside.
