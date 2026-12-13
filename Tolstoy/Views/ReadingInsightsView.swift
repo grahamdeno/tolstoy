@@ -195,7 +195,7 @@ private struct OnTheGoSection: View {
 
     var body: some View {
         let books = library.visibleWantOrder.compactMap { library.book(id: $0) }
-            .filter { !library.sittings(for: $0.id).isEmpty }
+            .filter { library.sittings(for: $0.id).contains { $0.duration >= 60 } }
             .prefix(4)
         if !books.isEmpty {
             Section {

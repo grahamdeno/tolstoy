@@ -36,7 +36,7 @@ struct CheapCopySheet: View {
                     .buttonStyle(.tolstoyPrimary)
                     .disabled(searching)
                 } footer: {
-                    Text("Sends only the title and author to Anthropic, where Claude searches the web (a few cents). Results are links; prices change, so check before buying.")
+                    Text("Sends the title, author and what you're looking for to Anthropic; Claude then searches the web for them (a few cents). Results are links: check the price and the site before buying.")
                 }
                 if let problem { Label(problem, systemImage: "exclamationmark.circle").foregroundStyle(Theme.warning) }
                 if searched, offers.isEmpty, problem == nil, !searching {
@@ -50,11 +50,14 @@ struct CheapCopySheet: View {
                                     .foregroundStyle(Theme.accent).frame(width: 28)
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack {
-                                        Text(offer.store).font(.headline).foregroundStyle(Theme.ink)
+                                        VStack(alignment: .leading, spacing: 0) {
+                                            Text(offer.store).font(.headline).foregroundStyle(Theme.ink)
+                                            Text(offer.host).font(.caption).foregroundStyle(Theme.secondary)
+                                        }
                                         Spacer()
                                         Text(offer.price).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                                     }
-                                    Label(offer.drmFree ? "Plays in Tolstoy" : "Only in that store's app",
+                                    Label(offer.drmFree ? "Should play in Tolstoy" : "Only in that store's app",
                                           systemImage: offer.drmFree ? "checkmark.circle" : "lock")
                                         .font(.footnote).foregroundStyle(offer.drmFree ? Theme.accent : Theme.secondary)
                                     if let note = offer.note, !note.isEmpty {
@@ -88,7 +91,7 @@ struct CheapCopySheet: View {
             do {
                 let reply = try await ClaudeChat(apiKey: key, model: .economical).findCopies(title: book.title, author: author, want: wanted)
                 offers = CopyFinder.parse(reply)
-                if offers.isEmpty, !reply.isEmpty, !reply.contains("{") { problem = "Claude couldn't put the results together. Try again." }
+                if offers.isEmpty, !reply.isEmpty { problem = "Claude couldn't put the results together. Try again." }
             } catch is CancellationError {
             } catch {
                 problem = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription

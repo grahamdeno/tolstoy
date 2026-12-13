@@ -89,6 +89,10 @@ struct NaturalVoicesView: View {
 
             if voices.state == .ready {
                 Section {
+                    if !NaturalVoices.chatterboxFits {
+                        Text("Chatterbox needs a newer iPhone, with more memory (iPhone 15 Pro or later).")
+                            .foregroundStyle(Theme.secondary)
+                    } else {
                     switch voices.chatterboxState {
                     case .notDownloaded:
                         Button(voices.chatterboxDownloadedBefore ? "Load Chatterbox" : "Download Chatterbox (about 1.3 GB, Wi-Fi best)") {
@@ -123,15 +127,17 @@ struct NaturalVoicesView: View {
                             }
                         }
                     }
+                    }
                 } header: {
                     Text("Chatterbox (better emphasis, slower)")
                 } footer: {
-                    Text("Chatterbox speaks in the voice of a short line read by a Kokoro voice, with its own more natural delivery. It may be slower than real time on an iPhone; if you choose it, Tolstoy would prepare chapters ahead rather than speak live. Downloaded once from Hugging Face; no text is sent.")
+                    Text("Keep Tolstoy open while a sample is prepared. Chatterbox speaks in the voice of a short line read by a Kokoro voice, with its own more natural delivery. It may be slower than real time on an iPhone; if you choose it, Tolstoy would prepare chapters ahead rather than speak live. Downloaded once from Hugging Face; no text is sent.")
                 }
             }
         }
         .settingsPage("Natural voices")
         .onAppear { if player.isPlaying { player.pause() } }
-        .onDisappear { voices.finish(); apple.stopSpeaking(at: .immediate) }
+        .onDisappear { voices.finish(); apple.stopSpeaking(at: .immediate); UIApplication.shared.isIdleTimerDisabled = false }
+        .onChange(of: voices.rendering) { _, now in UIApplication.shared.isIdleTimerDisabled = now != nil }
     }
 }

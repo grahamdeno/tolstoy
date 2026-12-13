@@ -79,8 +79,10 @@ struct BookMoreItems: View {
                 Button("Read next", systemImage: "arrow.up.to.line") { library.moveWantToTop(bookID) }
             }
             Button(library.lacksCover(bookID) ? "Find a cover" : "Find a different cover", systemImage: "photo") { open(.cover) }
-            Button(library.isAudio(bookID) || library.pairedAudio(forText: bookID) != nil ? "Find a cheap copy" : "Find the audiobook",
-                   systemImage: "tag") { open(.copies) }
+            if library.kind(of: book) == .book {
+                Button(library.isAudio(bookID) || library.pairedAudio(forText: bookID) != nil ? "Find a cheap copy" : "Find the audiobook",
+                       systemImage: "tag") { open(.copies) }
+            }
             if library.hasFoundCover(bookID) {
                 Button("Use the book's own cover", systemImage: "arrow.uturn.backward") { library.removeFoundCover(for: bookID) }
             }

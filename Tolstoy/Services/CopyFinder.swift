@@ -3,19 +3,40 @@ import Foundation
 /// Find a cheap copy: free and cheap legal places to get a book or its audiobook, found by Claude with web search.
 /// The results are links the reader opens; nothing is bought and nothing is downloaded by the app.
 enum CopyFinder {
+    struct SearchOff: LocalizedError {
+        var errorDescription: String? {
+            "Web search is turned off for this Anthropic account. Turn it on in the Anthropic Console, under Privacy controls."
+        }
+    }
+
     struct Offer: Decodable, Identifiable, Hashable {
         var id: String { url + store }
         let store: String
         let kind: String        // "audiobook" or "ebook"
         let price: String       // "Free", "$4.99", "Free with a library card"
-        let drmFree: Bool       // plays in Tolstoy
+        let drmFree: Bool       // should play in Tolstoy (Claude's reading of the store)
         let url: String
         let note: String?
 
+        enum CodingKeys: String, CodingKey { case store, kind, price, drmFree, url, note }
+
+        /// Lenient: a missing price reads "Check", a missing flag reads "store's app only".
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            store = try c.decode(String.self, forKey: .store)
+            url = try c.decode(String.self, forKey: .url)
+            kind = (try? c.decode(String.self, forKey: .kind)) ?? "ebook"
+            price = (try? c.decode(String.self, forKey: .price)) ?? "Check"
+            drmFree = (try? c.decode(Bool.self, forKey: .drmFree)) ?? false
+            note = try? c.decode(String.self, forKey: .note)
+        }
+
         var link: URL? {
-            guard let u = URL(string: url), u.scheme == "https" else { return nil }
+            guard let u = URL(string: url), u.scheme == "https", u.host != nil else { return nil }
             return u
         }
+
+        var host: String { link?.host?.replacingOccurrences(of: "www.", with: "") ?? "" }
     }
 
     static func prompt(book: String, want: String) -> String {
@@ -31,11 +52,16 @@ enum CopyFinder {
         """
     }
 
+    /// Offers one by one: a bad entry is dropped, not the whole answer.
     static func parse(_ reply: String) -> [Offer] {
-        struct Wrapper: Decodable { let offers: [Offer] }
+        struct Loose: Decodable { let offers: [Item] }
+        struct Item: Decodable {
+            let offer: Offer?
+            init(from decoder: Decoder) throws { offer = try? Offer(from: decoder) }
+        }
         guard let start = reply.firstIndex(of: "{"), let end = reply.lastIndex(of: "}"), start < end,
               let data = String(reply[start...end]).data(using: .utf8),
-              let wrapper = try? JSONDecoder().decode(Wrapper.self, from: data) else { return [] }
-        return wrapper.offers.filter { $0.link != nil }
+              let loose = try? JSONDecoder().decode(Loose.self, from: data) else { return [] }
+        return loose.offers.compactMap(\.offer).filter { $0.link != nil }
     }
 }

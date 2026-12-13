@@ -37,6 +37,12 @@ final class NaturalVoices {
     private(set) var rendering: String?
     private var model: KokoroTTSModel?
     private var chatterbox: ChatterboxTTSModel?
+    /// Set while a voice is being made; cleared only when that work returns, so two never run at once.
+    private(set) var busy = false
+
+    /// Chatterbox needs a phone with 8 GB of memory or more (the iPhone 15 Pro and later); on smaller phones iOS
+    /// would close the app while it loads.
+    static var chatterboxFits: Bool { ProcessInfo.processInfo.physicalMemory >= 7_500_000_000 }
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
     private var attached = false
@@ -50,7 +56,13 @@ final class NaturalVoices {
             UserDefaults.standard.set(true, forKey: "naturalVoicesDownloaded")
             state = .ready
         } catch {
-            state = .failed("The voices couldn't be downloaded. Check your connection and try again.")
+            if downloadedBefore {
+                // iOS may have cleared the saved voices to free space: offer the download again.
+                UserDefaults.standard.set(false, forKey: "naturalVoicesDownloaded")
+                state = .notDownloaded
+            } else {
+                state = .failed("The voices couldn't be downloaded. Check your connection and try again.")
+            }
         }
     }
 
@@ -58,26 +70,33 @@ final class NaturalVoices {
 
     /// Downloads (first time, about 1.3 GB) and loads Chatterbox.
     func prepareChatterbox() async {
-        guard chatterbox == nil, chatterboxState != .downloading else { return }
+        guard Self.chatterboxFits, chatterbox == nil, chatterboxState != .downloading else { return }
         chatterboxState = .downloading
         do {
             chatterbox = try await ChatterboxTTSModel.fromPretrained(offlineMode: chatterboxDownloadedBefore)
             UserDefaults.standard.set(true, forKey: "chatterboxDownloaded")
             chatterboxState = .ready
         } catch {
-            chatterboxState = .failed("Chatterbox couldn't be downloaded or doesn't fit in this iPhone's memory.")
+            if chatterboxDownloadedBefore {
+                UserDefaults.standard.set(false, forKey: "chatterboxDownloaded")
+                chatterboxState = .notDownloaded
+            } else {
+                chatterboxState = .failed("Chatterbox couldn't be downloaded. Check your connection and try again.")
+            }
         }
     }
 
     /// Reads the text in one Kokoro voice, replacing anything already playing.
     func play(_ text: String, voice: Voice) async {
-        guard let model else { return }
+        guard let model, !busy else { return }
         stop()
         rendering = voice.id
+        busy = true
         let id = voice.id
         let samples = await Task.detached(priority: .userInitiated) {
             (try? model.synthesize(text: text, voice: id)) ?? []
         }.value
+        busy = false
         guard rendering == voice.id else { return }
         rendering = nil
         speaking = voice.id
@@ -87,10 +106,11 @@ final class NaturalVoices {
     /// Reads the text with Chatterbox in the given Kokoro voice's character (that voice reads a reference line,
     /// and Chatterbox takes on its voice with its own, more expressive delivery).
     func playChatterbox(_ text: String, like voice: Voice) async {
-        guard let model, let chatterbox else { return }
+        guard let model, let chatterbox, !busy else { return }
         stop()
         let key = "chatterbox:" + voice.id
         rendering = key
+        busy = true
         let id = voice.id
         let samples = await Task.detached(priority: .userInitiated) { () -> [Float] in
             let reference = (try? model.synthesize(
@@ -99,6 +119,7 @@ final class NaturalVoices {
             return (try? chatterbox.clone(referenceSamples: reference, sampleRate: 24_000, text: text,
                                           languageId: "en", exaggeration: 0.6)) ?? []
         }.value
+        busy = false
         guard rendering == key else { return }
         rendering = nil
         speaking = key
