@@ -342,6 +342,34 @@ struct BookStore {
     func recapURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("recap.json") }
     func moodURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("mood.json") }
     func sittingsURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("sittings.json") }
+    /// Anchor: one small file per page, `anchors/<page>.json`.
+    func anchorsURL(for id: UUID, page: Int) -> URL {
+        folder(for: id).appendingPathComponent("anchors").appendingPathComponent("\(page).json")
+    }
+
+    /// A page's word boxes, or nil. A damaged file is set aside (never deleted) and the page is worked out again.
+    func loadAnchors(for id: UUID, page: Int) -> PageAnchors? {
+        let url = anchorsURL(for: id, page: page)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        if let anchors = try? decoder.decode(PageAnchors.self, from: data) { return anchors }
+        try? FileManager.default.moveItem(at: url, to: url.deletingPathExtension().appendingPathExtension("damaged-\(UUID().uuidString.prefix(8)).json"))
+        return nil
+    }
+
+    /// Writes only into a book folder that exists: a book deleted meanwhile isn't brought back.
+    func saveAnchors(_ anchors: PageAnchors, for id: UUID, page: Int) throws {
+        guard FileManager.default.fileExists(atPath: folder(for: id).path) else { return }
+        let url = anchorsURL(for: id, page: page)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try encoder.encode(anchors).write(to: url, options: [.atomic])
+    }
+
+    /// New text for a page: its boxes no longer line up. Set aside, not deleted.
+    func retireAnchors(for id: UUID, page: Int) {
+        let url = anchorsURL(for: id, page: page)
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        try? FileManager.default.moveItem(at: url, to: url.deletingPathExtension().appendingPathExtension("old-\(UUID().uuidString.prefix(8)).json"))
+    }
     func boundURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("bound.json") }
 
     /// Strata's sittings. A damaged file is set aside (never deleted) and the list starts empty.

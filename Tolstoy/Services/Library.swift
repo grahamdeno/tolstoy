@@ -693,6 +693,52 @@ final class Library {
         try? store.saveStorySoFar(recap, for: bookID)
     }
 
+    // MARK: Anchor
+
+    @ObservationIgnored private var anchorCache: [String: PageAnchors] = [:]
+    @ObservationIgnored private var anchorMisses: Set<String> = []
+    @ObservationIgnored private var anchorWork: Set<String> = []
+    private(set) var anchorsVersion = 0
+
+    /// A scanned page's word boxes, if worked out. Call `findAnchors` to work them out on the phone.
+    func anchors(for bookID: UUID, page: Int) -> PageAnchors? {
+        _ = anchorsVersion
+        let key = "\(bookID)#\(page)"
+        if let hit = anchorCache[key] { return hit }
+        if anchorMisses.contains(key) { return nil }
+        guard let loaded = store.loadAnchors(for: bookID, page: page) else { anchorMisses.insert(key); return nil }
+        anchorCache[key] = loaded
+        return loaded
+    }
+
+    /// Recognizes the printed words on a page (Vision, on the phone), matches them to its text and saves them,
+    /// all off the main thread.
+    func findAnchors(for bookID: UUID, page: Int) {
+        let key = "\(bookID)#\(page)"
+        guard !isEPUB(bookID), audioInfo(for: bookID) == nil, anchors(for: bookID, page: page) == nil,
+              !anchorWork.contains(key), let text = book(id: bookID)?.pages[safe: page]?.text else { return }
+        anchorWork.insert(key)
+        let url = pdfURL(for: bookID)
+        let chunks = TextChunker.chunks(from: text)
+        let store = self.store
+        Task.detached(priority: .utility) {
+            let image = await ScanRenderer.shared.image(url: url, page: page, maxDimension: 2000)
+            let found = image?.cgImage.map { Anchoring.anchors(image: $0, chunks: chunks) }
+            if let found { try? store.saveAnchors(found, for: bookID, page: page) }
+            await MainActor.run {
+                self.anchorWork.remove(key)
+                // The page's text changed while its words were being found (converted again): drop the old boxes.
+                guard let found, self.book(id: bookID)?.pages[safe: page]?.text == text else {
+                    store.retireAnchors(for: bookID, page: page)
+                    return
+                }
+                self.anchorCache[key] = found
+                self.anchorMisses.remove(key)
+                self.anchorsVersion += 1
+            }
+        }
+    }
+
     // MARK: Strata and Bound
 
     @ObservationIgnored private var sittingCache: [UUID: [Sitting]] = [:]
@@ -1039,6 +1085,12 @@ final class Library {
     @discardableResult
     func setPageText(bookID: UUID, index: Int, text: String) -> Bool {
         let oldText = book(id: bookID)?.pages[safe: index]?.text
+        // New text for a page: its word boxes no longer line up, so they're worked out again when next shown.
+        if oldText != nil, !isEPUB(bookID) {
+            anchorCache["\(bookID)#\(index)"] = nil
+            anchorMisses.insert("\(bookID)#\(index)")
+            store.retireAnchors(for: bookID, page: index)
+        }
         let saved = mutate(bookID) { book in
             guard book.pages.indices.contains(index) else { return }
             book.pages[index].text = text

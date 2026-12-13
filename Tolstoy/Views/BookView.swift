@@ -25,6 +25,7 @@ struct BookView: View {
     @State private var showShadowStudy = false
     @State private var showPlayer = false
     @State private var readingSince: Date?
+    @State private var showPrinted = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -85,6 +86,7 @@ struct BookView: View {
         .toolbarBackground(theme.paper.color, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(theme == .ink ? .dark : .light, for: .navigationBar)
+        .fullScreenCover(isPresented: $showPrinted) { PalimpsestView(bookID: bookID) }
         .toolbar {
             // Ribbons: the reader's ribbon hangs from the bar, clear of the text. Pull it down, or tap it, to bookmark.
             if book.convertedCount > 0 {
@@ -108,6 +110,9 @@ struct BookView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    if !library.isEPUB(bookID), library.audioInfo(for: bookID) == nil {
+                        Button("The printed pages", systemImage: "doc.viewfinder") { showPrinted = true }
+                    }
                     if book.convertedCount > 0 {
                         ShareLink(item: BookTextExport(book: book), subject: Text(book.title),
                                   preview: SharePreview(book.title)) {
@@ -262,11 +267,14 @@ struct BookView: View {
 
     @ViewBuilder
     private func convertedPage(book: Book, page: PageText) -> some View {
-        Text("\(library.unitName(for: bookID)) \(page.index + 1)")
-            .font(.system(.subheadline, design: .serif))
+        // A small page number in the margin, so the text runs on across pages like a book.
+        Text("\(page.index + 1)")
+            .font(.system(.caption2, design: .serif).monospacedDigit())
             .foregroundStyle(theme.secondary.color)
-            .padding(.top, 22)
-            .padding(.bottom, 6)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.top, 4)
+            .padding(.trailing, -14)
+            .accessibilityLabel("\(library.unitName(for: bookID)) \(page.index + 1)")
             .accessibilityAddTraits(.isHeader)
 
         if let text = page.text {
