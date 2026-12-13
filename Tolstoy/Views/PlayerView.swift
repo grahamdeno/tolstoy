@@ -205,12 +205,22 @@ struct PlayerView: View {
                             .multilineTextAlignment(.center)
                             .accessibilityAddTraits(.isHeader)
                         if settings.moodWords, let mood = moodScore(at: here) {
-                            Text("\(MoodPalette.word(mood)) now")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Theme.ink)
-                                .padding(.horizontal, 10)
-                                .frame(minHeight: 28)
-                                .overlay(Capsule().stroke(MoodPalette.color(mood), lineWidth: 2))
+                            HStack(spacing: 8) {
+                                Text("\(MoodPalette.word(mood)) now")
+                                    .padding(.horizontal, 10)
+                                    .frame(minHeight: 28)
+                                    .overlay(Capsule().stroke(MoodPalette.color(mood), lineWidth: 2))
+                                // What's coming: "Turns tense in 4 min", from the mood ahead in this chapter.
+                                if let turn = library.mood(for: bookID)?.turn(after: here, in: book,
+                                                                                 lastPage: found?.section.pages.upperBound ?? here.page) {
+                                    let minutes = max(1, Int((ListeningTime.seconds(words: turn.words, speed: settings.speedMultiplier) / 60).rounded()))
+                                    Text("Turns \(turn.word.lowercased()) in \(minutes) min")
+                                        .foregroundStyle(Theme.ink.opacity(0.85))
+                                }
+                            }
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.ink)
+                            .accessibilityElement(children: .combine)
                         }
                         if chaptered, let found {
                             Text(chapterLine(found: found, page: here.page, pageCount: book.pageCount))
