@@ -25,9 +25,11 @@ jobs:
         run: bash scripts/privacy-guard.sh Tolstoy && bash scripts/privacy-guard.sh TolstoyWidgets && bash scripts/privacy-guard.sh Shared
 
   test:
-    runs-on: macos-15-intel
+    # Apple-chip runner: the voice packages (MLX, from 0.34.0) build far faster here than on Intel, where the
+    # 30-minute limit was reached. Tests only; nothing is signed, uploaded or deployed.
+    runs-on: macos-15
     needs: privacy-guard
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode 26
