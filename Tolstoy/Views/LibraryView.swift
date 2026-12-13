@@ -99,7 +99,7 @@ struct LibraryView: View {
             .sheet(isPresented: $showSettings) {
                 SettingsView()
             }
-            .sheet(isPresented: $showInsights) { ReadingInsightsView() }
+            .sheet(isPresented: $showInsights) { ReadingInsightsView().claudeAccessGate() }
             .onOpenURL { url in
                 // A widget opens its book's page.
                 if let id = WidgetSnapshot.bookID(from: url), library.book(id: id) != nil { path = [.book(id)] }

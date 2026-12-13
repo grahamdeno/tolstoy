@@ -83,6 +83,17 @@ final class Library {
         activity = store.loadActivity()
         pairs = store.loadPairs()
         fingerprints = store.loadFingerprints()
+        profile = store.loadProfile()
+    }
+
+    // MARK: Reader profile
+
+    /// The reader profile Claude wrote, if the reader asked for one.
+    private(set) var profile: ReaderProfile?
+
+    func saveProfile(_ new: ReaderProfile) {
+        profile = new
+        try? store.saveProfile(new)
     }
 
     // MARK: Audiobooks, pairs and fingerprints
