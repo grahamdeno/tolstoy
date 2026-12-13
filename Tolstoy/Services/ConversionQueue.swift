@@ -42,7 +42,7 @@ final class ConversionQueue {
     func startPageAgain(bookID: UUID, page: Int) {
         library.convertPageAgain(bookID: bookID, page: page)
         // Already converting this book: the page simply goes first, and the run carries on as the reader chose.
-        if activeBookID != bookID { singlePage[bookID] = page }
+        if activeBookID != bookID, !waiting.contains(bookID) { singlePage[bookID] = page }
         pausedByBackground = false
         waiting = Self.merged(waiting: waiting, adding: [bookID], active: activeBookID)
         if task == nil { startNext() }
@@ -160,7 +160,11 @@ final class ConversionQueue {
 
     private func finish(keepGoing: Bool) {
         let finished = activeBookID
-        if let finished, singlePage[finished] != nil { singlePage[finished] = nil; lastRunWasSinglePage = true }
+        // A single page interrupted by iOS keeps its limit, so resuming never converts the rest of the book.
+        if let finished, singlePage[finished] != nil, !pausedByBackground {
+            singlePage[finished] = nil
+            lastRunWasSinglePage = true
+        }
         task = nil
         activeBookID = nil
         ListeningHooks.conversionChanged(finished: lastRunWasSinglePage ? nil : finished)
@@ -193,7 +197,11 @@ final class ConversionQueue {
 
         while !Task.isCancelled {
             guard let book = library.book(id: bookID) else { return true }
-            guard let index = library.nextPageToWork(on: book) else { pagesLeftInTrial[bookID] = nil; singlePage[bookID] = nil; return true }
+            guard let index = library.nextPageToWork(on: book) else {
+                pagesLeftInTrial[bookID] = nil
+                if singlePage.removeValue(forKey: bookID) != nil { lastRunWasSinglePage = true }
+                return true
+            }
             // A single page asked for again: done once that page is saved or has failed; nothing else is converted.
             if let only = singlePage[bookID], index != only {
                 singlePage[bookID] = nil
