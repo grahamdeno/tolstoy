@@ -22,6 +22,11 @@ struct ReadingInsightsView: View {
         NavigationStack {
             List {
                 Section {
+                    SuggestNextCard()
+                } header: {
+                    Text("What to read next")
+                }
+                Section {
                     ReaderProfileCard()
                 } header: {
                     Text("You as a reader")
@@ -171,6 +176,75 @@ private struct YearCard: View {
 }
 
 /// The reader profile Claude wrote, with Write my profile or Write it again. Only runs when tapped.
+/// What to read next: two or three from the reading order and two beyond the library, each tied to what the reader
+/// has said in conversations with authors and Carl Jung, their shadow-study guesses, and what they've finished.
+private struct SuggestNextCard: View {
+    @Environment(Library.self) private var library
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.claudeAccess) private var claudeAccess
+    @State private var writing = false
+    @State private var error: String?
+    @State private var latest: ReaderProfile?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let latest {
+                Text(latest.text)
+                    .font(.system(.body, design: .serif))
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Suggested by Claude on \(latest.written.formatted(date: .abbreviated, time: .omitted))")
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+            } else {
+                Text("Claude suggests what to read next from what you've finished, your reading order, and what you've said talking with authors and Carl Jung and in shadow studies.")
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let error {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote).foregroundStyle(Theme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button {
+                claudeAccess(.use(.suggestNext) { write() })
+            } label: {
+                HStack {
+                    if writing { ProgressView().controlSize(.small) }
+                    Text(writing ? "Thinking…" : (latest == nil ? "Suggest what to read next" : "Suggest again"))
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.tolstoyPrimary)
+            .disabled(writing)
+            Text("Sends your reading summary (as for the profile) and your own words from your conversations and shadow studies to Anthropic. Never book text and never Claude's replies. About a cent.")
+                .font(.footnote).foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 6)
+        .onAppear { latest = latest ?? library.store.loadSuggestions() }
+    }
+
+    private func write() {
+        guard settings.sendsToAnthropic, let key = Keychain.readAPIKey() else { return }
+        writing = true
+        error = nil
+        let summary = ReaderProfile.summary(library: library)
+        let words = ReaderProfile.conversations(library: library)
+        Task {
+            defer { writing = false }
+            do {
+                let text = try await ClaudeChat(apiKey: key, model: .economical).suggestNext(summary: summary, conversations: words)
+                let value = ReaderProfile(text: text, written: Date())
+                try? library.store.saveSuggestions(value)
+                latest = value
+            } catch is CancellationError {
+            } catch {
+                self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
+        }
+    }
+}
+
 private struct ReaderProfileCard: View {
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings

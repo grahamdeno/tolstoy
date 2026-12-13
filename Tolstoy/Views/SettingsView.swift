@@ -552,6 +552,17 @@ extension SettingsView {
                 } footer: {
                     Text("Voices run on your iPhone; nothing you listen to leaves it. For the most natural sound, download a Premium or Enhanced voice in your iPhone's Settings: Accessibility, then Spoken Content (Read & Speak on newer iPhones), then Voices.")
                 }
+            Section {
+                NavigationLink {
+                    NaturalVoicesView()
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Natural voices (test)").foregroundStyle(Theme.ink)
+                        Text("Hear voices that sound like a person, side by side").font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                    .frame(minHeight: 44)
+                }
+            }
         }
         .settingsPage("Voice")
     }
@@ -662,6 +673,8 @@ enum PrivacyPoints {
         "Your reader profile, only when you ask, sends time totals and your books' titles and shelves, never their text or your notes.",
         "Finding a free edition sends only the words in the search box to Project Gutenberg and LibriVox.",
         "Finding a cover, when you ask, sends only the book's title and author to Open Library and Apple Books.",
+        "What to read next, when you ask, sends your reading summary and your own words from conversations and shadow studies, never book text or Claude's replies.",
+        "Natural voices download their voice model once, when you tap Download, and then run on your iPhone.",
         "Following a narrator on the page, mood colours, Echoes and Undertone all work on your iPhone.",
         "Your books, text, highlights, listening and reading time stay on this iPhone (and in your iPhone's own backup if iCloud Backup is on). Backups go only to the folder you choose.",
     ]

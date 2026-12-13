@@ -47,6 +47,8 @@ struct LibraryView: View {
     private var lensShowing: Bool { false }
     @State private var findingFree = false
     @State private var findingCovers = false
+    @State private var askTidy = false
+    @State private var noDuplicates = false
     @State private var coverQueue: [UUID] = []
     /// A book to open, from a widget link handled by the tabs.
     @Binding var opening: UUID?
@@ -143,6 +145,19 @@ struct LibraryView: View {
                 opening = nil
             }
             .sheet(isPresented: $findingFree) { FindEditionSheet(bookID: nil) }
+            .confirmationDialog("Check shelves and duplicates", isPresented: $askTidy, titleVisibility: .visible) {
+                Button("Find duplicate copies") {
+                    let found = library.findDuplicates()
+                    if found.isEmpty { noDuplicates = true } else { dialogs.importDecisions = ImportDecisionList(items: found) }
+                }
+                Button("Re-sort every book with Claude") {
+                    claudeAccess(.use(.sortShelves) { shelfSuggestions.suggest(includeDeclined: true, resort: true) })
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Finding duplicates happens on your iPhone. Re-sorting sends book titles and short openings to Anthropic, and suggests only moves; you accept or decline each shelf.")
+            }
+            .alert("No duplicates found", isPresented: $noDuplicates) { Button("OK", role: .cancel) {} }
             .sheet(isPresented: $findingCovers) { CoverPickerSheet(bookIDs: coverQueue) }
             .importNoticeAlert($importNotice)
             .libraryDialogs($dialogs)
@@ -242,6 +257,7 @@ struct LibraryView: View {
                     sorting: shelfSuggestions.isWorking,
                     canReorder: library.shelves.count > 1,
                     sort: { claudeAccess(.use(.sortShelves) { shelfSuggestions.suggest(includeDeclined: true) }) },
+                    tidy: { askTidy = true },
                     newShelf: startNewShelf,
                     reorder: { dialogs.reorderingShelves = true }
                 )
@@ -387,6 +403,7 @@ struct LibraryToolList: View {
     let sorting: Bool
     let canReorder: Bool
     let sort: () -> Void
+    let tidy: () -> Void
     let newShelf: () -> Void
     let reorder: () -> Void
 
@@ -402,6 +419,12 @@ struct LibraryToolList: View {
             }
             .disabled(sorting)
             .accessibilityHint("Claude suggests a shelf for each book that isn't on one. You accept or decline each shelf.")
+            divider
+            Button(action: tidy) {
+                row("Check shelves and duplicates", detail: nil, systemImage: "checklist", chevron: false)
+            }
+            .disabled(sorting)
+            .accessibilityHint("Re-sorts every book to catch any on the wrong shelf, and finds duplicate copies.")
             divider
             Button(action: newShelf) {
                 row("New shelf", detail: nil, systemImage: "plus", chevron: false)
