@@ -12,8 +12,10 @@ struct BoundView: View {
     var body: some View {
         if let book = library.book(id: bookID) {
             VStack(alignment: .leading, spacing: Spacing.m) {
+                header(book)
                 BoundFace(book: book, sittings: library.sittings(for: bookID), mood: library.mood(for: bookID)?.coverLine ?? [],
                           finished: library.finishedDate(bookID), hideDates: note.hideDates)
+                stats
                 TextField("A line for the next time you read this", text: $note.note, axis: .vertical)
                     .font(.system(.body, design: .serif).italic())
                     .lineLimit(1...4)
@@ -23,11 +25,19 @@ struct BoundView: View {
                     .onSubmit { library.saveBound(note, for: bookID) }
                 Toggle("Hide dates when sharing", isOn: $note.hideDates)
                     .frame(minHeight: 44)
-                ShareLink(item: BoundCard(render: { shareImage(book) }),
-                          preview: SharePreview(book.title, image: Image(systemName: "book.closed"))) {
-                    Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                HStack(spacing: Spacing.s) {
+                    ShareLink(item: BoundCard(render: { shareImage(book) }),
+                              preview: SharePreview(book.title, image: Image(systemName: "book.closed"))) {
+                        Text("Share the volume").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.tolstoySecondary)
+                    if let next = nextBook {
+                        NavigationLink(value: LibraryRoute.book(next.id)) {
+                            Text("Next: \(next.title)").lineLimit(1).frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.tolstoyPrimary)
+                    }
                 }
-                .buttonStyle(.tolstoySecondary)
             }
             .onAppear { note = library.bound(for: bookID) }
             .onDisappear { library.saveBound(note, for: bookID) }
@@ -40,6 +50,49 @@ struct BoundView: View {
             .onChange(of: note) { _, new in if !editing { library.saveBound(new, for: bookID) } }
             .onChange(of: editing) { _, now in if !now { library.saveBound(note, for: bookID) } }
         }
+    }
+
+    private var sittings: [Sitting] { library.sittings(for: bookID) }
+
+    /// The first book on Want to read, other than this one.
+    private var nextBook: Book? {
+        library.wantOrder.lazy.filter { $0 != bookID && !library.isFinished($0) }.compactMap { library.book(id: $0) }.first
+    }
+
+    private func header(_ book: Book) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let finished = library.finishedDate(bookID) {
+                Text(Calendar.current.isDateInToday(finished) ? "FINISHED TODAY"
+                     : "FINISHED \(finished.formatted(date: .abbreviated, time: .omitted).uppercased())")
+                    .font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.accent)
+            }
+            Text(book.title).font(.system(.largeTitle, design: .serif).weight(.semibold)).foregroundStyle(Theme.ink)
+            if let begun = sittings.map(\.start).min() {
+                Text("begun \(begun.formatted(.dateTime.day().month(.wide)))").font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var stats: some View {
+        let total = sittings.reduce(0) { $0 + $1.duration }
+        let marks = library.notes(for: bookID).count
+        return HStack(alignment: .top) {
+            stat("\(sittings.count)", sittings.count == 1 ? "sitting" : "sittings")
+            stat(ListeningTime.short(total), "together")
+            stat("\(marks)", marks == 1 ? "bookmark" : "bookmarks")
+            if let part = SittingLog.mostlyPart(sittings) { stat(part, "mostly") }
+        }
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.system(.title2, design: .serif).weight(.semibold)).foregroundStyle(Theme.ink)
+                .minimumScaleFactor(0.7).lineLimit(1)
+            Text(label).font(.footnote).foregroundStyle(Theme.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 
     /// The share card, drawn on the phone. Shows times only when dates aren't hidden; never compares with others.
@@ -71,6 +124,8 @@ struct BoundFace: View {
                     .font(.system(.title2, design: .serif).weight(.semibold))
                     .foregroundStyle(.white)
                     .lineLimit(3)
+                Text("bound from \(sittings.count) \(sittings.count == 1 ? "sitting" : "sittings")")
+                    .font(.footnote).foregroundStyle(.white.opacity(0.85))
                 if !mood.isEmpty {
                     MoodRibbon(scores: mood, played: 1, ink: .white).frame(height: 16)
                 }

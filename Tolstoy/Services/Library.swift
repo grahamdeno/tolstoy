@@ -160,29 +160,18 @@ final class Library {
     }
 
     /// Adds a free edition found for a book, and pairs it when that makes sense: a found audiobook with a scanned
-    /// book, or a found ebook with an audiobook. The downloaded file is removed afterwards.
-    func addFound(_ file: URL, for bookID: UUID) async throws -> Book {
-        defer { try? FileManager.default.removeItem(at: file) }
-        let added = try await importFile(from: file)
-        if isAudio(added.id), !isAudio(bookID), pairedAudio(forText: bookID) == nil {
-            pair(audio: added.id, text: bookID)
-        } else if !isAudio(added.id), isAudio(bookID), pairedText(forAudio: bookID) == nil {
-            pair(audio: bookID, text: added.id)
-        }
-        return added
-    }
-
-    /// Adds a free edition found for a book, and pairs it when that makes sense: a found audiobook with a scanned
     /// PDF or an ebook that has no audiobook yet, or a found EPUB with an audiobook that has no text yet.
-    func addFoundEdition(at file: URL, for bookID: UUID) async throws -> Book {
-        defer { try? FileManager.default.removeItem(at: file) }
+    /// Returns the book added, and the one it duplicates if it's already in the library (then nothing is paired).
+    func addFoundEdition(at file: URL, for bookID: UUID) async throws -> (book: Book, duplicateOf: UUID?) {
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let added = try await importFile(from: file)
+        if let same = duplicate(of: added.id) { return (added, same.existing) }
         if isAudio(added.id), !isAudio(bookID), pairedAudio(forText: bookID) == nil {
             pair(audio: added.id, text: bookID)
         } else if !isAudio(added.id), isAudio(bookID), pairedText(forAudio: bookID) == nil {
             pair(audio: bookID, text: added.id)
         }
-        return added
+        return (added, nil)
     }
 
     /// Paragraph counts for a page, for estimating places within a chapter.

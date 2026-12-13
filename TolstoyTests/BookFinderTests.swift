@@ -22,6 +22,15 @@ final class BookFinderTests: XCTestCase {
         XCTAssertEqual(entries.first?.links.compactMap(BookFinder.gutenbergNumber).first, 2600)
     }
 
+    func testDownloadsOnlyFromTheTwoSitesOverHTTPS() {
+        XCTAssertTrue(BookFinder.isAllowedDownload(URL(string: "https://www.gutenberg.org/ebooks/2600.epub3.images")))
+        XCTAssertTrue(BookFinder.isAllowedDownload(URL(string: "https://archive.org/download/x/x.zip")))
+        XCTAssertTrue(BookFinder.isAllowedDownload(URL(string: "https://ia800300.us.archive.org/1/items/x/x.zip")))
+        XCTAssertFalse(BookFinder.isAllowedDownload(URL(string: "http://archive.org/download/x/x.zip")))
+        XCTAssertFalse(BookFinder.isAllowedDownload(URL(string: "https://notarchive.org/x.zip")))
+        XCTAssertFalse(BookFinder.isAllowedDownload(URL(string: "https://archive.org.evil.example/x.zip")))
+    }
+
     func testSafeFileNames() {
         XCTAssertEqual(FileNames.safe("War & Peace: Vol. 1"), "War  Peace Vol. 1")
         XCTAssertEqual(FileNames.safe("///"), "Book")

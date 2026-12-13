@@ -13,6 +13,8 @@ struct FindEditionSheet: View {
     @State private var problem: String?
     @State private var downloading: String?
     @State private var progress = 0.0
+    @State private var sizeLine = ""
+    @State private var job: Task<Void, Never>?
     @State private var added: String?
 
     var body: some View {
@@ -29,7 +31,7 @@ struct FindEditionSheet: View {
                             .disabled(query.trimmingCharacters(in: .whitespaces).isEmpty || searching)
                     }
                 } footer: {
-                    Text("Searching sends only these words to Project Gutenberg and LibriVox. Their books are free because they're in the public domain in the US; check the rules where you live.")
+                    Text("Searching sends only these words to Project Gutenberg and LibriVox. Ebooks download from Project Gutenberg; audiobooks from the Internet Archive, where LibriVox keeps them. Audiobooks are often several hundred MB, so Wi-Fi is best. These books are free because they're in the public domain in the US; check the rules where you live.")
                 }
 
                 if searching { HStack { ProgressView(); Text("Searching…") } }
@@ -50,7 +52,8 @@ struct FindEditionSheet: View {
             }
             .navigationTitle("Find a free edition")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { job?.cancel(); dismiss() } } }
+            .onDisappear { job?.cancel() }
             .onAppear { if query.isEmpty { query = library.book(id: bookID)?.title ?? "" } }
         }
     }
@@ -65,8 +68,14 @@ struct FindEditionSheet: View {
             }
             Spacer(minLength: 8)
             if downloading == found.id {
-                ProgressView(value: progress).frame(width: 60)
-                    .accessibilityLabel("Downloading, \(Int(progress * 100)) percent")
+                VStack(alignment: .trailing, spacing: 2) {
+                    ProgressView(value: progress).frame(width: 72)
+                    Text(sizeLine).font(.caption2).foregroundStyle(Theme.secondary).monospacedDigit()
+                    Button("Cancel") { job?.cancel() }.font(.caption.weight(.semibold)).frame(minHeight: 44)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Downloading, \(Int(progress * 100)) percent")
+                .accessibilityAction(named: "Cancel") { job?.cancel() }
             } else {
                 Button(found.kind == .epub ? "Add ebook" : "Add audiobook") { add(found) }
                     .buttonStyle(.tolstoySecondary)
@@ -93,17 +102,34 @@ struct FindEditionSheet: View {
     }
 
     private func add(_ found: BookFinder.Found) {
-        downloading = found.id; progress = 0; problem = nil; added = nil
-        Task {
+        downloading = found.id; progress = 0; sizeLine = ""; problem = nil; added = nil
+        job = Task {
             do {
-                let file = try await BookFinder.download(found) { p in Task { @MainActor in progress = p } }
-                let book = try await library.addFoundEdition(at: file, for: bookID)
-                let paired = library.partner(of: bookID) == book.id
-                added = paired ? "Added and paired with this book." : "Added to your library."
+                let file = try await BookFinder.download(found) { done, total in
+                    Task { @MainActor in
+                        let fmt = ByteCountFormatter()
+                        progress = total > 0 ? Double(done) / Double(total) : 0
+                        sizeLine = total > 0 ? "\(fmt.string(fromByteCount: done)) of \(fmt.string(fromByteCount: total))"
+                            : fmt.string(fromByteCount: done)
+                    }
+                }
+                try Task.checkCancellation()
+                let result = try await library.addFoundEdition(at: file, for: bookID)
+                if let existing = result.duplicateOf {
+                    let name = library.book(id: existing)?.title ?? "another book"
+                    added = "Added, but it looks like \(name), already in your library. You can delete whichever copy you don't want."
+                } else {
+                    added = library.partner(of: bookID) == result.book.id ? "Added and paired with this book." : "Added to your library."
+                }
+            } catch is CancellationError {
+                problem = nil
+            } catch let error as URLError where error.code == .cancelled {
+                problem = nil
             } catch {
                 problem = (error as? LocalizedError)?.errorDescription ?? "Couldn't add it. Try again."
             }
             downloading = nil
+            job = nil
         }
     }
 }

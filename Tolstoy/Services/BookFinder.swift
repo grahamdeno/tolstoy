@@ -27,10 +27,20 @@ enum BookFinder {
 
     private static let agent = "Tolstoy (iPhone app; a reader's own search)"
 
+    /// Keeps nothing: no cookies, no cache, no stored credentials from these sites.
+    private static let session = URLSession(configuration: .ephemeral)
+
+    /// Downloads come only from these sites (and their own subdomains, such as the Internet Archive's storage
+    /// servers that LibriVox's zips are on), over https, including after a redirect.
+    static func isAllowedDownload(_ url: URL?) -> Bool {
+        guard let url, url.scheme == "https", let host = url.host?.lowercased() else { return false }
+        return ["gutenberg.org", "archive.org"].contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+
     private static func get(_ url: URL) async throws -> Data {
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.setValue(agent, forHTTPHeaderField: "User-Agent")
-        guard let (data, response) = try? await URLSession.shared.data(for: request) else { throw FinderError.unreachable }
+        guard let (data, response) = try? await session.data(for: request) else { throw FinderError.unreachable }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw FinderError.badReply }
         return data
     }
@@ -89,26 +99,39 @@ enum BookFinder {
 
     // MARK: Download
 
-    /// Downloads a found edition to a temporary file named so the importer knows what it is.
-    static func download(_ found: Found, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
+    /// Downloads a found edition into its own temporary folder, named by its title so the importer titles it well.
+    /// Cancelling the calling task cancels the download.
+    static func download(_ found: Found, progress: @escaping @Sendable (Int64, Int64) -> Void) async throws -> URL {
+        guard isAllowedDownload(found.download) else { throw FinderError.badReply }
         var request = URLRequest(url: found.download)
         request.setValue(agent, forHTTPHeaderField: "User-Agent")
-        let watcher = ProgressWatcher(progress)
-        let (temp, response) = try await URLSession.shared.download(for: request, delegate: watcher)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw FinderError.badReply }
-        let ext = found.kind == .epub ? "epub" : "zip"
-        let named = FileManager.default.temporaryDirectory
-            .appendingPathComponent("\(UUID().uuidString)-\(FileNames.safe(found.title)).\(ext)")
+        let (temp, response) = try await session.download(for: request, delegate: Watcher(progress))
+        guard (response as? HTTPURLResponse)?.statusCode == 200, isAllowedDownload(response.url) else {
+            try? FileManager.default.removeItem(at: temp)
+            throw FinderError.badReply
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("found-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let named = folder.appendingPathComponent("\(FileNames.safe(found.title)).\(found.kind == .epub ? "epub" : "zip")")
         try FileManager.default.moveItem(at: temp, to: named)
         return named
     }
 
-    private final class ProgressWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-        private let report: @Sendable (Double) -> Void
-        private var observation: NSKeyValueObservation?
-        init(_ report: @escaping @Sendable (Double) -> Void) { self.report = report }
-        func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
-            observation = task.progress.observe(\.fractionCompleted) { [report] p, _ in report(p.fractionCompleted) }
+    /// Reports bytes as they arrive, and refuses a redirect to any other site.
+    private final class Watcher: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+        private let report: @Sendable (Int64, Int64) -> Void
+        init(_ report: @escaping @Sendable (Int64, Int64) -> Void) { self.report = report }
+
+        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
+                        totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+            report(totalBytesWritten, totalBytesExpectedToWrite)
+        }
+
+        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest) async -> URLRequest? {
+            BookFinder.isAllowedDownload(request.url) ? request : nil
         }
     }
 }
