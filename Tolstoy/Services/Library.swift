@@ -528,6 +528,21 @@ final class Library {
         try? store.saveNotes(list, for: bookID)
     }
 
+    /// Saves a changed note in place. A highlight keeps its passage, which is how the page finds it again.
+    @discardableResult
+    func updateNote(_ note: ReadingNote, in bookID: UUID) -> Bool {
+        var list = notes(for: bookID)
+        guard let i = list.firstIndex(where: { $0.id == note.id }) else { return false }
+        var changed = note
+        if list[i].kind == .highlight { changed.text = list[i].text }
+        let words = changed.note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        changed.note = words.isEmpty ? nil : words
+        list[i] = changed
+        notesByBook[bookID] = list
+        notesVersion += 1
+        return (try? store.saveNotes(list, for: bookID)) != nil
+    }
+
     /// The highlight covering this paragraph, if any. The text must match too, so a page converted again
     /// (whose paragraphs may shift) doesn't mark the wrong one.
     func highlight(bookID: UUID, at position: ReadingPosition, text: String? = nil) -> ReadingNote? {

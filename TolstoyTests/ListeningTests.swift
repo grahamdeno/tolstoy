@@ -147,6 +147,33 @@ final class NotesAndActivityStoreTests: XCTestCase {
         XCTAssertNil(Library(store: BookStore(root: root)).highlight(bookID: id, at: here))
     }
 
+    func testEditingNotesKeepsHighlightPassageAndClearsBlankWords() throws {
+        let store = BookStore(root: root)
+        try store.save(Book(title: "A", pageCount: 1))
+        let library = Library(store: store)
+        let id = try XCTUnwrap(library.books.first?.id)
+        let here = ReadingPosition(page: 0, chunk: 1)
+        library.toggleHighlight(bookID: id, at: here, text: "A line.")
+        library.addNote(ReadingNote(kind: .moment, position: .start, text: "A long moment. Extra."), to: id)
+        var highlight = try XCTUnwrap(library.highlight(bookID: id, at: here))
+        highlight.text = "Changed"
+        highlight.note = "  Mine.  "
+        XCTAssertTrue(library.updateNote(highlight, in: id))
+        var moment = try XCTUnwrap(library.notes(for: id).first { $0.kind == .moment })
+        moment.text = "A long moment."
+        moment.note = "   "
+        XCTAssertTrue(library.updateNote(moment, in: id))
+
+        let reopened = Library(store: BookStore(root: root))
+        let kept = try XCTUnwrap(reopened.highlight(bookID: id, at: here, text: "A line."))
+        XCTAssertEqual(kept.note, "Mine.")
+        let trimmed = try XCTUnwrap(reopened.notes(for: id).first { $0.kind == .moment })
+        XCTAssertEqual(trimmed.text, "A long moment.")
+        XCTAssertNil(trimmed.note)
+        reopened.removeNote(trimmed.id, from: id)
+        XCTAssertEqual(Library(store: BookStore(root: root)).notes(for: id).count, 1)
+    }
+
     func testDamagedNotesAreSetAsideNotDeleted() throws {
         let store = BookStore(root: root)
         let book = Book(title: "A", pageCount: 1)
