@@ -3,7 +3,7 @@ import SwiftUI
 /// What the reader is about to ask Claude for. Every request goes through `claudeAccess`, which asks for a key,
 /// then permission to send to Anthropic, then (for converting) shows the price, before anything is sent.
 enum ClaudePurpose {
-    case talk, shadowStudy, storySoFar, findChapters, sortShelves, readerProfile
+    case talk, shadowStudy, storySoFar, findChapters, sortShelves, readerProfile, convertPage
     /// Just set up the key and permission (the home screen's key banner).
     case setup
 }

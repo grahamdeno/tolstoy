@@ -36,6 +36,8 @@ enum Contrast {
 
 /// Chrome colors. Light and dark live in the asset catalog so the system appearance switches them.
 enum Theme {
+    /// The one shadow colour: midnight, not brown.
+    static let navyShadow = RGB(hex: 0x0B1530).color.opacity(0.2)
     static let accent = Color("AccentColor")
     static let onAccent = Color("OnAccent")
     static let ground = Color("Ground")

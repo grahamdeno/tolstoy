@@ -473,6 +473,14 @@ struct AtmosphereSettings: View {
     var body: some View {
         @Bindable var settings = settings
         Section {
+            Toggle("Open on Lens", isOn: $settings.lensHome)
+        } header: {
+            Text("Home")
+        } footer: {
+            Text("Lens shows your books as spines you zoom into. Your library lists stay one tap away under Library.")
+        }
+
+        Section {
             Toggle("Mood colours", isOn: $settings.moodColours)
             if settings.moodColours {
                 Toggle("Say the mood in words", isOn: $settings.moodWords)

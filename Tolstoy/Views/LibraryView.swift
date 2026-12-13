@@ -34,6 +34,10 @@ struct LibraryView: View {
     /// First Page: the first launch shows one sample page before anything else.
     @State private var firstPage = false
     @State private var lens = false
+    @State private var showSuggestions = false
+    /// With Lens as home, the library lists are shown when the reader taps Library.
+    @State private var showLists = false
+    private var lensShowing: Bool { settings.lensHome && !showLists }
     @State private var dialogs = LibraryDialogState()
     @State private var path: [LibraryRoute] = []
 
@@ -44,6 +48,8 @@ struct LibraryView: View {
                     emptyState
                 } else if !query.trimmingCharacters(in: .whitespaces).isEmpty {
                     LibrarySearchResults(query: query)
+                } else if lensShowing {
+                    LensView(embedded: true)
                 } else {
                     home
                 }
@@ -73,8 +79,16 @@ struct LibraryView: View {
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     if !library.books.isEmpty {
-                        Button { lens = true } label: { Label("Lens", systemImage: "viewfinder") }
-                            .accessibilityHint("Shelf, book and sentence as one surface you zoom through.")
+                        if settings.lensHome {
+                            Button { withAnimation(.snappy) { showLists.toggle() } } label: {
+                                Label(lensShowing ? "Library" : "Lens", systemImage: lensShowing ? "list.bullet" : "viewfinder")
+                                    .labelStyle(.titleAndIcon)
+                            }
+                            .accessibilityHint(lensShowing ? "Shows your library lists." : "Back to Lens.")
+                        } else {
+                            Button { lens = true } label: { Label("Lens", systemImage: "viewfinder") }
+                                .accessibilityHint("Shelf, book and sentence as one surface you zoom through.")
+                        }
                     }
                 }
                 ToolbarItem(placement: .topBarLeading) {
@@ -115,6 +129,7 @@ struct LibraryView: View {
             .sheet(isPresented: $showInsights) { ReadingInsightsView().claudeAccessGate() }
             .safeAreaInset(edge: .bottom) {
                 // The book that's loaded stays one tap away on the home screen (not while searching).
+                // Also on Lens, so the full player (timer, speed, Night Glass) is one tap away.
                 if path.isEmpty, query.isEmpty, let id = player.bookID, let book = library.book(id: id) {
                     MiniPlayer(book: book, openPlayer: { homePlayer = .init(id: id) }, talk: {}, canTalk: false)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -154,6 +169,12 @@ struct LibraryView: View {
     private var home: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
+                // Now reading is always first.
+                if let book = continueBook {
+                    ContinueCard(book: book)
+                        .padding(.horizontal, 16)
+                }
+
                 if !settings.hasAPIKey {
                     Button {
                         claudeAccess(.use(.setup) {})
@@ -165,9 +186,23 @@ struct LibraryView: View {
                 }
 
                 if let group = shelfSuggestions.pending.first {
-                    ShelfGroupCard(group: group, remaining: shelfSuggestions.pending.count)
-                        .id(group.id)
+                    // Folded into one line until the reader opens it.
+                    if showSuggestions {
+                        ShelfGroupCard(group: group, remaining: shelfSuggestions.pending.count)
+                            .id(group.id)
+                            .padding(.horizontal, 16)
+                    } else {
+                        Button { withAnimation(.snappy) { showSuggestions = true } } label: {
+                            Label("\(Plural.count(shelfSuggestions.pending.count, "suggested shelf", "suggested shelves")) · Review",
+                                  systemImage: "sparkles")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.ink)
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 44)
+                                .overlay(Capsule().stroke(Theme.ink.opacity(0.3), lineWidth: 1.5))
+                        }
                         .padding(.horizontal, 16)
+                    }
                 } else if shelfSuggestions.isWorking {
                     HStack(spacing: 10) {
                         ProgressView()
@@ -187,11 +222,6 @@ struct LibraryView: View {
                         .accessibilityLabel("Dismiss")
                     }
                     .padding(.horizontal, 16)
-                }
-
-                if let book = continueBook {
-                    ContinueCard(book: book)
-                        .padding(.horizontal, 16)
                 }
 
                 ConvertingLine()
@@ -330,12 +360,13 @@ struct LibraryView: View {
 private struct LibraryMark: View {
     var body: some View {
         Canvas { context, size in
-            let wood = Color(red: 0.416, green: 0.243, blue: 0.141)
+            // Midnight and amber: the shelf in navy, the spines from the cover cloths.
+            let wood = Theme.ink.opacity(0.85)
             let spineColors: [Color] = [
-                Color(red: 0.431, green: 0.141, blue: 0.188),
-                Color(red: 0.902, green: 0.827, blue: 0.706),
-                Color(red: 0.110, green: 0.173, blue: 0.290),
-                Color(red: 0.118, green: 0.227, blue: 0.204),
+                CoverCloth.oxblood.cloth.color,
+                Theme.accent,
+                CoverCloth.navy.cloth.color,
+                CoverCloth.forest.cloth.color,
             ]
             let shelfY = [size.height * 0.46, size.height * 0.86]
             let shelfH = size.height * 0.07

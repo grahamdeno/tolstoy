@@ -16,6 +16,8 @@ final class Echoes {
 
     /// The echo for the passage being heard, if there's a strong one.
     private(set) var current: Echo?
+    /// Up to three strong echoes for the passage, strongest first (Lens swipes through them).
+    private(set) var matches: [Echo] = []
     /// Below this cosine distance a match counts as strong.
     static let threshold = 0.55
 
@@ -45,6 +47,7 @@ final class Echoes {
         guard passage != lastPassage else { return }
         // A new passage: the old echo no longer applies.
         current = nil
+        matches = []
         lastPassage = passage ?? ""
         guard let passage, let bookID, passage.count >= 80 else { return }
         let candidates: [(UUID, String, ReadingNote)] = library.books
@@ -55,7 +58,7 @@ final class Echoes {
         work?.cancel()
         work = Task.detached(priority: .utility) { [weak self] in
             guard let embedding = Echoes.embedding(for: passage), let here = Echoes.vector(embedding, passage) else { return }
-            var best: Echo?
+            var found: [Echo] = []
             var fresh: [UUID: [Double]] = [:]
             for (book, title, note) in candidates {
                 // Cancelled by the next paragraph: keep the vectors worked out so far, so the next pass is quicker.
@@ -64,16 +67,17 @@ final class Echoes {
                 guard let v = known[note.id] ?? Echoes.vector(embedding, note.text) else { continue }
                 fresh[note.id] = v
                 let d = Echoes.cosineDistance(here, v)
-                if d < Echoes.threshold, d < (best?.distance ?? .infinity) {
-                    best = Echo(bookID: book, bookTitle: title, note: note, distance: d)
-                }
+                if d < Echoes.threshold { found.append(Echo(bookID: book, bookTitle: title, note: note, distance: d)) }
             }
-            let found = Task.isCancelled ? nil : best
+            let top = Array(found.sorted { $0.distance < $1.distance }.prefix(3))
             let cancelled = Task.isCancelled
             await MainActor.run {
                 guard let self else { return }
                 self.vectors.merge(fresh) { a, _ in a }
-                if !cancelled { self.current = found }
+                if !cancelled {
+                    self.matches = top
+                    self.current = top.first
+                }
             }
         }
     }

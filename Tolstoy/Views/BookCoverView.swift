@@ -23,10 +23,10 @@ struct BookCover: View {
         .clipShape(RoundedRectangle(cornerRadius: Radius.cover(width: width), style: .continuous))
         .overlay(alignment: .leading) {
             Rectangle()
-                .fill(Color(red: 0.12, green: 0.08, blue: 0.05).opacity(0.35))
+                .fill(Theme.ink.opacity(0.28))
                 .frame(width: max(3, width * 0.06))
         }
-        .shadow(color: Color(red: 0.12, green: 0.08, blue: 0.05).opacity(0.18), radius: 4, y: 2)
+        .shadow(color: Theme.navyShadow, radius: 4, y: 2)
         .accessibilityHidden(true)
         .task(id: pdfURL.path) {
             thumbnail = ThumbnailCache.image(for: pdfURL)

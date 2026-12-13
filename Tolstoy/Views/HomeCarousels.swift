@@ -12,11 +12,8 @@ struct NowReadingCarousel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Now reading")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.secondary)
+            SectionHeader(title: "Now reading", systemImage: "book")
                 .padding(.horizontal, 16)
-                .accessibilityAddTraits(.isHeader)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 18) {
                     ForEach(books) { book in
@@ -124,22 +121,7 @@ struct ShelfRow: View {
         let items = library.items(filter)
         VStack(alignment: .leading, spacing: 10) {
             NavigationLink(value: LibraryRoute.collection(filter)) {
-                HStack(spacing: 8) {
-                    Image(systemName: systemImage)
-                        .foregroundStyle(Theme.accent)
-                        .accessibilityHidden(true)
-                    Text(title)
-                        .font(.system(.title3, design: .serif).weight(.semibold))
-                        .foregroundStyle(Theme.ink)
-                    Text("\(items.count)")
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(Theme.secondary)
-                    Spacer()
-                    Text("See all")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Theme.accent)
-                }
-                .frame(minHeight: 44)
+                SectionHeader(title: title, systemImage: systemImage, count: items.count, seeAll: true)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -183,9 +165,7 @@ struct ShelfRow: View {
             }
 
             if items.isEmpty {
-                Text(emptyText)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.secondary)
+                EmptyLine(text: emptyText)
                     .padding(.horizontal, 16)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {

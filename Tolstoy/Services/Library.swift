@@ -888,7 +888,16 @@ final class Library {
 
     /// The next page this book needs converted, or nil when there is nothing to do.
     /// Converting again comes first; otherwise the first unconverted page that hasn't failed too often.
+    /// Single pages the reader asked to convert again (Report this page). Each keeps its text until the new one is
+    /// saved; not stored, so quitting simply leaves the old text.
+    @ObservationIgnored private var pagesAgain: [UUID: Set<Int>] = [:]
+
+    func convertPageAgain(bookID: UUID, page: Int) {
+        pagesAgain[bookID, default: []].insert(page)
+    }
+
     func nextPageToWork(on book: Book) -> Int? {
+        if let again = pagesAgain[book.id]?.min() { return again }
         if let next = reconvertProgress[book.id] {
             return next < book.pageCount ? next : nil
         }
@@ -1084,6 +1093,7 @@ final class Library {
     /// When converting again, the page's old pictures are removed once the new text is safely saved.
     @discardableResult
     func setPageText(bookID: UUID, index: Int, text: String) -> Bool {
+        pagesAgain[bookID]?.remove(index)
         let oldText = book(id: bookID)?.pages[safe: index]?.text
         // New text for a page: its word boxes no longer line up, so they're worked out again when next shown.
         if oldText != nil, !isEPUB(bookID) {
@@ -1117,6 +1127,8 @@ final class Library {
     }
 
     func markPageFailed(bookID: UUID, index: Int) {
+        // A page asked for again that fails keeps its old text; don't try it forever.
+        if pagesAgain[bookID]?.remove(index) != nil, book(id: bookID)?.pages[safe: index]?.text != nil { return }
         // A page that fails while converting again keeps its old text; move on to the next page.
         if let next = reconvertProgress[bookID], next == index {
             let pageCount = book(id: bookID)?.pageCount ?? 0

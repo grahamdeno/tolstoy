@@ -33,6 +33,21 @@ final class ConversionQueue {
     /// Not saved; converting the rest later has no limit.
     private(set) var pagesLeftInTrial: [UUID: Int] = [:]
 
+    /// Report this page: the one page being converted again. The run stops once it is saved or has failed, so the rest
+    /// of a partly converted book is never converted without its own price check.
+    private(set) var singlePage: [UUID: Int] = [:]
+    /// The run that just finished was a single page (no "Ready to read" for that).
+    private(set) var lastRunWasSinglePage = false
+
+    func startPageAgain(bookID: UUID, page: Int) {
+        library.convertPageAgain(bookID: bookID, page: page)
+        // Already converting this book: the page simply goes first, and the run carries on as the reader chose.
+        if activeBookID != bookID, !waiting.contains(bookID) { singlePage[bookID] = page }
+        pausedByBackground = false
+        waiting = Self.merged(waiting: waiting, adding: [bookID], active: activeBookID)
+        if task == nil { startNext() }
+    }
+
     /// Converts only the next `pages` pages of this book, then stops.
     func startTrial(bookID: UUID, pages: Int) {
         start(bookID: bookID)
@@ -145,9 +160,15 @@ final class ConversionQueue {
 
     private func finish(keepGoing: Bool) {
         let finished = activeBookID
+        // A single page interrupted by iOS keeps its limit, so resuming never converts the rest of the book.
+        if let finished, singlePage[finished] != nil, !pausedByBackground {
+            singlePage[finished] = nil
+            lastRunWasSinglePage = true
+        }
         task = nil
         activeBookID = nil
-        ListeningHooks.conversionChanged(finished: finished)
+        ListeningHooks.conversionChanged(finished: lastRunWasSinglePage ? nil : finished)
+        lastRunWasSinglePage = false
         if pausedByBackground {
             // Put the interrupted book back at the front so it resumes first.
             if let finished { waiting.insert(finished, at: 0) }
@@ -176,7 +197,17 @@ final class ConversionQueue {
 
         while !Task.isCancelled {
             guard let book = library.book(id: bookID) else { return true }
-            guard let index = library.nextPageToWork(on: book) else { pagesLeftInTrial[bookID] = nil; return true }
+            guard let index = library.nextPageToWork(on: book) else {
+                pagesLeftInTrial[bookID] = nil
+                if singlePage.removeValue(forKey: bookID) != nil { lastRunWasSinglePage = true }
+                return true
+            }
+            // A single page asked for again: done once that page is saved or has failed; nothing else is converted.
+            if let only = singlePage[bookID], index != only {
+                singlePage[bookID] = nil
+                lastRunWasSinglePage = true
+                return true
+            }
             // A trial stops after its pages; the rest of the book waits until the reader asks for it.
             if let left = pagesLeftInTrial[bookID], left <= 0 { pagesLeftInTrial[bookID] = nil; return true }
             // Permission turned off while converting: stop before sending another page.
