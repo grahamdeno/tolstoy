@@ -71,7 +71,8 @@ enum OnDeviceReader {
             .map { normalizedEdge($0.words.map(\.0).joined(separator: " ")) }.filter { !$0.isEmpty }
         let body = lines.filter { !isRunningEdge($0, recentEdges: recentEdges) && !$0.words.isEmpty }
         // No body text (a blank page, or one the iPhone couldn't make out): flagged as hard to read, so Claude is offered.
-        guard !body.isEmpty else { return Page(text: "", anchors: PageAnchors(boxes: [], chunkStarts: []), confidence: 0, edges: edges) }
+        // A truly blank page (nothing found at all) is fine; one with only a header or number is flagged.
+        guard !body.isEmpty else { return Page(text: "", anchors: PageAnchors(boxes: [], chunkStarts: []), confidence: lines.isEmpty ? 1 : 0, edges: edges) }
         let heights = body.map(\.box.height).sorted()
         let lineHeight = heights[heights.count / 2]
         let widest = body.map(\.box.maxX).max() ?? 1

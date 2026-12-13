@@ -76,6 +76,12 @@ final class NarrationSync {
 
     private func key(_ audioID: UUID, _ chapter: Int) -> String { "\(audioID)#\(chapter)" }
 
+    /// Opening Follow on the page again gives chapters that couldn't be read another go.
+    func retryUnavailable() {
+        pageTries = [:]
+        for (k, s) in state { if case .unavailable = s { state[k] = .idle } }
+    }
+
     func status(audioID: UUID, chapter: Int) -> State { state[key(audioID, chapter)] ?? .idle }
 
     func map(audioID: UUID, chapter: Int) -> NarrationMap? {

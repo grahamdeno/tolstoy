@@ -42,7 +42,10 @@ struct PalimpsestView: View {
                             withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(page, anchor: .top) }
                         }
                     }
-                    .onAppear { proxy.scrollTo(currentPage(book), anchor: .top) }
+                    .onAppear {
+                        narration.retryUnavailable()
+                        proxy.scrollTo(currentPage(book), anchor: .top)
+                    }
                     .task(id: narratorID) {
                         // Follow the narrator: work out this chapter and the next, and keep the spoken page in view.
                         var shown: Int?
