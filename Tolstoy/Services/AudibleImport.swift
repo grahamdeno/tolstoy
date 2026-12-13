@@ -71,11 +71,14 @@ enum AudibleImport {
             let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey])
             // A picked "Audible" folder counts as mentioning Audible.
             let base = url.lastPathComponent.lowercased().contains("audible") ? "audible/" : ""
+            let root = url.standardizedFileURL.path
             while let file = walker?.nextObject() as? URL {
-                guard wanted(base + file.path) else { continue }
+                // Judge the path inside the picked folder, not the folders above it.
+                let inside = String(file.standardizedFileURL.path.dropFirst(root.count))
+                guard wanted(base + inside) else { continue }
                 let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
                 guard size <= maxCSV else { throw Failure.tooBig }
-                if let text = decode(try Data(contentsOf: file)) { builder.add(path: file.path, text: text) }
+                if let data = try? Data(contentsOf: file), let text = decode(data) { builder.add(path: inside, text: text) }
             }
         } else if url.pathExtension.lowercased() == "zip" {
             let data = try Data(contentsOf: url, options: .mappedIfSafe)
@@ -114,7 +117,10 @@ enum AudibleImport {
         private var undated: Double = 0
         private let dates = DateReader()
 
-        static func norm(_ s: String) -> String { TitleMatch.key(s) }
+        /// Lowercased, trimmed, single spaces: "Dune: Messiah" and "Dune: Children of Dune" stay apart.
+        static func norm(_ s: String) -> String {
+            s.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        }
 
         mutating func add(path: String, text: String) {
             let rows = CSV.rows(text)
@@ -151,7 +157,7 @@ enum AudibleImport {
                 let asin = value(asinCol)
                 let key: String
                 if let asin { key = asin }
-                else if let title { key = keyForTitle[Self.norm(title)] ?? "t:" + Self.norm(title) }
+                else if let title, !Self.norm(title).isEmpty { key = keyForTitle[Self.norm(title)] ?? "t:" + Self.norm(title) }
                 else { continue }
                 var entry = titles[key] ?? AudibleData.Title(title: title ?? key, author: value(authorCol), asin: asin)
                 if entry.author == nil { entry.author = value(authorCol) }
