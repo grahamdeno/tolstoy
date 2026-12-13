@@ -39,13 +39,12 @@ struct ReportPageSheet: View {
                 Button("Convert this page again · about \(ConvertCost.label(ConvertCost.estimate(pages: 1, model: settings.model)))") {
                     note()
                     // Close first; the key and permission checks (if needed) then open from the printed pages.
-                    let access = claudeAccess, library = library, conversion = conversion, bookID = bookID, page = page
+                    let access = claudeAccess, conversion = conversion, bookID = bookID, page = page
                     dismiss()
                     Task { @MainActor in
                         try? await Task.sleep(nanoseconds: 450_000_000)
                         access(.use(.convertPage) {
-                            library.convertPageAgain(bookID: bookID, page: page)
-                            conversion.start(bookID: bookID)
+                            conversion.startPageAgain(bookID: bookID, page: page)
                         })
                     }
                 }

@@ -149,7 +149,7 @@ struct LensView: View {
                         Text(book.title)
                             .font(.system(.title2, design: .serif).weight(.semibold))
                             .foregroundStyle(Theme.ink)
-                            .padding(.top, 56)
+                            .padding(.top, embedded ? 8 : 56)
                             .accessibilityAddTraits(.isHeader)
                         ForEach(Array(sections.enumerated()), id: \.offset) { index, s in
                             let current = s.pages.contains(here.page)
@@ -226,7 +226,7 @@ struct LensView: View {
                         }
                     }
                     .padding(.horizontal, Spacing.l)
-                    .padding(.top, 56)
+                    .padding(.top, embedded ? 8 : 56)
                     .padding(.bottom, 120)
                 }
                 .onAppear {
@@ -324,7 +324,7 @@ private struct EchoPeek: View {
                     .onEnded { v in
                         let w = v.translation.width
                         withAnimation(reduceMotion ? nil : .snappy) {
-                            if w < -50 { if shown { index = (index + 1) % list.count } else { shown = true } }
+                            if w < -50, !list.isEmpty { if shown { index = (index + 1) % list.count } else { shown = true } }
                             if w > 50 { shown = false }
                             drag = 0
                         }
@@ -332,7 +332,7 @@ private struct EchoPeek: View {
                 .onTapGesture { if shown { open = echo } else { withAnimation(reduceMotion ? nil : .snappy) { shown = true } } }
                 .accessibilityElement(children: .combine)
                 .accessibilityHint("Shows a passage you marked in another book.")
-                .accessibilityAction(named: "Next echo") { index = (index + 1) % list.count; shown = true }
+                .accessibilityAction(named: "Next echo") { guard !list.isEmpty else { return }; index = (index + 1) % list.count; shown = true }
                 .accessibilityAction(named: "Read it") { open = echo }
                 .transition(.move(edge: .trailing))
             }

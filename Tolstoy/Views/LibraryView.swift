@@ -129,7 +129,8 @@ struct LibraryView: View {
             .sheet(isPresented: $showInsights) { ReadingInsightsView().claudeAccessGate() }
             .safeAreaInset(edge: .bottom) {
                 // The book that's loaded stays one tap away on the home screen (not while searching).
-                if path.isEmpty, query.isEmpty, !lensShowing, let id = player.bookID, let book = library.book(id: id) {
+                // Also on Lens, so the full player (timer, speed, Night Glass) is one tap away.
+                if path.isEmpty, query.isEmpty, let id = player.bookID, let book = library.book(id: id) {
                     MiniPlayer(book: book, openPlayer: { homePlayer = .init(id: id) }, talk: {}, canTalk: false)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
