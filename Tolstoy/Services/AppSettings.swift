@@ -209,8 +209,8 @@ final class AppSettings {
         matte = defaults.bool(forKey: "matte")
         matteGreyscale = defaults.bool(forKey: "matteGreyscale")
         appearance = AppearanceMode(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .auto
-        Look.shared.paper = matte
-        Look.shared.greyscale = matteGreyscale
+        Look.shared.paper = defaults.bool(forKey: "matte")
+        Look.shared.greyscale = defaults.bool(forKey: "matteGreyscale")
         readOnPhoneFirst = defaults.object(forKey: "readOnPhoneFirst") as? Bool ?? true
         nightGlassWithTimer = defaults.object(forKey: Keys.nightGlass) as? Bool ?? false
         dailyGoalMinutes = defaults.integer(forKey: Keys.goal)
