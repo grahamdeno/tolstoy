@@ -62,6 +62,7 @@ private struct PalimpsestPage: View {
     @State private var sweep = false
     @State private var width: CGFloat = 360
     @State private var chunks: [String] = []
+    @State private var reporting = false
 
     private var text: String? { library.book(id: bookID)?.pages[safe: index]?.text }
     private var converting: Bool { conversion.isConverting(bookID) || conversion.isWaiting(bookID) }
@@ -95,6 +96,17 @@ private struct PalimpsestPage: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: text != nil)
         .overlay(alignment: .topTrailing) {
             if text != nil {
+                HStack(spacing: 6) {
+                Menu {
+                    Button("Report this page", systemImage: "exclamationmark.bubble") { reporting = true }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(.black.opacity(0.78), in: Circle())
+                }
+                .accessibilityLabel("Page \(index + 1) options")
                 // Solid and dark, so it reads on paper and on print alike.
                 Button(aside ? "Show the text" : "Show the page") {
                     withAnimation(reduceMotion ? nil : .snappy) { aside.toggle() }
@@ -105,9 +117,11 @@ private struct PalimpsestPage: View {
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
                 .background(.black.opacity(0.78), in: Capsule())
+                }
                 .padding(8)
             }
         }
+        .sheet(isPresented: $reporting) { ReportPageSheet(bookID: bookID, page: index) }
         .task(id: index) {
             scan = await ScanRenderer.shared.image(url: library.pdfURL(for: bookID), page: index)
         }

@@ -109,3 +109,41 @@ struct StrataView: View {
         }
     }
 }
+
+/// Strata behind the player: this book's sittings as soft layers rising from the bottom, under the colour clouds and
+/// the glass. The newest layer glows while you listen. Decorative only; off with Increase Contrast.
+struct StrataBackdrop: View {
+    let sittings: [Sitting]
+    let playing: Bool
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        if contrast != .increased {
+            GeometryReader { geo in
+                let list = sittings.filter { $0.duration >= 60 }.suffix(40)
+                let total = list.reduce(0) { $0 + $1.duration }
+                let height = geo.size.height * 0.42
+                Canvas { context, size in
+                    guard total > 0 else { return }
+                    var y = size.height
+                    for (i, s) in list.enumerated() {
+                        let h = max(3, height * s.duration / total)
+                        y -= h
+                        let rect = CGRect(x: 0, y: y + 0.5, width: size.width, height: max(1, h - 1))
+                        context.fill(Path(rect), with: .color(TimeOfDay(s.start).rgb.color))
+                        if i == list.count - 1, playing {
+                            context.addFilter(.blur(radius: 14))
+                            context.fill(Path(rect.insetBy(dx: 0, dy: -6)), with: .color(TimeOfDay(s.start).rgb.color.opacity(0.8)))
+                        }
+                    }
+                }
+                .opacity(scheme == .dark ? 0.4 : 0.5)
+                .mask(LinearGradient(colors: [.clear, .black, .black], startPoint: .top, endPoint: .bottom))
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}

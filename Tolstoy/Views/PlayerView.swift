@@ -289,7 +289,12 @@ struct PlayerView: View {
             }
         }
         .fontDesign(.rounded)
-        .background { CloudBackdrop(bookID: bookID, title: book.title, mood: moodScore(at: here)) }
+        .background {
+            ZStack {
+                CloudBackdrop(bookID: bookID, title: book.title, mood: moodScore(at: here))
+                StrataBackdrop(sittings: library.sittings(for: bookID), playing: active && player.isPlaying)
+            }
+        }
         .onAppear { if settings.moodColours { library.refreshMood(for: bookID) } }
         .onChange(of: settings.moodColours) { _, on in if on { library.refreshMood(for: bookID) } }
         .onChange(of: book.convertedCount) { _, _ in if settings.moodColours { library.refreshMood(for: bookID) } }

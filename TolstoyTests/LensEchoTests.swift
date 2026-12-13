@@ -27,3 +27,17 @@ final class VoiceFilterTests: XCTestCase {
         }
     }
 }
+
+final class ReportPageTests: XCTestCase {
+    @MainActor
+    func testAPageAskedForAgainComesFirst() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let library = Library(store: BookStore(root: root))
+        var book = Book(title: "T", pageCount: 3)
+        book.pages[0].text = "One."
+        book.pages[1].text = "Two."
+        XCTAssertEqual(library.nextPageToWork(on: book), 2)
+        library.convertPageAgain(bookID: book.id, page: 0)
+        XCTAssertEqual(library.nextPageToWork(on: book), 0)
+    }
+}

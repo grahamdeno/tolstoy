@@ -30,3 +30,4 @@
 | 2026-12-13 | v0.23.0 memory: Strata, Bound, Ribbons | Opus | Fable | #27 | 5 new tests; CI pending | Fable review pending |
 | 2026-12-13 | v0.24.0 the page: Anchor, Palimpsest, the page wakes up, margin markers, First Page | Opus | Fable | #28 | 5 new tests; CI pending | Fable review pending |
 | 2026-12-13 | v0.25.0 Lens and Echoes | Opus | Fable | #29 | 2 new tests; CI pending | Fable review pending |
+| 2026-12-13 | v0.26.0 home tidy, Report this page, Lens as home, Strata behind the player, echo swipe | Opus | Fable | #31 | 1 new test; CI pending | Fable review pending |

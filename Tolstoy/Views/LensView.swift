@@ -12,6 +12,8 @@ struct LensView: View {
     @Environment(Library.self) private var library
     @Environment(SpeechPlayer.self) private var player
     @Environment(\.dismiss) private var dismiss
+    /// The home screen (no Done; the library lists are behind the Library button).
+    var embedded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var depth: Depth = .shelf
     @State private var bookID: UUID?
@@ -44,10 +46,12 @@ struct LensView: View {
                 if value.magnification < 0.8 { go(deeper: false) }
             })
         .overlay(alignment: .topLeading) {
-            Button("Done") { dismiss() }
-                .font(.body.weight(.semibold))
-                .frame(minWidth: 44, minHeight: 44)
-                .padding(.horizontal, Spacing.l)
+            if !embedded {
+                Button("Done") { dismiss() }
+                    .font(.body.weight(.semibold))
+                    .frame(minWidth: 44, minHeight: 44)
+                    .padding(.horizontal, Spacing.l)
+            }
         }
         .onAppear {
             bookID = player.bookID ?? library.mostRecentlyOpened?.id
@@ -237,14 +241,9 @@ struct LensView: View {
                     withAnimation(reduceMotion ? nil : .easeInOut) { proxy.scrollTo(p, anchor: .center) }
                 }
             }
+            .overlay(alignment: .trailing) { EchoPeek(bookID: bookID) }
             .overlay(alignment: .bottom) {
-                VStack(spacing: Spacing.s) {
-                    EchoChip(bookID: bookID)
-                        .padding(.horizontal, Spacing.m)
-                        .chrome(radius: 22)
-                    currentCard(book: book)
-                }
-                .padding(.horizontal, Spacing.l)
+                currentCard(book: book).padding(.horizontal, Spacing.l)
             }
         }
     }
@@ -285,5 +284,62 @@ private struct LensParagraph: View {
             .onTapGesture { player.play(bookID: bookID, from: position) }
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(named: "Listen from here") { player.play(bookID: bookID, from: position) }
+    }
+}
+
+/// Echoes in Lens: a card peeks from the right edge when the passage echoes something you marked in another book.
+/// Swipe left to bring it in, keep swiping for the next one, swipe right to send it back. VoiceOver: actions.
+private struct EchoPeek: View {
+    let bookID: UUID
+    @Environment(Echoes.self) private var echoes
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown = false
+    @State private var index = 0
+    @State private var drag: CGFloat = 0
+    @State private var open: Echoes.Echo?
+
+    private var list: [Echoes.Echo] { echoes.matches.filter { $0.bookID != bookID } }
+
+    var body: some View {
+        Group {
+            if settings.echoes, !list.isEmpty {
+                let echo = list[min(index, list.count - 1)]
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Echo · \(min(index, list.count - 1) + 1) of \(list.count)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(PlayerStyle.indigo)
+                    Text(echo.bookTitle).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(echo.note.text)
+                        .font(.system(.footnote, design: .serif))
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(5)
+                }
+                .padding(Spacing.m)
+                .frame(width: 250, alignment: .leading)
+                .chrome(radius: 22)
+                .offset(x: (shown ? -12 : 200) + drag)
+                .gesture(DragGesture(minimumDistance: 12)
+                    .onChanged { v in if abs(v.translation.width) > abs(v.translation.height) { drag = v.translation.width } }
+                    .onEnded { v in
+                        let w = v.translation.width
+                        withAnimation(reduceMotion ? nil : .snappy) {
+                            if w < -50 { if shown { index = (index + 1) % list.count } else { shown = true } }
+                            if w > 50 { shown = false }
+                            drag = 0
+                        }
+                    })
+                .onTapGesture { if shown { open = echo } else { withAnimation(reduceMotion ? nil : .snappy) { shown = true } } }
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Shows a passage you marked in another book.")
+                .accessibilityAction(named: "Next echo") { index = (index + 1) % list.count; shown = true }
+                .accessibilityAction(named: "Read it") { open = echo }
+                .transition(.move(edge: .trailing))
+            }
+        }
+        .onChange(of: echoes.matches) { _, _ in index = 0; shown = false }
+        .sheet(isPresented: Binding(get: { open != nil }, set: { if !$0 { open = nil } })) {
+            if let open { EchoSheet(echo: open).presentationDetents([.medium, .large]) }
+        }
     }
 }
