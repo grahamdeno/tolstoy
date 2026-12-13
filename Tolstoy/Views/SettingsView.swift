@@ -19,6 +19,7 @@ struct SettingsView: View {
     @Environment(Library.self) private var library
     @Environment(SpeechPlayer.self) private var player
     @State private var pickingFolder = false
+    @Environment(FilePicker.self) var filePicker
     @State private var pickPurpose: FolderPick = .backup
     @State private var foundBackup: FoundBackup?
 
@@ -285,7 +286,10 @@ extension SettingsView {
     @MainActor
     func attachBackupDialogs<Content: View>(to content: Content) -> some View {
         content
-        .fileImporter(isPresented: $pickingFolder, allowedContentTypes: [.folder]) { result in
+        .onChange(of: pickingFolder) { _, now in
+            guard now else { return }
+            pickingFolder = false
+            filePicker.pickOne([.folder]) { result in
             guard case .success(let folder) = result else { return }
             switch pickPurpose {
             case .backup:
@@ -301,6 +305,7 @@ extension SettingsView {
                     restoreMessage = Backup.BackupError.notABackup.localizedDescription
                 }
             }
+        }
         }
         .alert(
             "This folder already has a backup",

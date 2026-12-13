@@ -9,6 +9,7 @@ struct RootTabs: View {
     @Environment(AppSettings.self) private var settings
     @Environment(BackupRunner.self) private var backup
     @Environment(SpeechPlayer.self) private var player
+    @Environment(FilePicker.self) private var filePicker
     @State private var place: Place = .library
     @State private var fullPlayer: BookPageView.PlayerTarget?
     @State private var opening: UUID?
@@ -35,6 +36,7 @@ struct RootTabs: View {
             }
         }
         .tint(Theme.accent)
+        .filePickerHost(filePicker)
         // Restoring replaces the whole library: nothing else can be touched until it's done.
         .overlay {
             if backup.isRestoring {

@@ -12,6 +12,7 @@ struct TolstoyApp: App {
     @State private var echoes = Echoes()
     @State private var onDevice: OnDeviceQueue
     @State private var narration: NarrationSync
+    @State private var filePicker = FilePicker()
 
     init() {
         let library = Library()
@@ -69,6 +70,7 @@ struct TolstoyApp: App {
                 .environment(echoes)
                 .environment(onDevice)
                 .environment(narration)
+                .environment(filePicker)
                 .onAppear { ListeningHooks.echoes = echoes }
                 .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)) { _ in
                     VoiceList.refresh()

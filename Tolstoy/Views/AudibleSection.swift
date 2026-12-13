@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 /// What to read next know what you own there. Read on the phone; nothing is sent until you ask for suggestions.
 struct AudibleSection: View {
     @Environment(Library.self) private var library
-    @State private var picking = false
+    @Environment(FilePicker.self) private var filePicker
     @State private var importing = false
     @State private var problem: String?
     @State private var showSteps = false
@@ -26,12 +26,11 @@ struct AudibleSection: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
-                Button { picking = true } label: {
+                Button { filePicker.pickOne([.zip, .folder, .commaSeparatedText]) { load($0) } } label: {
                     HStack { if importing { ProgressView().controlSize(.small) }; Text(importing ? "Reading…" : "Bring in a newer copy") }
                         .frame(minHeight: 44)
                 }
                 .disabled(importing)
-                .fileImporter(isPresented: $picking, allowedContentTypes: [.zip, .folder, .commaSeparatedText]) { load($0) }
                 Button("Remove Audible history", role: .destructive) { confirmRemove = true }
                     .frame(minHeight: 44)
                     .alert("Remove your Audible history from Tolstoy?", isPresented: $confirmRemove) {
@@ -50,13 +49,12 @@ struct AudibleSection: View {
                         .font(.subheadline).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Button { picking = true } label: {
+                Button { filePicker.pickOne([.zip, .folder, .commaSeparatedText]) { load($0) } } label: {
                     HStack { if importing { ProgressView().controlSize(.small) }; Text(importing ? "Reading…" : "Choose the file") }
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.tolstoyPrimary)
                 .disabled(importing)
-                .fileImporter(isPresented: $picking, allowedContentTypes: [.zip, .folder, .commaSeparatedText]) { load($0) }
             }
             if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.warning) }
         } header: {

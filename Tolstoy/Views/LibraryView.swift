@@ -10,6 +10,19 @@ struct LibraryView: View {
 
     /// One question for the new scanned items, with pages and price. Asked only when a key is already saved;
     /// otherwise each item's page offers to set one up. Skipped when there's an import problem to read first.
+    private func addBooks() {
+        filePicker.pick(ImportRunner.contentTypes, multiple: true) { result in
+            Task { @MainActor in
+                    let outcome = await ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
+                    shelfSuggestions.suggest(for: outcome.added.map(\.id))
+                    // One item opens straight away; several stay on the library so you can see them all.
+                    if outcome.added.count == 1, outcome.decisions.isEmpty, let only = outcome.added.first { path.append(.book(only.id)) }
+                    importNotice = outcome.notice
+                    askToConvert(outcome)
+                }
+        }
+    }
+
     private func askToConvert(_ outcome: ImportRunner.Outcome) {
         let ids = ImportRunner.needsConverting(outcome, library: library)
         if !outcome.decisions.isEmpty {
@@ -31,7 +44,7 @@ struct LibraryView: View {
     @Environment(OnDeviceQueue.self) private var onDevice
     @Environment(ShelfSuggestionQueue.self) private var shelfSuggestions
 
-    @State private var showImporter = false
+    @Environment(FilePicker.self) private var filePicker
     @State private var importNotice: ImportNotice?
     @State private var query = ""
     @Namespace private var coverZoom
@@ -94,7 +107,7 @@ struct LibraryView: View {
                     // On an empty library the center "Add a PDF" button is the only way in.
                     if Self.showsToolbarAdd(bookCount: library.shelfBooks.count) {
                         Menu {
-                            Button("Add PDFs, EPUBs or audiobooks", systemImage: "doc.badge.plus") { showImporter = true }
+                            Button("Add PDFs, EPUBs or audiobooks", systemImage: "doc.badge.plus") { addBooks() }
                             Button("New shelf", systemImage: "books.vertical") { startNewShelf() }
                             Button("Find a free book", systemImage: "magnifyingglass") { findingFree = true }
                             Button("Find missing covers", systemImage: "photo.on.rectangle") {
@@ -121,16 +134,6 @@ struct LibraryView: View {
                     }
                 }
             }
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: ImportRunner.contentTypes, allowsMultipleSelection: true) { result in
-                Task { @MainActor in
-                    let outcome = await ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
-                    shelfSuggestions.suggest(for: outcome.added.map(\.id))
-                    // One item opens straight away; several stay on the library so you can see them all.
-                    if outcome.added.count == 1, outcome.decisions.isEmpty, let only = outcome.added.first { path.append(.book(only.id)) }
-                    importNotice = outcome.notice
-                    askToConvert(outcome)
-                }
-            }
             .safeAreaInset(edge: .bottom) {
                 // The book that's loaded stays one tap away on the home screen (not while searching).
                 // Also on Lens, so the full player (timer, speed, Night Glass) is one tap away.
@@ -144,7 +147,7 @@ struct LibraryView: View {
                 FirstPageView(addBook: {
                     Task { @MainActor in
                         try? await Task.sleep(nanoseconds: 500_000_000)
-                        showImporter = true
+                        addBooks()
                     }
                 })
             }
@@ -357,7 +360,7 @@ struct LibraryView: View {
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Add a book") { showImporter = true }
+            Button("Add a book") { addBooks() }
                 .buttonStyle(.tolstoyPrimary)
                 .frame(maxWidth: 280)
                 .padding(.top, 4)
