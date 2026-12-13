@@ -193,7 +193,7 @@ struct SettingsView: View {
                             AVSpeechSynthesizer.requestPersonalVoiceAuthorization { status in
                                 Task { @MainActor in
                                     personalVoiceStatus = status
-                                    voices = VoiceList.available()
+                                    voices = VoiceList.forPicker(selected: settings.voiceIdentifier)
                                 }
                             }
                         }
@@ -258,7 +258,7 @@ struct SettingsView: View {
             .sheet(isPresented: $showReading) { ReadingControls() }
             .sheet(item: $settingUp, onDismiss: { settings.refreshKeyState() }) { ClaudeSetupView(start: $0) }
             .backupDialogs(self)
-            .onAppear { voices = VoiceList.available() }
+            .onAppear { voices = VoiceList.forPicker(selected: settings.voiceIdentifier) }
         }
     }
 
@@ -317,11 +317,22 @@ enum VoiceList {
             .sorted { a, b in
                 let ap = a.voiceTraits.contains(.isPersonalVoice), bp = b.voiceTraits.contains(.isPersonalVoice)
                 if ap != bp { return ap }
+                // The phone's own region first (British English for a UK phone), then quality.
+                let ar = a.language == language, br = b.language == language
+                if ar != br { return ar }
                 if a.quality != b.quality { return a.quality.rawValue > b.quality.rawValue }
                 return a.name < b.name
             }
         let good = all.filter { isGood($0) }
-        return good.isEmpty ? Array(all.prefix(3)) : good
+        guard good.isEmpty else { return good }
+        // None downloaded: the phone's own system voice first, then the next best.
+        var fallback = Array(all.prefix(3))
+        if let system = AVSpeechSynthesisVoice(language: language), !isNoveltyOrEloquence(system.identifier) {
+            fallback.removeAll { $0.identifier == system.identifier }
+            fallback.insert(system, at: 0)
+            fallback = Array(fallback.prefix(3))
+        }
+        return fallback
     }
 
     static func isGood(_ voice: AVSpeechSynthesisVoice) -> Bool {
@@ -333,8 +344,31 @@ enum VoiceList {
         identifier.contains("speech.synthesis.voice.") || identifier.contains(".eloquence.")
     }
 
-    /// The voice to use when none is chosen, or the chosen one has been removed: the best good one there is.
-    static func preferred() -> AVSpeechSynthesisVoice? { available().first }
+    /// The voice to use when none is chosen: the best good one there is. Worked out once and kept; refreshed when the
+    /// app comes to the front or voices are downloaded or removed.
+    @MainActor static func preferred() -> AVSpeechSynthesisVoice? {
+        if let cachedPreferred { return cachedPreferred }
+        cachedPreferred = available().first
+        return cachedPreferred
+    }
+
+    @MainActor private static var cachedPreferred: AVSpeechSynthesisVoice?
+    @MainActor static func refresh() { cachedPreferred = nil }
+
+    /// A saved choice of a novelty or Eloquence voice is cleared, so it reads "Best available". A saved basic voice is
+    /// kept and still shown, since the reader chose it.
+    @MainActor static func tidy(_ settings: AppSettings) {
+        if let id = settings.voiceIdentifier, isNoveltyOrEloquence(id) { settings.voiceIdentifier = nil }
+    }
+
+    /// The list for a picker: the good voices, plus the reader's current choice if it isn't one of them.
+    static func forPicker(selected: String?) -> [AVSpeechSynthesisVoice] {
+        var list = available()
+        if let id = selected, !list.contains(where: { $0.identifier == id }), let voice = AVSpeechSynthesisVoice(identifier: id) {
+            list.append(voice)
+        }
+        return list
+    }
 
     static func label(for voice: AVSpeechSynthesisVoice) -> String {
         if voice.voiceTraits.contains(.isPersonalVoice) { return "\(voice.name) (Personal Voice)" }

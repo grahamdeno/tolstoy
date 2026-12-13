@@ -194,7 +194,7 @@ struct VoiceSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
-            .onAppear { voices = VoiceList.available() }
+            .onAppear { voices = VoiceList.forPicker(selected: settings.voiceIdentifier) }
             .onDisappear { sampler.stopSpeaking(at: .immediate) }
         }
     }

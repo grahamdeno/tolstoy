@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 @main
@@ -43,6 +44,8 @@ struct TolstoyApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     // If iOS ran out of background time mid-page, carry on converting now the app is back.
                     if phase == .active {
+                        VoiceList.refresh()
+                        VoiceList.tidy(settings)
                         conversion.resumeIfPaused()
                         player.resumeIfWaiting()
                         backup.backUpIfDue(library: library)
@@ -57,6 +60,9 @@ struct TolstoyApp: App {
                 .environment(backup)
                 .environment(echoes)
                 .onAppear { ListeningHooks.echoes = echoes }
+                .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)) { _ in
+                    VoiceList.refresh()
+                }
                 .task { await library.fingerprintMissingBooks() }
                 .tint(Theme.accent)
         }
