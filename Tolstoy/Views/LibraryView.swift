@@ -32,8 +32,6 @@ struct LibraryView: View {
     @Environment(ShelfSuggestionQueue.self) private var shelfSuggestions
 
     @State private var showImporter = false
-    @State private var showSettings = false
-    @State private var showInsights = false
     @State private var importNotice: ImportNotice?
     @State private var query = ""
     @Namespace private var coverZoom
@@ -132,7 +130,7 @@ struct LibraryView: View {
                 PlayerView(bookID: target.id, onReadAlong: { path = [.reader(library.pairedText(forAudio: target.id) ?? target.id)] },
                            onDeleted: { homePlayer = nil }).claudeAccessGate()
             }
-            .onChange(of: opening) { _, id in
+            .onChange(of: opening, initial: true) { _, id in
                 // A widget opens its book's page.
                 if let id, library.book(id: id) != nil { path = [.book(id)] }
                 opening = nil
@@ -308,6 +306,9 @@ struct LibraryView: View {
                 .buttonStyle(.tolstoyPrimary)
                 .frame(maxWidth: 280)
                 .padding(.top, 4)
+            Button("Find a free book") { findingFree = true }
+                .buttonStyle(.tolstoySecondary)
+                .frame(maxWidth: 280)
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

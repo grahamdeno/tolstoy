@@ -7,7 +7,10 @@ struct RootTabs: View {
 
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
+    @Environment(BackupRunner.self) private var backup
+    @Environment(SpeechPlayer.self) private var player
     @State private var place: Place = .library
+    @State private var fullPlayer: BookPageView.PlayerTarget?
     @State private var opening: UUID?
     @State private var started = false
 
@@ -18,11 +21,11 @@ struct RootTabs: View {
             }
             if !library.books.isEmpty {
                 Tab("Lens", systemImage: "viewfinder", value: Place.lens) {
-                    LensView(embedded: true)
+                    LensView(embedded: true).safeAreaInset(edge: .bottom) { miniPlayer }
                 }
             }
             Tab("Notes", systemImage: "highlighter", value: Place.notes) {
-                AllNotesView()
+                AllNotesView().safeAreaInset(edge: .bottom) { miniPlayer }
             }
             Tab("Your reading", systemImage: "chart.bar", value: Place.reading) {
                 ReadingInsightsView(inTab: true).claudeAccessGate()
@@ -32,17 +35,47 @@ struct RootTabs: View {
             }
         }
         .tint(Theme.accent)
+        // Restoring replaces the whole library: nothing else can be touched until it's done.
+        .overlay {
+            if backup.isRestoring {
+                ZStack {
+                    Color.black.opacity(0.55).ignoresSafeArea()
+                    VStack(spacing: 12) {
+                        ProgressView().controlSize(.large)
+                        Text("Restoring your library…").foregroundStyle(Theme.ink)
+                    }
+                    .padding(24)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                }
+                .accessibilityAddTraits(.isModal)
+            }
+        }
+        .onChange(of: library.books.isEmpty) { _, empty in if empty, place == .lens { place = .library } }
+        .fullScreenCover(item: $fullPlayer) { target in
+            PlayerView(bookID: target.id, onReadAlong: { place = .library }, onDeleted: { fullPlayer = nil }).claudeAccessGate()
+        }
         .onAppear {
             guard !started else { return }
             started = true
             if settings.lensHome, !library.books.isEmpty { place = .lens }
         }
         .onOpenURL { url in
+            guard !backup.isRestoring else { return }
             // A widget opens its book's page, on the Library tab.
             if let id = WidgetSnapshot.bookID(from: url) {
                 place = .library
                 opening = id
             }
+        }
+    }
+}
+
+extension RootTabs {
+    /// The loaded book, one tap from the full player, on Lens and Notes as on Library.
+    @ViewBuilder
+    var miniPlayer: some View {
+        if let id = player.bookID, let book = library.book(id: id) {
+            MiniPlayer(book: book, openPlayer: { fullPlayer = .init(id: id) }, talk: {}, canTalk: false)
         }
     }
 }
