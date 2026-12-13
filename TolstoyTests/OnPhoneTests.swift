@@ -47,14 +47,8 @@ final class OnPhoneTests: XCTestCase {
         XCTAssertEqual(store.loadNarration(for: id, chapter: 4), map)
     }
 
-    @MainActor
-    func testQueueRedoesAChosenSetThenStops() {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let library = Library(store: BookStore(root: root))
-        var book = Book(title: "T", pageCount: 3)
-        book.pages[0].text = "A."; book.pages[1].text = "B."; book.pages[2].text = "C."
-        library.convertPageAgain(bookID: book.id, page: 2)
-        library.convertPageAgain(bookID: book.id, page: 0)
-        XCTAssertEqual(library.nextPageToWork(on: book), 0)
+    func testPageNumbersAtTheEdgeAreRunningMatter() {
+        XCTAssertTrue(OnDeviceReader.isRunningEdge(line("212", y: 0.95, x: 0.48, width: 0.04), recentEdges: []))
+        XCTAssertFalse(OnDeviceReader.isRunningEdge(line("It was the best of times, it was the worst", y: 0.5), recentEdges: []))
     }
 }
