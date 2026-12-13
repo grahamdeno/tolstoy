@@ -39,7 +39,7 @@ Reading text is the system serif (New York on iPhone). Controls use the system s
 ## Components
 
 - Library cards: cloth cover, or the first PDF page when it can be drawn. Title, page count, and a word for Converting or Playing. Removing a book asks again before it deletes.
-- Reader: serif paragraphs, generous side margins, the current passage filled and marked with a bar. Double-tap, the menu, and the VoiceOver action "Listen from here" all start playback.
+- Reader: serif paragraphs, generous side margins, the current passage filled and marked with a bar. Tapping a word starts playback at that word; double-tap, the menu, and the VoiceOver action "Listen from here" start it at the paragraph (VoiceOver has no word-level start, and activating a paragraph listens from its start).
 - Listening bar: page progress, previous page, play or pause, next page, speed. Targets are at least 44 by 44 points. The row wraps when text is large.
 - Empty library: a small shelf, the words "No books yet", and "Add a PDF".
 

@@ -34,6 +34,10 @@ final class SpeechPlayer: NSObject {
     @ObservationIgnored private var pausingForTimer = false
 
     private let synthesizer = AVSpeechSynthesizer()
+    /// A tapped word to start from: the next time this paragraph is spoken, speech begins at this character offset.
+    @ObservationIgnored private var startOffset: (position: ReadingPosition, offset: Int)?
+    /// How far into the paragraph the current utterance begins, so read-along word marks line up with the paragraph.
+    @ObservationIgnored private var spokenOffset = 0
 
     // Narrator: an audiobook's own recording, played instead of the Apple voice.
     @ObservationIgnored fileprivate var narrator: AVPlayer?
@@ -129,6 +133,14 @@ final class SpeechPlayer: NSObject {
         library.markOpened(bookID)
         if let text = library.pairedText(forAudio: bookID) { library.markOpened(text) }
         startNarrator(bookID: bookID, at: seconds)
+    }
+
+    /// Plays from a word the reader tapped: its paragraph, starting at that character offset.
+    func play(bookID: UUID, from position: ReadingPosition, atCharacter offset: Int) {
+        startOffset = offset > 0 ? (position, offset) : nil
+        // Used at once or not at all: never left over for another book or a later play.
+        defer { startOffset = nil }
+        play(bookID: bookID, from: position)
     }
 
     func pause() {
@@ -442,6 +454,14 @@ final class SpeechPlayer: NSObject {
                 }
                 position = ReadingPosition(page: page, chunk: chunk)
                 library.setPosition(bookID: bookID, position: position)
+                // A tapped word: speak this paragraph from that word, and mark words against the whole paragraph.
+                if let start = startOffset, start.position == position, spoken == chunks[chunk],
+                   let tail = Self.tail(of: spoken, from: start.offset) {
+                    startOffset = nil
+                    speak(tail.text, within: spoken, offset: tail.offset)
+                    return
+                }
+                startOffset = nil
                 speak(spoken)
                 return
             }
@@ -458,7 +478,24 @@ final class SpeechPlayer: NSObject {
         return "Figure. \(figure.caption)"
     }
 
-    private func speak(_ text: String) {
+    /// The paragraph from the start of the word at (or just before) a character offset. Nil when there's nothing left.
+    nonisolated static func tail(of text: String, from offset: Int) -> (text: String, offset: Int)? {
+        let ns = text as NSString
+        guard offset > 0, offset < ns.length else { return nil }
+        // Walk back over whole characters (emoji and other surrogate pairs stay whole) to the start of the word.
+        var start = ns.rangeOfComposedCharacterSequence(at: offset).location
+        while start > 0 {
+            let previous = ns.rangeOfComposedCharacterSequence(at: start - 1)
+            let character = ns.substring(with: previous)
+            if character.unicodeScalars.allSatisfy(CharacterSet.whitespacesAndNewlines.contains) { break }
+            start = previous.location
+        }
+        let rest = ns.substring(from: start)
+        guard !rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return start == 0 ? nil : (rest, start)
+    }
+
+    private func speak(_ text: String, within paragraph: String? = nil, offset: Int = 0) {
         let utterance = AVSpeechUtterance(string: text)
         utterance.rate = settings.speechRate
         utterance.postUtteranceDelay = 0.25
@@ -469,7 +506,8 @@ final class SpeechPlayer: NSObject {
             utterance.voice = AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
         }
         currentUtterance = utterance
-        spokenText = text
+        spokenText = paragraph ?? text
+        spokenOffset = offset
         spokenRange = nil
         isPlaying = true
         if speakingSince == nil { speakingSince = Date() }
@@ -558,7 +596,7 @@ final class SpeechPlayer: NSObject {
 
     fileprivate func willSpeak(_ range: NSRange, of utterance: AVSpeechUtterance) {
         guard utterance === currentUtterance else { return }
-        spokenRange = range
+        spokenRange = NSRange(location: range.location + spokenOffset, length: range.length)
     }
 
     // MARK: Audio session and lock screen

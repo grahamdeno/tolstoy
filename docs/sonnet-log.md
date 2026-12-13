@@ -22,3 +22,4 @@
 | 2026-12-12 | v0.15.0 audiobooks, pairing, duplicates, backup, home, glass sheets | Opus | Fable | #18 | 22 new tests; CI pending | Fable review: 5 must-fix and most should-fix fixed |
 | 2026-12-12 | v0.16.0 audiobooks in several files (zip, folder, picked together) | Opus | Fable | #19 | 9 new tests; CI pending | Fable review: 1 must-fix (disc order), 8 should-fix, fixed |
 | 2026-12-12 | v0.17.0 CarPlay | Opus | Fable | #21 | 1 new test; CI pending | Fable review: 1 must-fix (car text), 6 should-fix, fixed |
+| 2026-12-12 | v0.18.0 tap a word to listen from it | Opus | Fable | #22 | 2 new tests; CI pending | Fable review: 1 must-fix (VoiceOver activation), fixed |

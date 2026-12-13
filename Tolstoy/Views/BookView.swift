@@ -293,6 +293,7 @@ struct BookView: View {
                             bookTitle: book.title,
                             style: style,
                             listen: { player.play(bookID: bookID, from: here) },
+                            listenFromWord: { offset in player.play(bookID: bookID, from: here, atCharacter: offset) },
                             ask: { chatOpen = ChatOpening(position: here, quote: chunk) },
                             highlight: { library.toggleHighlight(bookID: bookID, at: here, text: chunk) }
                         )
@@ -378,10 +379,13 @@ private struct ParagraphRow: View {
     var bookTitle = ""
     let style: ReaderStyle
     let listen: () -> Void
+    /// Tap a word: listen from that word (a character offset into `text`).
+    var listenFromWord: (Int) -> Void = { _ in }
     var ask: () -> Void = {}
     var highlight: () -> Void = {}
 
     @Environment(SpeechPlayer.self) private var player
+    @State private var width: CGFloat = 0
 
     /// The word being spoken, for read-along. Read here, not by the page, so only this row redraws word by word.
     private var spokenRange: NSRange? {
@@ -422,8 +426,16 @@ private struct ParagraphRow: View {
                         .accessibilityHidden(true)
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .contentShape(Rectangle())
             .onTapGesture(count: 2, perform: listen)
+            .onTapGesture { location in
+                // Inside the text's padding: find the word under the finger and listen from it.
+                let point = CGPoint(x: location.x - 12, y: location.y - 10)
+                let offset = WordHit.characterIndex(in: text, at: point, width: width - 16,
+                                                    fontSize: style.fontSize, weight: style.weight, lineSpacing: style.lineSpacing)
+                if let offset { listenFromWord(offset) } else { listen() }
+            }
             .contextMenu {
                 Button(action: listen) {
                     Label("Listen from here", systemImage: "play.fill")
@@ -439,6 +451,8 @@ private struct ParagraphRow: View {
                     Label("Share as a quote card", systemImage: "square.and.arrow.up")
                 }
             }
+            // VoiceOver, Switch Control and Voice Control activate at the row's centre; listen from the paragraph's start.
+            .accessibilityAction { listen() }
             .accessibilityAction(named: "Ask about this passage", ask)
             .accessibilityAction(named: isHighlighted ? "Remove highlight" : "Highlight", highlight)
             .accessibilityLabel((isCurrent ? "Listening. " : "") + (isHighlighted ? "Highlighted. " : "") + text)
@@ -601,4 +615,44 @@ struct ChatOpening: Identifiable {
     let position: ReadingPosition
     let quote: String?
     var persona: ChatPersona = .author
+}
+
+/// Finds the character under a tap in a reading paragraph by laying the text out the same way SwiftUI draws it
+/// (serif system font, the reader's size, weight and line spacing, the row's width).
+enum WordHit {
+    static func characterIndex(in text: String, at point: CGPoint, width: CGFloat, fontSize: CGFloat,
+                               weight: Font.Weight, lineSpacing: CGFloat) -> Int? {
+        guard width > 20, !text.isEmpty else { return nil }
+        // A tap in the margin beside a line counts as that line's edge.
+        let point = CGPoint(x: min(max(point.x, 0), width), y: max(point.y, 0))
+        var font = UIFont.systemFont(ofSize: fontSize, weight: uiWeight(weight))
+        if let serif = font.fontDescriptor.withDesign(.serif) { font = UIFont(descriptor: serif, size: fontSize) }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = lineSpacing
+        let storage = NSTextStorage(string: text, attributes: [.font: font, .paragraphStyle: paragraph])
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+        let used = layout.usedRect(for: container)
+        guard point.y <= used.maxY + lineSpacing else { return nil }
+        var fraction: CGFloat = 0
+        let index = layout.characterIndex(for: point, in: container, fractionOfDistanceBetweenInsertionPoints: &fraction)
+        return index < (text as NSString).length ? index : nil
+    }
+
+    private static func uiWeight(_ weight: Font.Weight) -> UIFont.Weight {
+        switch weight {
+        case .ultraLight: return .ultraLight
+        case .thin: return .thin
+        case .light: return .light
+        case .medium: return .medium
+        case .semibold: return .semibold
+        case .bold: return .bold
+        case .heavy: return .heavy
+        case .black: return .black
+        default: return .regular
+        }
+    }
 }
