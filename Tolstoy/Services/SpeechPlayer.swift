@@ -428,7 +428,10 @@ final class SpeechPlayer: NSObject {
     // MARK: Time spent listening
 
     private func accountListening() {
-        if let since = speakingSince { library.logListening(seconds: Date().timeIntervalSince(since)) }
+        if let since = speakingSince {
+            library.logListening(seconds: Date().timeIntervalSince(since))
+            if let bookID { library.recordSitting(bookID: bookID, start: since, end: Date(), at: position) }
+        }
         speakingSince = isPlaying ? Date() : nil
     }
 

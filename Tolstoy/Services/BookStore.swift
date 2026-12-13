@@ -341,6 +341,36 @@ struct BookStore {
     func notesURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("notes.json") }
     func recapURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("recap.json") }
     func moodURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("mood.json") }
+    func sittingsURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("sittings.json") }
+    func boundURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("bound.json") }
+
+    /// Strata's sittings. A damaged file is set aside (never deleted) and the list starts empty.
+    func loadSittings(for id: UUID) -> [Sitting] {
+        let url = sittingsURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        if let list = try? decoder.decode([Sitting].self, from: data) { return list }
+        try? FileManager.default.moveItem(at: url, to: folder(for: id).appendingPathComponent("sittings.damaged-\(UUID().uuidString.prefix(8)).json"))
+        return []
+    }
+
+    func saveSittings(_ list: [Sitting], for id: UUID) throws {
+        guard FileManager.default.fileExists(atPath: folder(for: id).path) else { return }
+        try encoder.encode(list).write(to: sittingsURL(for: id), options: [.atomic])
+    }
+
+    /// Bound: the reader's line for next time, and whether the share card hides dates.
+    func loadBound(for id: UUID) -> BoundNote? {
+        let url = boundURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        if let note = try? decoder.decode(BoundNote.self, from: data) { return note }
+        try? FileManager.default.moveItem(at: url, to: folder(for: id).appendingPathComponent("bound.damaged-\(UUID().uuidString.prefix(8)).json"))
+        return nil
+    }
+
+    func saveBound(_ note: BoundNote, for id: UUID) throws {
+        guard FileManager.default.fileExists(atPath: folder(for: id).path) else { return }
+        try encoder.encode(note).write(to: boundURL(for: id), options: [.atomic])
+    }
 
     /// Atmosphere's mood scores, or nil. A damaged file is set aside (never deleted) and worked out again.
     func loadMood(for id: UUID) -> BookMood? {

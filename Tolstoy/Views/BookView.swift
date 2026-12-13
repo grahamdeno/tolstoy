@@ -322,7 +322,9 @@ struct BookView: View {
     private func logReading() {
         defer { readingSince = nil }
         guard let since = readingSince else { return }
-        library.logReading(seconds: min(Date().timeIntervalSince(since), 2 * 3600))
+        let end = min(Date(), since.addingTimeInterval(2 * 3600))
+        library.logReading(seconds: end.timeIntervalSince(since))
+        if let book = library.book(id: bookID) { library.recordSitting(bookID: bookID, start: since, end: end, at: book.position) }
     }
 
     private func startReadingClock() {

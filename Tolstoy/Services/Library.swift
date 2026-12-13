@@ -693,6 +693,38 @@ final class Library {
         try? store.saveStorySoFar(recap, for: bookID)
     }
 
+    // MARK: Strata and Bound
+
+    @ObservationIgnored private var sittingCache: [UUID: [Sitting]] = [:]
+    private(set) var sittingsVersion = 0
+
+    func sittings(for bookID: UUID) -> [Sitting] {
+        _ = sittingsVersion
+        if let cached = sittingCache[bookID] { return cached }
+        let loaded = store.loadSittings(for: bookID)
+        sittingCache[bookID] = loaded
+        return loaded
+    }
+
+    /// A stretch of listening or reading, joined onto the last sitting if it was less than ten minutes ago.
+    func recordSitting(bookID: UUID, start: Date, end: Date, at position: ReadingPosition) {
+        guard book(id: bookID) != nil else { return }
+        let updated = SittingLog.adding(sittings(for: bookID), start: start, end: end, to: position)
+        sittingCache[bookID] = updated
+        try? store.saveSittings(updated, for: bookID)
+        sittingsVersion += 1
+    }
+
+    func bound(for bookID: UUID) -> BoundNote {
+        _ = sittingsVersion
+        return store.loadBound(for: bookID) ?? BoundNote()
+    }
+
+    func saveBound(_ note: BoundNote, for bookID: UUID) {
+        try? store.saveBound(note, for: bookID)
+        sittingsVersion += 1
+    }
+
     // MARK: Reading activity
 
     func logListening(seconds: Double, at date: Date = Date()) {
