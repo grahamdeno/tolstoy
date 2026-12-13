@@ -96,7 +96,7 @@ struct LibraryView: View {
                             Button("Find a free book", systemImage: "magnifyingglass") { findingFree = true }
                             Button("Find missing covers", systemImage: "photo.on.rectangle") {
                                 // Taken once, so keeping one skips none.
-                                coverQueue = CoverQueue(bookIDs: library.booksLackingCovers.map(\.id))
+                                Task { coverQueue = CoverQueue(bookIDs: await library.findBooksLackingCovers()) }
                             }
                         } label: {
                             Image(systemName: "plus")

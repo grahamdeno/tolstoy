@@ -12,13 +12,19 @@ struct CoverPickerSheet: View {
     @State private var searching = false
     @State private var saving: URL?
     @State private var kept = 0
+    /// "Use the best match for all": the top result for each remaining book, one after another.
+    @State private var auto: Task<Void, Never>?
+    @State private var autoDone = 0
+    @State private var autoMissed = 0
 
     private var bookID: UUID? { bookIDs.indices.contains(index) ? bookIDs[index] : nil }
 
     var body: some View {
         NavigationStack {
             Group {
-                if let id = bookID, let book = library.book(id: id) {
+                if auto != nil {
+                    autoProgress
+                } else if let id = bookID, let book = library.book(id: id) {
                     page(book)
                 } else {
                     VStack(spacing: 12) {
@@ -26,6 +32,15 @@ struct CoverPickerSheet: View {
                         Text(bookIDs.isEmpty ? "Every book already has a cover."
                              : kept == 0 ? "No covers kept." : "Kept \(Plural.count(kept, "cover", "covers")).")
                             .font(.headline).foregroundStyle(Theme.ink)
+                        if autoMissed > 0 {
+                            Text("No cover found for \(Plural.count(autoMissed, "book", "books")).")
+                                .foregroundStyle(Theme.secondary)
+                        }
+                        if autoDone > 0 {
+                            Text("To change one, open the book's menu and choose Find a different cover.")
+                                .font(.footnote).foregroundStyle(Theme.secondary)
+                                .multilineTextAlignment(.center).padding(.horizontal, 24)
+                        }
                         Button("Done") { dismiss() }.buttonStyle(.tolstoyPrimary).frame(maxWidth: 240)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -35,7 +50,9 @@ struct CoverPickerSheet: View {
             .navigationTitle(bookIDs.count > 1 ? "Find covers" : "Find a cover")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .task(id: index) { await search() }
+            .task(id: index) { if auto == nil { await search() } }
+            .onDisappear { auto?.cancel(); UIApplication.shared.isIdleTimerDisabled = false }
+            .interactiveDismissDisabled(auto != nil)
         }
     }
 
@@ -44,6 +61,9 @@ struct CoverPickerSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 if bookIDs.count > 1 {
                     Text("\(index + 1) of \(bookIDs.count)").font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary)
+                    Button("Use the best match for all \(bookIDs.count - index)") { startAuto() }
+                        .buttonStyle(.tolstoySecondary)
+                        .accessibilityHint("Keeps the first cover found for each remaining book. You can change any of them later.")
                 }
                 Text(book.title).font(.system(.title2, design: .serif).weight(.semibold)).foregroundStyle(Theme.ink)
                 if let author = library.author(of: book.id) {
@@ -87,6 +107,56 @@ struct CoverPickerSheet: View {
             }
             .padding(20)
         }
+    }
+
+    private var autoProgress: some View {
+        VStack(spacing: 14) {
+            ProgressView(value: Double(autoDone), total: Double(max(1, bookIDs.count - index)))
+                .frame(maxWidth: 260)
+            Text("Finding covers, \(autoDone) of \(bookIDs.count - index)")
+                .font(.headline).foregroundStyle(Theme.ink)
+            Text("Kept \(Plural.count(kept, "cover", "covers")) so far. Keep this screen open.")
+                .foregroundStyle(Theme.secondary)
+            Button("Stop") { stopAuto() }.buttonStyle(.tolstoySecondary).frame(maxWidth: 240)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func startAuto() {
+        let start = index
+        let remaining = Array(bookIDs[start...])
+        autoDone = 0
+        autoMissed = 0
+        UIApplication.shared.isIdleTimerDisabled = true
+        auto = Task {
+            for id in remaining {
+                if Task.isCancelled { break }
+                if let book = library.book(id: id) {
+                    let found = await CoverFinder.search(title: book.title, author: library.author(of: id),
+                                                         audiobook: library.isAudio(id))
+                    var saved = false
+                    for c in found {   // best first; the next one if a picture won't load
+                        if Task.isCancelled { break }
+                        if let jpeg = await CoverFinder.download(c), (try? library.saveFoundCover(jpeg, for: id)) != nil {
+                            saved = true
+                            break
+                        }
+                    }
+                    if saved { kept += 1 } else if !Task.isCancelled { autoMissed += 1 }
+                }
+                if !Task.isCancelled { autoDone += 1 }
+            }
+            index = start + autoDone
+            if autoDone == remaining.count { index = bookIDs.count }
+            UIApplication.shared.isIdleTimerDisabled = false
+            if kept > 0 { Haptics.success() }
+            auto = nil
+        }
+    }
+
+    private func stopAuto() {
+        auto?.cancel()
     }
 
     private func search() async {

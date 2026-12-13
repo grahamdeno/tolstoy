@@ -79,6 +79,7 @@ final class Library {
         audibleStore = nil
         audibleLoaded = false
         notesByBook = [:]
+        coverless = [:]
         logs = [:]
         chapterMaps = [:]
         headingCache = [:]
@@ -1001,24 +1002,32 @@ final class Library {
     /// one that's really an EPUB or audiobook). Exactly when BookCover falls back to cloth.
     func lacksCover(_ bookID: UUID) -> Bool {
         if let known = coverless[bookID] { return known }
-        let folder = store.folder(for: bookID)
-        let fm = FileManager.default
-        var lacks = true
-        for name in ["found-cover.jpg", "cover.jpg"] where fm.fileExists(atPath: folder.appendingPathComponent(name).path) {
-            lacks = UIImage(contentsOfFile: folder.appendingPathComponent(name).path) == nil
-            if !lacks { break }
-        }
-        if lacks {
-            let pdf = folder.appendingPathComponent("source.pdf")
-            if fm.fileExists(atPath: pdf.path), let doc = PDFDocument(url: pdf), !doc.isLocked, doc.pageCount > 0 { lacks = false }
-        }
+        let lacks = Self.drawsCloth(folder: store.folder(for: bookID))
         coverless[bookID] = lacks
         return lacks
+    }
+
+    /// The same steps as ThumbnailCache.image(for:), in the same order: a chosen cover, then the PDF's first page
+    /// when there is a PDF, otherwise the book's own cover picture.
+    nonisolated static func drawsCloth(folder: URL) -> Bool {
+        if UIImage(contentsOfFile: folder.appendingPathComponent("found-cover.jpg").path) != nil { return false }
+        let pdf = folder.appendingPathComponent("source.pdf")
+        if FileManager.default.fileExists(atPath: pdf.path) { return PDFDocument(url: pdf)?.page(at: 0) == nil }
+        return UIImage(contentsOfFile: folder.appendingPathComponent("cover.jpg").path) == nil
+    }
+
+    /// Every book showing a cloth cover, checked fresh and off the main thread (opening hundreds of PDFs takes a while).
+    func findBooksLackingCovers() async -> [UUID] {
+        let folders = books.map { ($0.id, store.folder(for: $0.id)) }
+        let checked = await Task.detached(priority: .userInitiated) {
+            folders.map { ($0.0, Library.drawsCloth(folder: $0.1)) }
+        }.value
+        for (id, lacks) in checked { coverless[id] = lacks }
+        return checked.filter(\.1).map(\.0)
     }
     /// Remembered for the session (opening each PDF is slow); forgotten when a cover is chosen or removed.
     @ObservationIgnored private var coverless: [UUID: Bool] = [:]
 
-    var booksLackingCovers: [Book] { books.filter { lacksCover($0.id) } }
 
     /// Keeps the cover the reader chose (`found-cover.jpg`, shown before any other picture).
     func saveFoundCover(_ jpeg: Data, for bookID: UUID) throws {
