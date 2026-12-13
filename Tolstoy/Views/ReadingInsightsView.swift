@@ -189,7 +189,7 @@ private struct ReaderProfileCard: View {
                     .font(.footnote)
                     .foregroundStyle(Theme.secondary)
             } else {
-                Text("Claude can write a short profile of you as a reader from your reading totals and your library, with what to pick up next from your Want to read list.")
+                Text("Claude can write a short profile of you as a reader from your reading totals and your library, with what to pick up next from your reading order.")
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -355,7 +355,7 @@ private struct StatsSections: View {
             if makeup.converted + makeup.notConverted > 0 {
                 LabeledContent("Scans converted", value: "\(makeup.converted) of \(makeup.converted + makeup.notConverted)")
             }
-            LabeledContent("Want to read", value: "\(makeup.wanted)")
+            LabeledContent("Not finished", value: "\(makeup.wanted)")
             LabeledContent("Usual speed", value: AppSettings.speedLabel(settings.speedMultiplier))
             if !shelves.isEmpty {
                 Chart(shelves) { shelf in

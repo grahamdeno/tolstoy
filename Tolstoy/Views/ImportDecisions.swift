@@ -130,7 +130,7 @@ struct ImportDecisionsView: View {
         }
         var also: [String] = []
         if let shelf = library.shelf(containing: bookID) { also.append("its place on \(shelf.name)") }
-        if library.isWanted(bookID) { also.append("its place in Want to read") }
+        if library.isWanted(bookID) { also.append("its place in your reading order") }
         if library.isFinished(bookID) { also.append("being marked finished") }
         if library.partner(of: bookID) != nil { also.append("its pairing") }
         let alsoText = also.isEmpty ? "" : " It also loses " + join(also) + "."

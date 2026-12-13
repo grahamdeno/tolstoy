@@ -149,7 +149,7 @@ enum CarPlayLists {
         let all = listenable.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
         return [
             List(title: "Continue", systemImage: "play.circle", emptyText: "Nothing in progress.", books: inProgress),
-            List(title: "Up next", systemImage: "bookmark", emptyText: "Your Want to read list is empty.", books: upNext),
+            List(title: "Up next", systemImage: "bookmark", emptyText: "Nothing left unfinished.", books: upNext),
             List(title: "Audiobooks", systemImage: "headphones", emptyText: "No audiobooks yet.", books: audiobooks),
             List(title: "Library", systemImage: "books.vertical", emptyText: "Your library is empty.", books: all),
         ]

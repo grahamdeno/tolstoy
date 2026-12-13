@@ -34,6 +34,7 @@ extension PlayerSheet {
         case .find: FindInBookSheet(bookID: bookID)
         case .rank: WantRankView(bookID: bookID)
         case .pair: PairPickerView(bookID: bookID)
+        case .cover: CoverPickerSheet(bookIDs: [bookID])
         }
     }
 }
@@ -73,13 +74,12 @@ struct BookMoreItems: View {
             } label: {
                 Label("Move to shelf", systemImage: "books.vertical")
             }
-            if library.isWanted(bookID) {
-                if library.wantAbove(bookID) != nil {
-                    Button("Rank in Want to read", systemImage: "arrow.up.arrow.down") { open(.rank) }
-                }
-                Button("Remove from Want to read", systemImage: "bookmark.slash") { library.toggleWant(bookID) }
-            } else {
-                Button("Add to Want to read", systemImage: "bookmark") { library.toggleWant(bookID) }
+            if library.isWanted(bookID), library.wantAbove(bookID) != nil {
+                Button("Read next", systemImage: "arrow.up.to.line") { library.moveWantToTop(bookID) }
+            }
+            Button(library.lacksCover(bookID) ? "Find a cover" : "Find a different cover", systemImage: "photo") { open(.cover) }
+            if library.hasFoundCover(bookID) {
+                Button("Use the book's own cover", systemImage: "arrow.uturn.backward") { library.removeFoundCover(for: bookID) }
             }
             let other: LibraryKind = library.kind(of: book) == .book ? .document : .book
             Button("Mark as \(other.title.lowercased())", systemImage: other.systemImage) { library.setKind(other, for: bookID) }
@@ -201,7 +201,7 @@ struct DetailsSheet: View {
                         LabeledContent("Shelf", value: library.shelf(containing: bookID)?.name ?? "None")
                         LabeledContent("Added", value: book.createdAt.formatted(date: .abbreviated, time: .omitted))
                         LabeledContent("From", value: library.isEPUB(bookID) ? "EPUB" : "Scanned PDF")
-                        LabeledContent("Want to read", value: library.wantRank(bookID).map { "Number \($0)" } ?? "Not on the list")
+                        LabeledContent("Reading order", value: library.wantRank(bookID).map { "Number \($0)" } ?? "Finished")
                         LabeledContent("Finished", value: library.isFinished(bookID) ? "Yes" : "Not yet")
                         LabeledContent("Notes", value: "\(library.notes(for: bookID).count)")
                     }

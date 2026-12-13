@@ -661,6 +661,7 @@ enum PrivacyPoints {
         "Sorting shelves sends titles and short openings. Story so far sends only the pages you've reached. Finding chapters with Claude, if you ask, sends the first words of each page.",
         "Your reader profile, only when you ask, sends time totals and your books' titles and shelves, never their text or your notes.",
         "Finding a free edition sends only the words in the search box to Project Gutenberg and LibriVox.",
+        "Finding a cover, when you ask, sends only the book's title and author to Open Library and Apple Books.",
         "Following a narrator on the page, mood colours, Echoes and Undertone all work on your iPhone.",
         "Your books, text, highlights, listening and reading time stay on this iPhone (and in your iPhone's own backup if iCloud Backup is on). Backups go only to the folder you choose.",
     ]

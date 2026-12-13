@@ -13,24 +13,21 @@ struct WantListView: View {
         let books = self.books
         List {
             if books.isEmpty {
-                EmptyLine(text: "Books you want to read next gather here, in your order. Long-press a cover and choose Want to read.")
+                EmptyLine(text: "Every book you haven't finished appears here, in the order you choose.")
             } else {
                 Section {
                     ForEach(Array(books.enumerated()), id: \.element.id) { index, book in
                         row(book, place: index + 1, count: books.count)
                     }
                     .onMove { library.moveWants(fromOffsets: $0, toOffset: $1); Haptics.tap(.rigid) }
-                    .onDelete { offsets in
-                        for i in offsets { library.toggleWant(books[i].id) }
-                    }
                 } footer: {
-                    Text("Hold a book and drag it to change the order. Swipe left to take it off the list.")
+                    Text("Every book you haven't finished, in the order you'll read them. Hold a book and drag it to a new place. Finished books leave the list; new books join below the ones you've placed.")
                 }
             }
         }
         .scrollContentBackground(.hidden)
         .background(Theme.ground)
-        .navigationTitle("Want to read")
+        .navigationTitle("Reading order")
         .navigationBarTitleDisplayMode(.inline)
         .task { library.findAuthors() }
         .alert("Who wrote it?", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
@@ -83,7 +80,7 @@ struct WantListView: View {
         .frame(minHeight: 64)
         .contentShape(Rectangle())
         .contextMenu {
-            Button("Move to top", systemImage: "arrow.up.to.line") { library.moveWantToTop(book.id) }
+            Button("Read next", systemImage: "arrow.up.to.line") { library.moveWantToTop(book.id) }
             Button(author == nil ? "Add author" : "Change author", systemImage: "person") { typed = author ?? ""; naming = book }
         }
         .accessibilityElement(children: .combine)

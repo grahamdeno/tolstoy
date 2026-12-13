@@ -35,4 +35,12 @@ final class BookFinderTests: XCTestCase {
         XCTAssertEqual(FileNames.safe("War & Peace: Vol. 1"), "War  Peace Vol. 1")
         XCTAssertEqual(FileNames.safe("///"), "Book")
     }
+
+    func testCoverPicturesOnlyFromTheirOwnServers() {
+        XCTAssertTrue(CoverFinder.isAllowedImage(URL(string: "https://covers.openlibrary.org/b/id/12-L.jpg")))
+        XCTAssertTrue(CoverFinder.isAllowedImage(URL(string: "https://ia800100.us.archive.org/view/12-L.jpg")))
+        XCTAssertTrue(CoverFinder.isAllowedImage(URL(string: "https://is1-ssl.mzstatic.com/image/thumb/a/600x600bb.jpg")))
+        XCTAssertFalse(CoverFinder.isAllowedImage(URL(string: "http://covers.openlibrary.org/b/id/12-L.jpg")))
+        XCTAssertFalse(CoverFinder.isAllowedImage(URL(string: "https://mzstatic.com.evil.example/x.jpg")))
+    }
 }
