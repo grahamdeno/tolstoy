@@ -264,10 +264,10 @@ struct MoodWave: View {
                 heard.stroke(path, with: shading, style: style)
             }
             // The thumb sits on the line: the wave's height at the place.
+            guard thumb else { return }
             let t = Double(levels.count - 1) * min(max(played, 0), 1)
             let i = min(Int(t), levels.count - 2)
             let v = levels[i] + (levels[i + 1] - levels[i]) * (t - Double(i))
-            guard thumb else { return }
             let thumbX = min(max(x, 11), size.width - 11)
             let thumb = CGRect(x: thumbX - 11, y: mid - CGFloat(v) * amp - 11, width: 22, height: 22)
             context.fill(Path(ellipseIn: thumb), with: .color(.white))

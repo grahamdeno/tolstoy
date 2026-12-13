@@ -123,8 +123,13 @@ struct BoundFace: View {
         // and the ribbon hangs out below, as a real bound book's would.
         ZStack(alignment: .topTrailing) {
             ZStack(alignment: .topLeading) {
-                StrataView(sittings: sittings, progress: 1)
+                StrataView(sittings: sittings, progress: 1, bare: true)
                     .allowsHitTesting(false)
+                // Dark at the top and bottom, where the words sit, so white text reads over any time of day.
+                LinearGradient(stops: [.init(color: .black.opacity(0.6), location: 0), .init(color: .black.opacity(0.5), location: 0.3),
+                                       .init(color: .clear, location: 0.45), .init(color: .clear, location: 0.72),
+                                       .init(color: .black.opacity(0.6), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
                 if !mood.isEmpty {
                     MoodWave(scores: mood, played: 1, points: 7, thumb: false)
                         .frame(height: 70)
@@ -136,8 +141,10 @@ struct BoundFace: View {
                     Text(book.title)
                         .font(.system(.title2, design: .serif).weight(.semibold))
                         .lineLimit(3)
-                    Text("bound from \(sittings.count) \(sittings.count == 1 ? "sitting" : "sittings")")
-                        .font(.footnote.weight(.medium))
+                    if !sittings.isEmpty {
+                        Text("bound from \(sittings.count) \(sittings.count == 1 ? "sitting" : "sittings")")
+                            .font(.footnote.weight(.medium))
+                    }
                     Spacer()
                     HStack {
                         Text(ListeningTime.label(total)).monospacedDigit()
@@ -161,7 +168,7 @@ struct BoundFace: View {
                 .offset(y: -10)
                 .accessibilityHidden(true)
         }
-        .frame(height: 340)
+        .frame(height: 340, alignment: .top)
         .padding(.horizontal, 30)
         .padding(.bottom, 40)
         .accessibilityElement(children: .combine)
