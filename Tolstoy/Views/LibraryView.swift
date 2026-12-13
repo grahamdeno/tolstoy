@@ -46,10 +46,12 @@ struct LibraryView: View {
     /// Lens has its own tab now; the library is always the library.
     private var lensShowing: Bool { false }
     @State private var findingFree = false
-    @State private var findingCovers = false
     @State private var askTidy = false
     @State private var noDuplicates = false
-    @State private var coverQueue: [UUID] = []
+    /// The books to find covers for, taken when the menu item is tapped. Opening the sheet from this value
+    /// (not a separate flag) means the sheet always gets the list just made, never an older empty one.
+    @State private var coverQueue: CoverQueue?
+    struct CoverQueue: Identifiable { let id = UUID(); let bookIDs: [UUID] }
     /// A book to open, from a widget link handled by the tabs.
     @Binding var opening: UUID?
     @State private var dialogs = LibraryDialogState()
@@ -93,8 +95,8 @@ struct LibraryView: View {
                             Button("New shelf", systemImage: "books.vertical") { startNewShelf() }
                             Button("Find a free book", systemImage: "magnifyingglass") { findingFree = true }
                             Button("Find missing covers", systemImage: "photo.on.rectangle") {
-                                coverQueue = library.booksLackingCovers.map(\.id)   // taken once, so keeping one skips none
-                                findingCovers = true
+                                // Taken once, so keeping one skips none.
+                                coverQueue = CoverQueue(bookIDs: library.booksLackingCovers.map(\.id))
                             }
                         } label: {
                             Image(systemName: "plus")
@@ -158,7 +160,7 @@ struct LibraryView: View {
                 Text("Finding duplicates happens on your iPhone. Re-sorting sends the titles and short openings of up to 200 books to Anthropic (a few cents), and suggests only moves; you accept or decline each shelf.")
             }
             .alert("No duplicates found", isPresented: $noDuplicates) { Button("OK", role: .cancel) {} }
-            .sheet(isPresented: $findingCovers) { CoverPickerSheet(bookIDs: coverQueue) }
+            .sheet(item: $coverQueue) { CoverPickerSheet(bookIDs: $0.bookIDs) }
             .importNoticeAlert($importNotice)
             .libraryDialogs($dialogs)
         }
