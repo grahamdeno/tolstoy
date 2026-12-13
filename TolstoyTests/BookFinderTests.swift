@@ -48,9 +48,7 @@ final class BookFinderTests: XCTestCase {
         let reply = "Here: {\"offers\":[{\"store\":\"LibriVox\",\"kind\":\"audiobook\",\"price\":\"Free\",\"drmFree\":true,\"url\":\"https://librivox.org/anna\"}," +
             "{\"store\":\"Libro.fm\",\"url\":\"https://libro.fm/x\"},{\"store\":\"Bad\",\"url\":\"http://x\"},{\"nostore\":1}]}"
         let offers = CopyFinder.parse(reply)
-        XCTAssertEqual(offers.map(\.store), ["LibriVox", "Libro.fm"])
-        XCTAssertEqual(offers[1].price, "Check")
-        XCTAssertFalse(offers[1].drmFree)
+        XCTAssertEqual(offers.map(\.store), ["LibriVox"], "copy-protected or unflagged offers are left out")
         XCTAssertEqual(offers[0].host, "librivox.org")
     }
 }

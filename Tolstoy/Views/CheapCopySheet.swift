@@ -36,11 +36,11 @@ struct CheapCopySheet: View {
                     .buttonStyle(.tolstoyPrimary)
                     .disabled(searching)
                 } footer: {
-                    Text("Sends the title, author and what you're looking for to Anthropic; Claude then searches the web for them (a few cents). Results are links: check the price and the site before buying.")
+                    Text("Only copies without copy protection, which you can download and play in Tolstoy: public-domain recordings and DRM-free stores. Sends the title, author and what you're looking for to Anthropic; Claude then searches the web for them (a few cents). Results are links: check the price and the site before buying.")
                 }
                 if let problem { Label(problem, systemImage: "exclamationmark.circle").foregroundStyle(Theme.warning) }
                 if searched, offers.isEmpty, problem == nil, !searching {
-                    Text("Nothing found. Try Ebook or Both, or Find a free edition for classics.").foregroundStyle(Theme.secondary)
+                    Text("No copy that plays in Tolstoy was found. Try Ebook or Both. Most new audiobooks are sold only with copy protection.").foregroundStyle(Theme.secondary)
                 }
                 ForEach(offers) { offer in
                     if let link = offer.link {
@@ -57,9 +57,8 @@ struct CheapCopySheet: View {
                                         Spacer()
                                         Text(offer.price).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                                     }
-                                    Label(offer.drmFree ? "Should play in Tolstoy" : "Only in that store's app",
-                                          systemImage: offer.drmFree ? "checkmark.circle" : "lock")
-                                        .font(.footnote).foregroundStyle(offer.drmFree ? Theme.accent : Theme.secondary)
+                                    Label("No copy protection: should play in Tolstoy", systemImage: "checkmark.circle")
+                                        .font(.footnote).foregroundStyle(Theme.accent)
                                     if let note = offer.note, !note.isEmpty {
                                         Text(note).font(.footnote).foregroundStyle(Theme.secondary)
                                     }

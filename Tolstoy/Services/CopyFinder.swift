@@ -41,14 +41,17 @@ enum CopyFinder {
 
     static func prompt(book: String, want: String) -> String {
         """
-        Find where to get \(book) as \(want), legally, free or as cheaply as possible, today. Search the web.
-        Check public-domain sources (LibriVox, Project Gutenberg, Standard Ebooks), library lending (Libby / OverDrive, \
-        Hoopla), stores that sell without copy protection (Libro.fm for audiobooks; some ebook stores), and the usual \
-        stores (Audible, Apple Books, Google Play, Kobo, Chirp) for current prices and deals.
+        Find where to get \(book) as \(want), legally, free or as cheaply as possible, today, as a file WITHOUT copy \
+        protection (DRM-free), so it can be downloaded and played or read in another app. Search the web.
+        Check public-domain sources (LibriVox, Project Gutenberg, Standard Ebooks, Internet Archive public-domain \
+        recordings), and stores that sell DRM-free files (Libro.fm and Downpour for audiobooks; for ebooks, stores or \
+        publishers that sell DRM-free EPUBs, such as Kobo's DRM-free titles, Smashwords, or the publisher's own shop).
+        Leave out anything that only plays in its own app or is copy-protected: Audible, Apple Books, Google Play, \
+        Chirp, library lending (Libby, Hoopla), and subscriptions.
         Answer with only JSON: {"offers":[{"store":"Libro.fm","kind":"audiobook","price":"$14.99","drmFree":true,\
         "url":"(the https link)","note":"short note"}]}
-        Up to 8 offers, cheapest first. drmFree is true only if the file comes without copy protection, so it can be \
-        played or read in another app. Use real https links to the book's page. If unsure of a price, say "Check".
+        Up to 8 offers, cheapest first, DRM-free only (drmFree true). Use real https links to the book's page. If \
+        unsure of a price, say "Check". If there is no DRM-free copy, return {"offers":[]}.
         """
     }
 
@@ -62,6 +65,7 @@ enum CopyFinder {
         guard let start = reply.firstIndex(of: "{"), let end = reply.lastIndex(of: "}"), start < end,
               let data = String(reply[start...end]).data(using: .utf8),
               let loose = try? JSONDecoder().decode(Loose.self, from: data) else { return [] }
-        return loose.offers.compactMap(\.offer).filter { $0.link != nil }
+        // Only copies that would play in Tolstoy: copy-protected ones are left out.
+        return loose.offers.compactMap(\.offer).filter { $0.link != nil && $0.drmFree }
     }
 }
