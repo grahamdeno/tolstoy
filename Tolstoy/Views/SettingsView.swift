@@ -204,6 +204,8 @@ struct SettingsView: View {
                     Text("Voices run on your iPhone; nothing you listen to leaves it. For the most natural sound, download a Premium or Enhanced voice in your iPhone's Settings: Accessibility, then Spoken Content (Read & Speak on newer iPhones), then Voices.")
                 }
 
+                AtmosphereSettings()
+
                 Section {
                     Button {
                         showReading = true
@@ -408,6 +410,40 @@ extension SettingsView {
             Button("OK", role: .cancel) {}
         } message: {
             Text(restoreMessage ?? "")
+        }
+    }
+}
+
+
+/// Atmosphere and Lock Screen settings, kept apart so Settings type-checks quickly.
+struct AtmosphereSettings: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        Section {
+            Toggle("Mood colours", isOn: $settings.moodColours)
+            if settings.moodColours {
+                Toggle("Say the mood in words", isOn: $settings.moodWords)
+            }
+            Toggle("Undertone", isOn: $settings.undertone)
+            if settings.undertone {
+                Slider(value: $settings.undertoneVolume, in: 0...1) { Text("Undertone volume") }
+                    .accessibilityLabel("Undertone volume")
+            }
+        } header: {
+            Text("Atmosphere")
+        } footer: {
+            Text("Mood colours tint the player and the scrubber by how each passage feels, worked out on your iPhone. It's a guess and can be wrong, so it stays off unless you want it. Undertone is a barely audible room tone under the voice that follows the mood; it's off with Mono Audio and audiobooks.")
+        }
+
+        Section {
+            Toggle("Sentence on the Lock Screen", isOn: $settings.lockScreenSentence)
+            Toggle("Converting progress and Ready", isOn: $settings.lockScreenProgress)
+        } header: {
+            Text("Lock Screen")
+        } footer: {
+            Text("Anyone who sees your Lock Screen can read these, so they're off until you turn them on. Late at night the sentence dims to red. It also shows in StandBy.")
         }
     }
 }

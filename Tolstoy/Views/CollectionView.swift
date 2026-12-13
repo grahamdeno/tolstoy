@@ -166,9 +166,21 @@ struct CoverTile: View {
     let waiting: Bool
     let playing: Bool
 
+    @Environment(Library.self) private var library
+    @Environment(AppSettings.self) private var settings
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             BookCover(title: book.title, pdfURL: pdfURL, width: 104)
+                .overlay(alignment: .bottom) {
+                    // Atmosphere: a thin mood line of the whole book, in place of a plain progress bar.
+                    if settings.moodColours, let outline = library.mood(for: book.id)?.coverLine, outline.count > 3 {
+                        MoodRibbon(scores: outline, played: book.pageCount > 0 ? Double(book.position.page) / Double(book.pageCount) : 0)
+                            .frame(height: 14)
+                            .padding(.horizontal, 6)
+                            .padding(.bottom, 6)
+                    }
+                }
                 .overlay(alignment: .topLeading) {
                     if !book.isFullyConverted {
                         Text("\(book.convertedCount)/\(book.pageCount)")

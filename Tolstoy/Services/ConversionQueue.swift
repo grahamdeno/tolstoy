@@ -147,6 +147,7 @@ final class ConversionQueue {
         let finished = activeBookID
         task = nil
         activeBookID = nil
+        ListeningHooks.conversionChanged(finished: finished)
         if pausedByBackground {
             // Put the interrupted book back at the front so it resumes first.
             if let finished { waiting.insert(finished, at: 0) }
@@ -222,6 +223,7 @@ final class ConversionQueue {
                 }
                 lastPageError = nil
                 if let left = pagesLeftInTrial[bookID] { pagesLeftInTrial[bookID] = left - 1 }
+                ListeningHooks.conversionChanged()
             } catch is CancellationError {
                 // Removed book: carry on with the line. Pause: stop() already emptied it. Background: finish() keeps it.
                 return true

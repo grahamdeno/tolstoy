@@ -66,6 +66,36 @@ final class AppSettings {
         didSet { defaults.set(driftCheck, forKey: Keys.drift) }
     }
 
+    /// Atmosphere: the player's colour follows the mood of the passage (worked out on the phone).
+    var moodColours: Bool {
+        didSet { defaults.set(moodColours, forKey: "moodColours") }
+    }
+
+    /// Atmosphere: also say the mood in words (Warm, Tense).
+    var moodWords: Bool {
+        didSet { defaults.set(moodWords, forKey: "moodWords") }
+    }
+
+    /// Undertone: a barely audible room tone under the voice that follows the mood.
+    var undertone: Bool {
+        didSet { defaults.set(undertone, forKey: "undertone") }
+    }
+
+    /// Bedside: the sentence being read on the Lock Screen and in StandBy.
+    var lockScreenSentence: Bool {
+        didSet { defaults.set(lockScreenSentence, forKey: "lockScreenSentence") }
+    }
+
+    /// Converting progress on the Lock Screen, and a notification when a book is ready.
+    var lockScreenProgress: Bool {
+        didSet { defaults.set(lockScreenProgress, forKey: "lockScreenProgress") }
+    }
+
+    /// Undertone's own volume, 0 to 1 (it always sits far below the voice).
+    var undertoneVolume: Double {
+        didSet { defaults.set(undertoneVolume, forKey: "undertoneVolume") }
+    }
+
     /// Open Night Glass on its own when a sleep timer starts.
     var nightGlassWithTimer: Bool {
         didSet { defaults.set(nightGlassWithTimer, forKey: Keys.nightGlass) }
@@ -138,6 +168,12 @@ final class AppSettings {
         shakeToExtend = defaults.object(forKey: Keys.shake) as? Bool ?? true
         fadeOut = defaults.object(forKey: Keys.fade) as? Bool ?? true
         driftCheck = defaults.object(forKey: Keys.drift) as? Bool ?? false
+        moodColours = defaults.object(forKey: "moodColours") as? Bool ?? false
+        moodWords = defaults.object(forKey: "moodWords") as? Bool ?? false
+        undertone = defaults.object(forKey: "undertone") as? Bool ?? false
+        lockScreenSentence = defaults.object(forKey: "lockScreenSentence") as? Bool ?? false
+        lockScreenProgress = defaults.object(forKey: "lockScreenProgress") as? Bool ?? false
+        undertoneVolume = defaults.object(forKey: "undertoneVolume") as? Double ?? 0.4
         nightGlassWithTimer = defaults.object(forKey: Keys.nightGlass) as? Bool ?? false
         dailyGoalMinutes = defaults.integer(forKey: Keys.goal)
         hasAPIKey = Keychain.readAPIKey() != nil

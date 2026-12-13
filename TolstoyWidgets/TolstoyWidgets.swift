@@ -1,3 +1,4 @@
+import ActivityKit
 import AppIntents
 import SwiftUI
 import WidgetKit
@@ -7,6 +8,7 @@ struct TolstoyWidgets: WidgetBundle {
     var body: some Widget {
         NowReadingWidget()
         ListeningControl()
+        BedsideActivity()
     }
 }
 
@@ -45,7 +47,7 @@ struct NowReadingWidget: Widget {
         }
         .configurationDisplayName("Now reading")
         .description("The book you're listening to, where you are, and how far along.")
-        .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryInline, .systemSmall])
+        .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryInline, .systemSmall, .systemMedium])
     }
 }
 
@@ -79,6 +81,43 @@ struct NowReadingView: View {
                 Text(snap.title).font(.headline).lineLimit(1)
                 Text(snap.place).font(.caption).lineLimit(1)
                 ProgressView(value: snap.progress)
+            }
+        case .systemMedium:
+            HStack(alignment: .center, spacing: 14) {
+                if let cover = entry.cover {
+                    Image(uiImage: cover)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 76, height: 110)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(snap.title)
+                        .font(.system(.headline, design: .serif))
+                        .foregroundStyle(Color("WidgetInk"))
+                        .lineLimit(2)
+                    Text(snap.place)
+                        .font(.caption)
+                        .foregroundStyle(Color("WidgetSecondary"))
+                        .lineLimit(1)
+                    ProgressView(value: snap.progress).tint(Color("WidgetAccent"))
+                    Spacer(minLength: 0)
+                    if let next = snap.nextTitle {
+                        Text("Up next: \(next)")
+                            .font(.caption)
+                            .foregroundStyle(Color("WidgetSecondary"))
+                            .lineLimit(1)
+                    }
+                }
+                Button(intent: ToggleListeningIntent()) {
+                    Image(systemName: snap.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.title2.weight(.bold))
+                        .frame(width: 52, height: 52)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color("WidgetAccent"))
+                .accessibilityLabel(snap.isPlaying ? "Pause" : "Keep listening")
             }
         default:
             VStack(alignment: .leading, spacing: 6) {
@@ -133,5 +172,74 @@ struct ListeningControl: ControlWidget {
         }
         .displayName("Keep listening")
         .description("Plays or pauses the book you were listening to.")
+    }
+}
+
+
+/// Bedside: the sentence being read on the Lock Screen and in StandBy, dimming to red late at night; or converting
+/// progress. Opt-in in Settings.
+struct BedsideActivity: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: TolstoyActivityAttributes.self) { context in
+            BedsideView(title: context.attributes.title, state: context.state, stale: context.isStale)
+                .padding(16)
+                .activityBackgroundTint(Color.black)
+                .activitySystemActionForegroundColor(.white)
+                .widgetURL(URL(string: "tolstoy://book/\(context.attributes.bookID.uuidString)"))
+        } dynamicIsland: { context in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.bottom) {
+                    BedsideView(title: context.attributes.title, state: context.state, stale: context.isStale)
+                }
+            } compactLeading: {
+                Image(systemName: context.state.mode == .converting ? "text.viewfinder" : "book")
+            } compactTrailing: {
+                if context.state.mode == .converting {
+                    Text("\(context.state.done)/\(context.state.total)").monospacedDigit()
+                } else {
+                    Image(systemName: context.state.playing ? "waveform" : "pause.fill")
+                }
+            } minimal: {
+                Image(systemName: "book")
+            }
+        }
+    }
+}
+
+struct BedsideView: View {
+    let title: String
+    let state: TolstoyActivityAttributes.ContentState
+    /// Past its stale date (paused a while, or the app closed): only the title, never the book's words.
+    var stale = false
+
+    private var ink: Color { state.late ? Color(red: 1, green: 0.42, blue: 0.36) : .white }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title).font(.caption.weight(.semibold)).lineLimit(1)
+                Spacer()
+                if let end = state.timerEnd, state.mode == .listening {
+                    Label { Text(timerInterval: Date()...max(end, Date()), countsDown: true).monospacedDigit() }
+                        icon: { Image(systemName: "moon.zzz") }
+                        .font(.caption)
+                }
+            }
+            .foregroundStyle(ink)
+            if stale {
+                Text(state.mode == .converting ? "Converting paused" : "Paused").font(.subheadline.weight(.semibold))
+            } else if state.mode == .converting {
+                Text("Turning pages into text").font(.subheadline.weight(.semibold))
+                ProgressView(value: Double(state.done), total: Double(max(state.total, 1)))
+                    .tint(ink)
+                Text("\(state.done) of \(state.total) pages").font(.caption).monospacedDigit()
+            } else {
+                Text(state.sentence)
+                    .font(.system(.body, design: .serif))
+                    .lineLimit(3)
+                Text(state.place).font(.caption)
+            }
+        }
+        .foregroundStyle(ink)
     }
 }
