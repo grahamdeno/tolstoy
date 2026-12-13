@@ -31,3 +31,4 @@
 | 2026-12-13 | v0.24.0 the page: Anchor, Palimpsest, the page wakes up, margin markers, First Page | Opus | Fable | #28 | 5 new tests; CI pending | Fable review pending |
 | 2026-12-13 | v0.25.0 Lens and Echoes | Opus | Fable | #29 | 2 new tests; CI pending | Fable review pending |
 | 2026-12-13 | v0.26.0 home tidy, Report this page, Lens as home, Strata behind the player, echo swipe | Opus | Fable | #31 | 1 new test; CI pending | Fable review pending |
+| 2026-12-13 | v0.27.0 read on iPhone first, follow the narrator on the printed page, Lens off as home | Opus | Fable | #32 | 6 new tests; CI pending | Fable review pending |

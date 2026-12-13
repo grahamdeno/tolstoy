@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.26.0"
+    MARKETING_VERSION: "0.27.0"
     CURRENT_PROJECT_VERSION: "8"
 targets:
   Tolstoy:
@@ -37,6 +37,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
         NSSupportsLiveActivities: true
+        NSSpeechRecognitionUsageDescription: Tolstoy listens to an audiobook's narrator on your iPhone to light up each word on the printed page. Nothing is sent anywhere.
         UILaunchScreen:
           UIColorName: Ground
         UIApplicationSceneManifest:

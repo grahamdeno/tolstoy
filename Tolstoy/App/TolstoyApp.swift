@@ -10,6 +10,8 @@ struct TolstoyApp: App {
     @State private var shelfSuggestions: ShelfSuggestionQueue
     @State private var backup = BackupRunner()
     @State private var echoes = Echoes()
+    @State private var onDevice: OnDeviceQueue
+    @State private var narration: NarrationSync
 
     init() {
         let library = Library()
@@ -31,6 +33,9 @@ struct TolstoyApp: App {
         ListeningHooks.conversion = conversion
         ListeningHooks.start()
         _shelfSuggestions = State(initialValue: ShelfSuggestionQueue(library: library, settings: settings))
+        let onDevice = OnDeviceQueue(library: library)
+        _onDevice = State(initialValue: onDevice)
+        _narration = State(initialValue: NarrationSync(library: library, onDevice: onDevice))
     }
 
     @Environment(\.scenePhase) private var scenePhase
@@ -59,6 +64,8 @@ struct TolstoyApp: App {
                 .environment(shelfSuggestions)
                 .environment(backup)
                 .environment(echoes)
+                .environment(onDevice)
+                .environment(narration)
                 .onAppear { ListeningHooks.echoes = echoes }
                 .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)) { _ in
                     VoiceList.refresh()

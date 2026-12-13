@@ -74,6 +74,8 @@ final class SpeechPlayer: NSObject {
     @ObservationIgnored private var artwork: (bookID: UUID, art: MPMediaItemArtwork)?
     /// Where the narrator is, in seconds (for the scrubber and time labels).
     private(set) var audioSeconds: Double = 0
+    /// The narrator's exact time now (for following word by word), not the once-a-second saved value.
+    var narratorTime: Double { narrator.map { $0.currentTime().seconds }.flatMap { $0.isFinite ? $0 : nil } ?? audioSeconds }
     /// True while an audiobook's own recording is loaded.
     var isNarrating: Bool { narrator != nil }
     @ObservationIgnored private var currentUtterance: AVSpeechUtterance?

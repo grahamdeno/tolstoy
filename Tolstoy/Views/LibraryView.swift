@@ -16,11 +16,19 @@ struct LibraryView: View {
             dialogs.importDecisions = ImportDecisionList(items: outcome.decisions)
             return
         }
-        guard !ids.isEmpty, settings.hasAPIKey, outcome.notice == nil else { return }
+        guard !ids.isEmpty, outcome.notice == nil else { return }
+        // Scanned PDFs are read on the iPhone first, free; Claude is the upgrade on the book's page. A PDF paired
+        // with an audiobook is read chapter by chapter as the narrator gets there.
+        if settings.readOnPhoneFirst {
+            for id in ids where !library.isEPUB(id) && library.pairedAudio(forText: id) == nil { onDevice.read(bookID: id) }
+            return
+        }
+        guard settings.hasAPIKey else { return }
         claudeAccess(.convert(ids, now: false))
     }
     @Environment(ConversionQueue.self) private var conversion
     @Environment(SpeechPlayer.self) private var player
+    @Environment(OnDeviceQueue.self) private var onDevice
     @Environment(ShelfSuggestionQueue.self) private var shelfSuggestions
 
     @State private var showImporter = false

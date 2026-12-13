@@ -473,11 +473,19 @@ struct AtmosphereSettings: View {
     var body: some View {
         @Bindable var settings = settings
         Section {
+            Toggle("Read new scans on iPhone first", isOn: $settings.readOnPhoneFirst)
+        } header: {
+            Text("Scanned books")
+        } footer: {
+            Text("New scanned PDFs are read on your iPhone, free and private, so you can start straight away. Claude is offered on the book's page for old or hard-to-read pages. A PDF paired with an audiobook is read as the narrator gets there.")
+        }
+
+        Section {
             Toggle("Open on Lens", isOn: $settings.lensHome)
         } header: {
             Text("Home")
         } footer: {
-            Text("Lens shows your books as spines you zoom into. Your library lists stay one tap away under Library.")
+            Text("Off: Tolstoy opens on your library, with Lens one tap away in the toolbar. On: it opens on Lens instead.")
         }
 
         Section {

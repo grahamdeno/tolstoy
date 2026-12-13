@@ -91,6 +91,11 @@ final class AppSettings {
         didSet { defaults.set(lockScreenProgress, forKey: "lockScreenProgress") }
     }
 
+    /// New scanned PDFs are read on the iPhone first (free); Claude is the upgrade.
+    var readOnPhoneFirst: Bool {
+        didSet { defaults.set(readOnPhoneFirst, forKey: "readOnPhoneFirst") }
+    }
+
     /// Lens is the home screen (the library lists sit behind a Library button).
     var lensHome: Bool {
         didSet { defaults.set(lensHome, forKey: "lensHome") }
@@ -185,7 +190,8 @@ final class AppSettings {
         lockScreenProgress = defaults.object(forKey: "lockScreenProgress") as? Bool ?? false
         undertoneVolume = defaults.object(forKey: "undertoneVolume") as? Double ?? 0.4
         echoes = defaults.object(forKey: "echoes") as? Bool ?? true
-        lensHome = defaults.object(forKey: "lensHome") as? Bool ?? true
+        lensHome = defaults.object(forKey: "lensHome") as? Bool ?? false
+        readOnPhoneFirst = defaults.object(forKey: "readOnPhoneFirst") as? Bool ?? true
         nightGlassWithTimer = defaults.object(forKey: Keys.nightGlass) as? Bool ?? false
         dailyGoalMinutes = defaults.integer(forKey: Keys.goal)
         hasAPIKey = Keychain.readAPIKey() != nil
