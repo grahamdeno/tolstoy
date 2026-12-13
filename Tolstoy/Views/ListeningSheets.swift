@@ -3,6 +3,10 @@ import SwiftUI
 
 /// Sleep timer and speed, with the small listening comforts: shake to extend, fade out, rewind after a long pause.
 struct ListeningSheet: View {
+    enum Focus { case timer, speed }
+    /// The player opens Speed and Timer as separate sheets; each shows only its own section.
+    var focus: Focus = .timer
+
     @Environment(SpeechPlayer.self) private var player
     @Environment(AppSettings.self) private var settings
     @Environment(Library.self) private var library
@@ -14,6 +18,7 @@ struct ListeningSheet: View {
         @Bindable var settings = settings
         NavigationStack {
             List {
+                if focus == .timer {
                 Section {
                     choiceRow("Off", selected: player.sleepTimer == .off) { player.setSleepTimer(.off) }
                     ForEach(minuteChoices, id: \.self) { m in
@@ -36,6 +41,8 @@ struct ListeningSheet: View {
                 } footer: {
                     Text("The timer counts only while the book is playing. Shaking works while listening, even with the screen locked.")
                 }
+                }
+                if focus == .speed {
 
                 Section {
                     HStack(spacing: 16) {
@@ -84,8 +91,10 @@ struct ListeningSheet: View {
                 } footer: {
                     Text("Steps of 0.05. A new speed starts with the next paragraph. After a pause of two minutes or more, listening starts the paragraph again.")
                 }
+                }
             }
-            .navigationTitle("Timer and speed")
+            .sensoryFeedback(.selection, trigger: settings.speedMultiplier)
+            .navigationTitle(focus == .timer ? "Sleep timer" : "Speed")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }

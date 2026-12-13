@@ -235,3 +235,23 @@ struct ListenEvent: Codable, Identifiable, Hashable {
         }
     }
 }
+
+/// After the sleep timer ends a session, the places a listener might want to go back to.
+struct DozedOff: Equatable {
+    /// Where the timer stopped the book.
+    var stopped: ReadingPosition
+    /// Where the listener last pressed play or moved, before the timer stopped it. Nil if that's the same place.
+    var lastTouched: ReadingPosition?
+    var stoppedAt: Date
+
+    /// Only when the newest event is the timer stopping, within the last `window` (default 18 hours).
+    static func find(in log: [ListenEvent], now: Date = Date(), window: TimeInterval = 18 * 3600) -> DozedOff? {
+        guard let newest = log.first, newest.kind == .timerStopped,
+              now.timeIntervalSince(newest.date) < window else { return nil }
+        // Newest first: the first play or move after the timer event is the last thing the listener did.
+        let touched = log.dropFirst().first { $0.kind == .play || $0.kind == .moved }?.position
+        return DozedOff(stopped: newest.position,
+                        lastTouched: touched == newest.position ? nil : touched,
+                        stoppedAt: newest.date)
+    }
+}

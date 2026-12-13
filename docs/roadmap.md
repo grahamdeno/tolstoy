@@ -498,6 +498,52 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
   most highlighted books.
 - **Reader tip** now reads "Tap a word to listen from there. Touch and hold for more." (approved 2026-12-12).
 
+## v0.20.0 Design foundation (approved by Graham 2026-12-13, from the Fable design review)
+
+- Haptics: play and pause, speed steps, Save, highlight, tap a word, key test passed. Play and pause icons change with a symbol transition.
+- Covers zoom into their book page.
+- The mini player shows on the library home and opens the full player.
+- Simpler player: one bottom row (Speed, Timer, Contents, Save, More); Notes, Ask, Voice, Listen log and Details are in More. Smaller cover, larger live sentence. Speed and Timer are separate sheets.
+- First conversion: Paste button and last four characters on the key page; one Not now; a short "what is sent" with the full list behind a link; the key is tested right after Allow (the test goes to Anthropic, so never before Allow); a price screen with the cover, page count, Sonnet and Haiku with both prices, and "Convert the first 20 pages" for long books.
+- Words: no "item"; real plurals; Talk becomes Ask; the Continue card is "Now reading"; "Want to read" keeps its name.
+- "You dozed off?": after the sleep timer stops a book, offer where you last pressed play, where the timer stopped, or the start of the chapter (scanned and EPUB books).
+- Design tokens (radius, spacing), one button system (primary, secondary, quiet), covers scale their corner, spine and monogram with width, Reduce Transparency respected on floating chrome.
+- New player look (Graham chose 2026-12-13, player only): colour clouds from the book's cover and indigo, a glass control panel (Liquid Glass on iOS 26, frosted on iOS 18, solid under Reduce Transparency), rounded labels, the spoken word in indigo, a thick bar with no knob, an indigo play button. The player now follows light and dark.
+- The rest of the app's colour and components wait for Graham's pick (five new ideas requested 2026-12-13).
+
+## v0.21.0 Listening (approved by Graham 2026-12-13)
+
+- **Night Glass:** a player mode with no buttons. Tap anywhere to pause; slide sideways to move sentence by sentence with a click you feel; slide up or down for speed; two-finger tap to save. Long press shows the normal controls. Opens on its own when the sleep timer is on (setting). VoiceOver: one adjustable element by sentence, named actions for the rest.
+- **Drift:** near the end of the sleep timer a very quiet chime (optional); any touch or a nudge keeps listening; no answer marks where you drifted off, offered next time with "You dozed off?".
+- **Player sheets** take the player's light glass and colour clouds.
+- **Choose a voice** before the first listen: Premium and Enhanced first, sampled with the book's first sentence.
+- **Claude extras reined in:** one Ask per screen; Go deeper grouped and hidden for documents.
+
+## v0.22.0 Mood (approved by Graham 2026-12-13)
+
+- **Atmosphere:** each paragraph's mood scored on the phone (Natural Language) after conversion, stored in `mood.json` per book (stored data: full review). The colour clouds follow the passage; the scrubber becomes a mood ribbon; book cards carry a thin ribbon of the whole book. Colour only, no mood words, unless the reader turns words on. Tested on two or three real books first.
+- **Undertone:** an optional, barely audible room tone under the voice that follows the mood. Off by default; off with Mono Audio and with narrator audio.
+- **Bedside:** opt-in Live Activity with the current sentence, dimming late at night, in StandBy too; also shows conversion progress (waiting as a feature) and a ready notification.
+- **Medium widget.**
+
+## v0.23.0 Memory (approved by Graham 2026-12-13)
+
+- **Strata:** each book's sittings stored in `sittings.json` (start, end, place; stored data: full review), drawn as layers coloured by time of day; drag across to return to a sitting.
+- **Bound:** finishing a book binds it: strata body, mood line, ribbon, title, and one line "for the next time you read this". Share image drawn on the phone; dates can be hidden.
+- **Ribbons:** one ribbon for Want to read, bookmarks and your place; longer is higher; drag to reorder; pull down in the reader to bookmark.
+
+## v0.24.0 The page (approved by Graham 2026-12-13)
+
+- **Anchor:** the spoken word glows on the original scan (Vision, on the phone), word level where it matches, line level where it doesn't; tap a printed word to play from it. Word positions in `anchors.json` (stored data: full review). Tested on real scans first.
+- **Palimpsest:** the clean text rides over the real scan; slide it aside to see the page as printed; a filmstrip of real pages as the scrubber; Report this page.
+- **The page wakes up** (scan turning into text) and **margin markers** for page numbers, with text joined across pages.
+- **First Page:** first launch converts and plays one bundled public-domain page before any key; the key is asked for when the reader adds a book.
+
+## v0.25.0 Lens and Echoes (approved by Graham 2026-12-13)
+
+- **Lens:** shelf, book and sentence as one surface at three depths, with a tappable depth rail and button paths for every level.
+- **Echoes:** passages in your own library that resemble the one you're in, using Apple's built-in sentence embeddings on the phone (checked to download nothing), shown only for strong matches.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.

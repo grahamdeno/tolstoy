@@ -28,6 +28,9 @@ struct LibraryView: View {
     @State private var showInsights = false
     @State private var importNotice: ImportNotice?
     @State private var query = ""
+    @Namespace private var coverZoom
+    /// The full player opened from the home screen's mini player.
+    @State private var homePlayer: BookPageView.PlayerTarget?
     @State private var dialogs = LibraryDialogState()
     @State private var path: [LibraryRoute] = []
 
@@ -49,8 +52,9 @@ struct LibraryView: View {
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: LibraryRoute.self) { route in
                 switch route {
-                case .book(let id): BookPageView(bookID: id)
+                case .book(let id): BookPageView(bookID: id).navigationTransition(.zoom(sourceID: id, in: coverZoom))
                 case .collection(let filter): CollectionView(filter: filter)
+                case .reader(let id): BookView(bookID: id, onDeleted: { path = [] })
                 }
             }
             .toolbar {
@@ -100,6 +104,19 @@ struct LibraryView: View {
                 SettingsView()
             }
             .sheet(isPresented: $showInsights) { ReadingInsightsView().claudeAccessGate() }
+            .safeAreaInset(edge: .bottom) {
+                // The book that's loaded stays one tap away on the home screen (not while searching).
+                if path.isEmpty, query.isEmpty, let id = player.bookID, let book = library.book(id: id) {
+                    MiniPlayer(book: book, openPlayer: { homePlayer = .init(id: id) }, talk: {}, canTalk: false)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.snappy, value: player.bookID)
+            .fullScreenCover(item: $homePlayer) { target in
+                // Read along opens the reader itself; for an audiobook, its paired ebook.
+                PlayerView(bookID: target.id, onReadAlong: { path = [.reader(library.pairedText(forAudio: target.id) ?? target.id)] },
+                           onDeleted: { homePlayer = nil }).claudeAccessGate()
+            }
             .onOpenURL { url in
                 // A widget opens its book's page.
                 if let id = WidgetSnapshot.bookID(from: url), library.book(id: id) != nil { path = [.book(id)] }
@@ -107,6 +124,8 @@ struct LibraryView: View {
             .importNoticeAlert($importNotice)
             .libraryDialogs($dialogs)
         }
+        // On the stack, so pushed shelves get it too.
+        .environment(\.coverZoom, coverZoom)
     }
 
     // MARK: Home
@@ -248,13 +267,13 @@ struct LibraryView: View {
                 .font(.system(.title2, design: .serif))
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
-            Text("Add a scanned PDF or an EPUB. It becomes text you can read or listen to.")
+            Text("Add a scanned PDF, an EPUB or an audiobook. Read it, or listen while you do other things.")
                 .font(.body)
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Add a book") { showImporter = true }
-                .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
+                .buttonStyle(.tolstoyPrimary)
                 .frame(maxWidth: 280)
                 .padding(.top, 4)
         }
@@ -334,7 +353,7 @@ struct LibraryToolList: View {
             NavigationLink(value: LibraryRoute.collection(.all)) {
                 row("Everything", detail: "\(count)", systemImage: "square.grid.2x2", chevron: true)
             }
-            .accessibilityLabel("Everything, \(count) items")
+            .accessibilityLabel("Everything, \(Plural.count(count, "title", "titles"))")
             divider
             Button(action: sort) {
                 row(sorting ? "Sorting onto shelves…" : "Sort onto shelves", detail: nil, systemImage: "sparkles", chevron: false)
@@ -407,7 +426,7 @@ struct ContinueCard: View {
                     BookCover(title: book.title, pdfURL: library.pdfURL(for: book.id), width: 74)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Continue")
+                        Text("Now reading")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(Theme.accent)
                         Text(book.title)
@@ -429,6 +448,7 @@ struct ContinueCard: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Continue \(book.title), \(place)")
             Button {
+                Haptics.tap()
                 if active {
                     player.toggle(bookID: listeningID)
                 } else if narratorID != nil, let start = library.narratorStart(forText: book.id) {
@@ -438,6 +458,7 @@ struct ContinueCard: View {
                 }
             } label: {
                 Image(systemName: playing ? "pause.fill" : "play.fill")
+                    .contentTransition(.symbolEffect(.replace))
                     .font(.title3.weight(.bold))
                     .foregroundStyle(Theme.ground)
                     .frame(width: 56, height: 56)

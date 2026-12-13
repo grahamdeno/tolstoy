@@ -86,10 +86,9 @@ struct ImportDecisionsView: View {
                     library.pair(audio: audio, text: text)
                     next()
                 } label: { Text("Pair them").frame(maxWidth: .infinity, minHeight: 44) }
-                    .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
+                    .buttonStyle(.tolstoyPrimary)
                 Button { next() } label: { Text("Keep them separate").frame(maxWidth: .infinity, minHeight: 44) }
-                    .buttonStyle(.bordered)
-                    .tint(Theme.accent)
+                    .buttonStyle(.tolstoySecondary)
             }
             .padding(20)
         }
@@ -174,16 +173,14 @@ struct DuplicateCompareView: View {
                 }
                 VStack(spacing: 10) {
                     Button(action: keepExisting) { Text("Keep the one I have").frame(maxWidth: .infinity, minHeight: 44) }
-                        .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
+                        .buttonStyle(.tolstoyPrimary)
                     if let keepNew {
                         Button(action: keepNew) { Text("Keep the new one").frame(maxWidth: .infinity, minHeight: 44) }
-                            .buttonStyle(.bordered)
-                            .tint(Theme.accent)
+                            .buttonStyle(.tolstoySecondary)
                     }
                     if let keepBoth {
                         Button(action: keepBoth) { Text("Keep both").frame(maxWidth: .infinity, minHeight: 44) }
-                            .buttonStyle(.bordered)
-                            .tint(Theme.accent)
+                            .buttonStyle(.tolstoySecondary)
                     }
                 }
             }

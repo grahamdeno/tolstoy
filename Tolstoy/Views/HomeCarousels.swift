@@ -72,13 +72,15 @@ private struct NowReadingCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if book.convertedCount > 0 {
                     Button {
+                        Haptics.tap()
                         player.toggle(bookID: book.id)
                     } label: {
                         Image(systemName: playing ? "pause.fill" : "play.fill")
+                    .contentTransition(.symbolEffect(.replace))
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(Theme.onAccent)
+                            .foregroundStyle(Theme.ground)
                             .frame(width: 44, height: 44)
-                            .background(Theme.accent, in: Circle())
+                            .background(Theme.ink, in: Circle())
                     }
                     .accessibilityLabel(playing ? "Pause \(book.title)" : "Listen to \(book.title)")
                 }
@@ -162,7 +164,7 @@ struct ShelfRow: View {
                     }
                 }
             }
-            .accessibilityLabel("\(title), \(items.count) \(items.count == 1 ? "item" : "items"). See all")
+            .accessibilityLabel("\(title), \(Plural.count(items.count, "title", "titles")). See all")
             .accessibilityAddTraits(.isHeader)
             .accessibilityActions {
                 if let shelf {
@@ -206,8 +208,8 @@ struct ShelfRow: View {
         switch filter {
         case .shelf: return "Nothing here yet. Open the shelf to add books."
         case .kind(let kind): return "No \(kind.pluralTitle.lowercased()) yet."
-        case .all: return "No items yet."
-        case .mostWanted: return "Tap the bookmark on any cover to add it."
+        case .all: return "Nothing here yet. Add a PDF, EPUB or audiobook with the + button."
+        case .mostWanted: return "Touch and hold a cover, then choose Add to Want to read."
         case .finished: return "Nothing finished yet."
         }
     }
@@ -240,7 +242,7 @@ struct ShelfGroupCard: View {
                     .foregroundStyle(Theme.secondary)
             }
             ForEach(group.bookIDs, id: \.self) { id in
-                let title = library.book(id: id)?.title ?? "Removed item"
+                let title = library.book(id: id)?.title ?? "Removed title"
                 Button {
                     if chosen.contains(id) { chosen.remove(id) } else { chosen.insert(id) }
                 } label: {
@@ -265,11 +267,10 @@ struct ShelfGroupCard: View {
                 Button(chosen.count == group.bookIDs.count ? "Accept" : "Accept \(chosen.count)") {
                     queue.accept(group, books: chosen)
                 }
-                .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
+                .buttonStyle(.tolstoyPrimary)
                 .disabled(chosen.isEmpty)
                 Button("Decline") { queue.decline(group) }
-                    .buttonStyle(.bordered)
-                    .tint(Theme.accent)
+                    .buttonStyle(.tolstoySecondary)
                     .frame(minHeight: 44)
             }
         }

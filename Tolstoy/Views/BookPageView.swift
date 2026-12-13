@@ -200,7 +200,7 @@ struct BookPageView: View {
                 Button(book.convertedCount == 0 ? "Convert pages" : "Continue converting") {
                     claudeAccess(.convert([bookID], now: true))
                 }
-                .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
+                .buttonStyle(.tolstoyPrimary)
             }
         }
         .padding(16)
@@ -283,11 +283,11 @@ struct BookPageView: View {
     private func tiles(_ book: Book, position: ReadingPosition) -> some View {
         let author = ChatPersona.author.displayName(authorName: authorName)
         return HStack(spacing: 10) {
-            tile(title: author == "The author" ? "Talk with the author" : "Talk with \(author)",
+            tile(title: author == "The author" ? "Ask the author" : "Ask \(author)",
                  systemImage: "bubble.left.and.bubble.right") {
                 chatOpen = ChatOpening(position: position, quote: nil, persona: .author)
             }
-            tile(title: "Talk with Jung", systemImage: "circle.lefthalf.filled") {
+            tile(title: "Ask Jung", systemImage: "circle.lefthalf.filled") {
                 chatOpen = ChatOpening(position: position, quote: nil, persona: .jung)
             }
             tile(title: "Shadow study", systemImage: "list.number") { showShadowStudy = true }

@@ -34,7 +34,7 @@ struct ChatView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("Talk with", selection: $persona) {
+                Picker("Ask", selection: $persona) {
                     Text(ChatPersona.author.displayName(authorName: authorName)).tag(ChatPersona.author)
                     Text("Carl Jung").tag(ChatPersona.jung)
                 }
@@ -107,7 +107,7 @@ struct ChatView: View {
                 inputBar
             }
             .background(Theme.ground.ignoresSafeArea())
-            .navigationTitle(book?.title ?? "Talk")
+            .navigationTitle(book?.title ?? "Ask")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

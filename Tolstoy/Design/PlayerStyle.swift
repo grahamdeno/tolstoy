@@ -1,0 +1,199 @@
+import CoreImage
+import SwiftUI
+import UIKit
+
+/// The player's own look (v0.20.0): colour clouds from the book's cover and indigo, a glass control panel,
+/// rounded labels, the spoken word in an indigo pill. Only the full player uses it.
+enum PlayerStyle {
+    static let indigoLight = RGB(hex: 0x4F3FF0)
+    static let indigoDark = RGB(hex: 0x9C93FF)
+    static let groundLight = RGB(hex: 0xF2F3F7)
+    static let peach = RGB(hex: 0xF4C7A8)
+
+    /// Indigo that follows light and dark.
+    static let indigo = Color(UIColor { traits in
+        let c = traits.userInterfaceStyle == .dark ? indigoDark : indigoLight
+        return UIColor(red: c.r, green: c.g, blue: c.b, alpha: 1)
+    })
+    /// Text on indigo: white in light, deep indigo in dark (both pass AA).
+    static let onIndigo = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(red: 0.04, green: 0.03, blue: 0.19, alpha: 1) : .white
+    })
+}
+
+/// A book's main colour, worked out on the phone from its cover. Grey or white scans use the book's cloth colour instead.
+enum CoverTint {
+    private static var cache: [String: RGB?] = [:]
+    private static let context = CIContext(options: [.workingColorSpace: NSNull()])
+
+    @MainActor
+    static func tint(for url: URL, fallback: RGB? = nil) -> RGB? {
+        if let hit = cache[url.path] { return hit ?? fallback }
+        let found = ThumbnailCache.image(for: url).flatMap(average)
+        let usable = found.flatMap { isColourful($0) ? $0 : nil }
+        cache[url.path] = .some(usable)
+        return usable ?? fallback
+    }
+
+    /// The average colour of an image (Core Image's area average, on the phone).
+    static func average(_ image: UIImage) -> RGB? {
+        guard let input = CIImage(image: image) else { return nil }
+        let filter = CIFilter(name: "CIAreaAverage", parameters: [
+            kCIInputImageKey: input, kCIInputExtentKey: CIVector(cgRect: input.extent),
+        ])
+        guard let output = filter?.outputImage else { return nil }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        context.render(output, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+                       format: .RGBA8, colorSpace: nil)
+        var rgb = RGB(hex: 0)
+        rgb.r = Double(pixel[0]) / 255; rgb.g = Double(pixel[1]) / 255; rgb.b = Double(pixel[2]) / 255
+        return rgb
+    }
+
+    /// Enough colour to be worth showing: grey, white and black pages are not.
+    static func isColourful(_ c: RGB) -> Bool {
+        let high = max(c.r, c.g, c.b), low = min(c.r, c.g, c.b)
+        return high - low > 0.12 && high > 0.12 && low < 0.92
+    }
+}
+
+/// Soft colour clouds: the book's colour top left, indigo on the right, a warm glow low down.
+/// Text never sits on strong colour: the clouds are faint where the sentence and panel are.
+struct CloudBackdrop: View {
+    let bookID: UUID
+    let title: String
+
+    @Environment(Library.self) private var library
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var tint: RGB?
+
+    var body: some View {
+        let dark = scheme == .dark
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            ZStack {
+                (dark ? Color.black : PlayerStyle.groundLight.color)
+                // Increase Contrast: a plain ground, no clouds.
+                if contrast != .increased {
+                cloud(tint?.color ?? PlayerStyle.indigo, size: w * 1.1, opacity: dark ? 0.55 : 0.5)
+                    .position(x: w * 0.15, y: h * 0.18)
+                cloud(PlayerStyle.indigo, size: w * 0.95, opacity: dark ? 0.45 : 0.42)
+                    .position(x: w * 0.95, y: h * 0.42)
+                cloud(dark ? (tint?.color ?? PlayerStyle.indigo) : PlayerStyle.peach.color, size: w, opacity: dark ? 0.25 : 0.45)
+                    .position(x: w * 0.4, y: h * 0.72)
+                }
+            }
+            .frame(width: w, height: h)
+            .clipped()
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+        .task(id: bookID) {
+            let found = CoverTint.tint(for: library.pdfURL(for: bookID), fallback: CoverCloth.cloth(for: title).cloth)
+            withAnimation(.easeInOut(duration: 0.4)) { tint = found }
+        }
+    }
+
+    private func cloud(_ color: Color, size: CGFloat, opacity: Double) -> some View {
+        Circle().fill(color.opacity(opacity)).frame(width: size, height: size).blur(radius: size * 0.28)
+    }
+}
+
+/// Glass: Liquid Glass on iOS 26, frosted material on iOS 18, solid with a hairline under Reduce Transparency.
+struct GlassBackground<S: Shape>: ViewModifier {
+    let shape: S
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var scheme
+    private var dark: Bool { scheme == .dark }
+
+    func body(content: Content) -> some View {
+        if reduceTransparency {
+            content
+                .background(Theme.surface, in: shape)
+                .overlay(shape.stroke(Theme.secondary.opacity(0.3), lineWidth: 1))
+        } else if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: shape)
+        } else {
+            content
+                .background(.ultraThinMaterial, in: shape)
+                .overlay(shape.stroke(Color.white.opacity(dark ? 0.15 : 0.45), lineWidth: 1))
+        }
+    }
+}
+
+extension View {
+    func glass<S: Shape>(_ shape: S) -> some View { modifier(GlassBackground(shape: shape)) }
+}
+
+/// A thick bar with no knob. Drag anywhere along it; VoiceOver swipes up and down by `step`.
+struct ThickScrubber: View {
+    let value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let label: String
+    let valueText: String
+    let onDrag: (Double) -> Void
+    let onCommit: (Double) -> Void
+    /// The drag was cancelled or went mostly up and down (a scroll): forget it, don't seek.
+    var onCancel: () -> Void = {}
+
+    @State private var lastStep: Int?
+    @State private var ended = false
+    @GestureState private var dragging = false
+
+    private var span: Double { max(range.upperBound - range.lowerBound, 0.0001) }
+    private var fraction: Double { min(max((value - range.lowerBound) / span, 0), 1) }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.secondary.opacity(0.3))
+                Capsule().fill(PlayerStyle.indigo).frame(width: max(10, geo.size.width * fraction))
+            }
+            .frame(height: 10)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            // A short minimum, and only sideways drags count, so a tap or a scroll never moves the book.
+            .gesture(DragGesture(minimumDistance: 8)
+                .updating($dragging) { _, state, _ in state = true }
+                .onChanged { drag in
+                    guard abs(drag.translation.width) >= abs(drag.translation.height) else { return }
+                    let v = snapped(drag.location.x / max(geo.size.width, 1))
+                    let s = Int(((v - range.lowerBound) / step).rounded())
+                    if s != lastStep { UISelectionFeedbackGenerator().selectionChanged(); lastStep = s }
+                    onDrag(v)
+                }
+                .onEnded { drag in
+                    lastStep = nil
+                    ended = true
+                    if abs(drag.translation.width) >= abs(drag.translation.height) {
+                        onCommit(snapped(drag.location.x / max(geo.size.width, 1)))
+                    } else {
+                        onCancel()
+                    }
+                })
+            .onChange(of: dragging) { _, now in
+                // Ended without onEnded: the system cancelled the drag.
+                if !now, !ended { lastStep = nil; onCancel() }
+                if now { ended = false }
+            }
+        }
+        .frame(height: 44)
+        .accessibilityElement()
+        .accessibilityLabel(label)
+        .accessibilityValue(valueText)
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: onCommit(min(value + step, range.upperBound))
+            case .decrement: onCommit(max(value - step, range.lowerBound))
+            @unknown default: break
+            }
+        }
+    }
+
+    private func snapped(_ x: Double) -> Double {
+        let raw = range.lowerBound + min(max(x, 0), 1) * span
+        return min(max(range.lowerBound + ((raw - range.lowerBound) / step).rounded() * step, range.lowerBound), range.upperBound)
+    }
+}

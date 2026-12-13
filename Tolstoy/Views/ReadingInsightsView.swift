@@ -206,8 +206,7 @@ private struct ReaderProfileCard: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.bordered)
-            .tint(Theme.accent)
+            .buttonStyle(.tolstoySecondary)
             .disabled(writing)
             Text("Sends your time totals, your busiest time, and the titles and shelves of your books to Anthropic. Never book text, notes or highlights, and never documents or audiobook titles. Under a cent.")
                 .font(.footnote)

@@ -97,7 +97,7 @@ struct ShadowStudyView: View {
             } label: {
                 Text(error == nil ? "Start" : "Try again").frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
+            .buttonStyle(.tolstoyPrimary)
         }
     }
 
@@ -139,7 +139,7 @@ struct ShadowStudyView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 Button(current + 1 < study.chapters.count ? "Next chapter" : "See my guesses") { advance() }
-                    .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
+                    .buttonStyle(.tolstoyPrimary)
             } else {
                 Text("What do you think this chapter is about?")
                     .font(.body)
@@ -155,7 +155,7 @@ struct ShadowStudyView: View {
                     }
                 } else {
                     Button("Check my guess") { claudeAccess(.use(.shadowStudy) { check() }) }
-                        .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
+                        .buttonStyle(.tolstoyPrimary)
                         .disabled(guess.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     Button { skip() } label: {
                         Text("Skip this chapter").frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())

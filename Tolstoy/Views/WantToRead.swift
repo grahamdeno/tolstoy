@@ -1,34 +1,6 @@
 import SwiftUI
 
-/// The bookmark on a cover: adds the book to the bottom of Want to read (then offers to rank it), or takes it off.
-/// The ranking sheet is presented by the screen (`rank`), not the cover, so it survives the cover moving in a lazy row.
-struct WantButton: View {
-    let bookID: UUID
-    let rank: () -> Void
-    @Environment(Library.self) private var library
-
-    var body: some View {
-        let place = library.wantRank(bookID)
-        Button {
-            let adding = place == nil
-            library.toggleWant(bookID)
-            // Just added below other books: ask about the one above it right away.
-            if adding, library.wantAbove(bookID) != nil { rank() }
-        } label: {
-            Image(systemName: place == nil ? "bookmark" : "bookmark.fill")
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(Theme.onAccent)
-                .frame(width: 28, height: 28)
-                .background(Theme.accent, in: Circle())
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(place.map { "In Want to read, number \($0). Remove" } ?? "Add to Want to read")
-    }
-}
-
-/// A cover that opens the book, with the Want to read bookmark on its corner.
+/// A cover that opens the book. A wanted book carries a ribbon with its place on the list.
 struct WantableCover: View {
     let book: Book
     var width: CGFloat? = nil
@@ -37,6 +9,7 @@ struct WantableCover: View {
     @Environment(Library.self) private var library
     @Environment(ConversionQueue.self) private var conversion
     @Environment(SpeechPlayer.self) private var player
+    @Environment(\.coverZoom) private var coverZoom
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -49,14 +22,25 @@ struct WantableCover: View {
                     playing: player.isActive(for: book.id) && player.isPlaying
                 )
                 .frame(width: width)
+                .coverZoomSource(book.id, in: coverZoom)
             }
+            .accessibilityValue(library.wantRank(book.id).map { "Want to read, number \($0)" } ?? "")
             .buttonStyle(.plain)
-            WantButton(bookID: book.id) { rank(book) }
-                .offset(x: 10, y: -10)
+            // Only wanted books carry anything: a cloth ribbon with their place on the list.
+            if let place = library.wantRank(book.id) {
+                WantRibbon(place: place)
+                    .padding(.trailing, 10)
+                    .offset(y: -3)
+                    .allowsHitTesting(false)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
         }
+        .animation(.snappy, value: library.wantRank(book.id))
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: library.isWanted(book.id) ? "Remove from Want to read" : "Add to Want to read") {
+            let adding = !library.isWanted(book.id)
             library.toggleWant(book.id)
+            if adding, library.wantAbove(book.id) != nil { rank(book) }
         }
         .accessibilityActions {
             if let place = library.wantRank(book.id) {
@@ -77,6 +61,41 @@ struct WantableCover: View {
     }
 }
 
+/// The ribbon hanging from a wanted book's cover, like a real bookmark ribbon, with its place on the list.
+struct WantRibbon: View {
+    let place: Int
+    @ScaledMetric(relativeTo: .caption2) private var width: CGFloat = 20
+
+    var body: some View {
+        Text("\(place)")
+            .font(.caption2.weight(.bold).monospacedDigit())
+            .foregroundStyle(Theme.onAccent)
+            .minimumScaleFactor(0.6)
+            .lineLimit(1)
+            .frame(width: width)
+            .padding(.top, 8)
+            .padding(.bottom, 10)
+            .background(Theme.accent, in: RibbonShape())
+            .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A ribbon end with a V notch cut into its bottom.
+struct RibbonShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let notch = min(rect.width * 0.45, 8)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY - notch))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
 /// Want to read items for a cover's long-press menu.
 struct WantMenu: View {
     let bookID: UUID
@@ -90,7 +109,12 @@ struct WantMenu: View {
             }
             Button("Remove from Want to read", systemImage: "bookmark.slash") { library.toggleWant(bookID) }
         } else {
-            Button("Add to Want to read", systemImage: "bookmark") { library.toggleWant(bookID) }
+            Button("Add to Want to read", systemImage: "bookmark") {
+                library.toggleWant(bookID)
+                Haptics.success()
+                // Added below other books: ask about the one above it right away.
+                if library.wantAbove(bookID) != nil { rank() }
+            }
         }
     }
 }
@@ -147,14 +171,13 @@ struct WantRankView: View {
                     } label: {
                         Text("Yes, this one").frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
+                    .buttonStyle(.tolstoyPrimary)
                     Button {
                         dismiss()
                     } label: {
                         Text("No, leave it at number \(rank)").frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .buttonStyle(.bordered)
-                    .tint(Theme.accent)
+                    .buttonStyle(.tolstoySecondary)
                 }
             }
         }
@@ -194,7 +217,7 @@ struct WantRankView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Button { dismiss() } label: { Text("Done").frame(maxWidth: .infinity, minHeight: 44) }
-                .buttonStyle(FilledButtonStyle(fill: Theme.accent, label: Theme.onAccent))
+                .buttonStyle(.tolstoyPrimary)
         }
     }
 }
