@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.16.0"
+    MARKETING_VERSION: "0.17.0"
     CURRENT_PROJECT_VERSION: "8"
 targets:
   Tolstoy:
@@ -22,6 +22,7 @@ targets:
       properties:
         com.apple.security.application-groups:
           - group.com.grahamdeno.tolstoy
+        com.apple.developer.carplay-audio: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.grahamdeno.tolstoy
@@ -38,7 +39,12 @@ targets:
         UILaunchScreen:
           UIColorName: Ground
         UIApplicationSceneManifest:
-          UIApplicationSupportsMultipleScenes: false
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneClassName: CPTemplateApplicationScene
+                UISceneConfigurationName: CarPlay
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate
         UIBackgroundModes:
           - audio
         CFBundleURLTypes:

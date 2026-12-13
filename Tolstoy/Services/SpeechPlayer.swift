@@ -43,6 +43,8 @@ final class SpeechPlayer: NSObject {
     /// Set while a several-file audiobook is being joined; a newer choice (Stop, another book) replaces or clears it,
     /// so a join that finishes late never starts playing over that choice.
     @ObservationIgnored fileprivate var narratorLoadToken: UUID?
+    /// The cover shown on the Lock Screen and the car's Now Playing, made once per book.
+    @ObservationIgnored private var artwork: (bookID: UUID, art: MPMediaItemArtwork)?
     /// Where the narrator is, in seconds (for the scrubber and time labels).
     private(set) var audioSeconds: Double = 0
     /// True while an audiobook's own recording is loaded.
@@ -621,6 +623,10 @@ final class SpeechPlayer: NSObject {
             MPMediaItemPropertyArtist: "\(library.unitName(for: bookID)) \(position.page + 1) of \(book.pageCount)",
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
         ]
+        if artwork?.bookID != bookID, let image = ThumbnailCache.image(for: library.pdfURL(for: bookID)) {
+            artwork = (bookID, MPMediaItemArtwork(boundsSize: image.size) { _ in image })
+        }
+        if let artwork, artwork.bookID == bookID { info[MPMediaItemPropertyArtwork] = artwork.art }
         if narrator != nil, let audio = library.audioInfo(for: bookID) {
             info[MPMediaItemPropertyPlaybackDuration] = audio.duration
             info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = audioSeconds

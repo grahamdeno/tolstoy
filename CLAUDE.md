@@ -10,6 +10,8 @@ Follows Graham's product playbook, version 1.5.0 (grahamdeno/playbook). Read `ru
 - **Tolstoy** (`com.grahamdeno.tolstoy`) and **TolstoyWidgets** (`com.grahamdeno.tolstoy.widgets`: Now reading widget
   for the Lock Screen and Home Screen, and a Keep listening control), sharing `Shared/` and the App Group
   `group.com.grahamdeno.tolstoy`. Widget links use `tolstoy://book/<id>`.
+- **CarPlay** (CarPlay Audio entitlement, granted by Apple 2026-12-12): `CarPlaySceneDelegate` shows book lists and Now Playing,
+  driving the same player. The App ID needs the CarPlay Audio App capability before signing.
 
 ## Uploads and deploys (check before every merge, push or workflow run)
 
