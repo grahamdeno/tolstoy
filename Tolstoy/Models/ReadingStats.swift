@@ -215,7 +215,7 @@ struct ReaderProfile: Codable, Hashable {
         for book in books {
             var lines: [String] = []
             let chat = library.store.loadChat(for: book.id)
-            let mine = chat.messages.filter { $0.speaker == .reader }.suffix(8)
+            let mine = chat.messages.filter { $0.speaker == .reader && !ownWords($0.text).isEmpty }.suffix(8)
             if !mine.isEmpty {
                 let who = Set(chat.messages.compactMap(\.persona)).map { $0 == .jung ? "Carl Jung" : "the author" }.sorted().joined(separator: " and ")
                 lines.append("Talked with \(who). The reader said:")
