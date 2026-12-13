@@ -301,12 +301,15 @@ struct PairPickerView: View {
     let bookID: UUID
     @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
 
     var body: some View {
         NavigationStack {
             List {
                 let choices = candidates
-                if choices.isEmpty {
+                if choices.isEmpty, !query.isEmpty {
+                    Text("Nothing matches “\(query)”.").foregroundStyle(Theme.secondary)
+                } else if choices.isEmpty {
                     Text(library.isAudio(bookID)
                          ? "No unpaired ebooks or PDFs in your library."
                          : "No unpaired audiobooks in your library. Add one with + on the home screen.")
@@ -319,14 +322,21 @@ struct PairPickerView: View {
                     } label: {
                         HStack(spacing: 12) {
                             BookCover(title: other.title, pdfURL: library.pdfURL(for: other.id), width: 36).accessibilityHidden(true)
-                            Text(other.title).foregroundStyle(Theme.ink)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(other.title).foregroundStyle(Theme.ink)
+                                if let author = library.author(of: other.id) {
+                                    Text(author).font(.subheadline).foregroundStyle(Theme.secondary)
+                                }
+                            }
                         }
                         .frame(minHeight: 44)
                     }
                 }
             }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Title or author")
             .scrollContentBackground(.hidden)
             .background(SheetGround())
+            .task { library.findAuthors() }
             .navigationTitle(library.isAudio(bookID) ? "Pair with" : "Pair with an audiobook")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
@@ -336,8 +346,16 @@ struct PairPickerView: View {
     private var candidates: [Book] {
         guard let me = library.book(id: bookID) else { return [] }
         let wantAudio = !library.isAudio(bookID)
+        let words = query.trimmingCharacters(in: .whitespaces)
         return library.books
             .filter { $0.id != bookID && library.isAudio($0.id) == wantAudio && library.partner(of: $0.id) == nil }
+            .filter { book in
+                // Every typed word must appear in the title or the author, ignoring case and accents.
+                words.isEmpty || words.split(separator: " ").allSatisfy { word in
+                    let haystack = book.title + " " + (library.author(of: book.id) ?? "")
+                    return haystack.range(of: word, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+                }
+            }
             .sorted { a, b in
                 let ma = TitleMatch.same(a.title, me.title), mb = TitleMatch.same(b.title, me.title)
                 return ma != mb ? ma : a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
