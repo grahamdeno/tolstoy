@@ -19,6 +19,7 @@ struct BookPageView: View {
         let id: UUID
     }
     @State private var readAlong = false
+    @State private var editingDetails = false
     @State private var findingEdition = false
     @State private var goBack: Sitting?
     @State private var chatOpen: ChatOpening?
@@ -167,6 +168,7 @@ struct BookPageView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Notes", systemImage: "bookmark") { notesOpen = true }
+                    Button("Edit details", systemImage: "pencil") { editingDetails = true }
                     BookMoreItems(bookID: bookID, open: { moreSheet = $0 },
                                   askReconvert: { confirmReconvert = true }, askDelete: { confirmDelete = true })
                 } label: {
@@ -194,6 +196,7 @@ struct BookPageView: View {
                 .claudeAccessGate()
         }
         .sheet(isPresented: $findingEdition) { FindEditionSheet(bookID: bookID).bookSheetStyle(bookID: bookID) }
+        .sheet(isPresented: $editingDetails) { EditDetailsSheet(bookID: bookID) }
         .sheet(item: $chatOpen) { opening in
             ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote,
                      initialPersona: opening.persona).claudeAccessGate()

@@ -128,7 +128,7 @@ struct ReadingInsightsView: View {
                     Text("A card with the books you finished and your time with them. Nothing is shared unless you send it.")
                 }
             }
-            .navigationTitle(inTab ? "Profile" : "Your reading")
+            .navigationTitle(inTab ? "You" : "Your reading")
             .navigationBarTitleDisplayMode(inTab ? .large : .inline)
             .toolbar {
                 if inTab {

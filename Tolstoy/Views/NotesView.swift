@@ -21,6 +21,7 @@ struct NotesView: View {
     @State private var editing: ReadingNote?
     @State private var deleting: ReadingNote?
     @State private var deleteTitle = ""
+    @State private var sharing: ShareText?
 
     var body: some View {
         NavigationStack {
@@ -60,11 +61,17 @@ struct NotesView: View {
                                 play: { play(note) },
                                 ask: { chatOpen = ChatOpening(position: note.position, quote: note.text) },
                                 edit: { editing = note },
-                                delete: { askDelete(note) }, paperOnly: library.isPaperOnly(bookID))
+                                delete: { askDelete(note) }, paperOnly: library.isPaperOnly(bookID),
+                                share: { sharing = ShareText(text: NoteSharing.text(note, bookID: bookID, library: library)) })
                             .swipeActions {
                                 // No destructive role: that removes the row before the reader confirms.
                                 Button("Delete") { askDelete(note) }.tint(.red)
                                 Button("Edit") { editing = note }.tint(Theme.accent)
+                                Button("Share") { sharing = ShareText(text: NoteSharing.text(note, bookID: bookID, library: library)) }
+                                    .tint(.gray)
+                            }
+                            .accessibilityAction(named: "Share") {
+                                sharing = ShareText(text: NoteSharing.text(note, bookID: bookID, library: library))
                             }
                             .accessibilityAction(named: "Edit") { editing = note }
                             .accessibilityAction(named: "Delete") { askDelete(note) }
@@ -75,7 +82,15 @@ struct NotesView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .topBarLeading) {
+                    if !notes.isEmpty {
+                        ShareLink(item: NoteSharing.all(notes, bookID: bookID, library: library)) {
+                            Label("Share all", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                }
             }
+            .sheet(item: $sharing) { ActivitySheet(text: $0.text).presentationDetents([.medium, .large]) }
             .sheet(item: $chatOpen) { opening in
                 ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote).claudeAccessGate()
             }
@@ -131,6 +146,7 @@ private struct NoteRow: View {
     let edit: () -> Void
     let delete: () -> Void
     var paperOnly = false
+    var share: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -140,6 +156,7 @@ private struct NoteRow: View {
                 Text(note.createdAt, format: .dateTime.month(.abbreviated).day())
                 Menu {
                     Button(note.note == nil ? "Add a note" : "Edit", systemImage: "pencil", action: edit)
+                    Button("Share", systemImage: "square.and.arrow.up", action: share)
                     Button("Delete", systemImage: "trash", role: .destructive, action: delete)
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -339,4 +356,41 @@ struct QuoteCard: View {
         .frame(width: 400, alignment: .leading)
         .background(Color(red: 0.04, green: 0.08, blue: 0.19))
     }
+}
+
+
+/// Sending notes to another app (from 0.51.0): the passage, the reader's own words, and where it's from.
+/// Goes only where the reader sends it with the share sheet.
+@MainActor
+enum NoteSharing {
+    static func text(_ note: ReadingNote, bookID: UUID, library: Library) -> String {
+        var lines = ["\u{201C}\(note.text.trimmingCharacters(in: .whitespacesAndNewlines))\u{201D}"]
+        if let own = note.note?.trimmingCharacters(in: .whitespacesAndNewlines), !own.isEmpty { lines.append(own) }
+        lines.append("— " + source(note, bookID: bookID, library: library))
+        return lines.joined(separator: "\n\n")
+    }
+
+    static func all(_ notes: [ReadingNote], bookID: UUID, library: Library) -> String {
+        let title = library.book(id: bookID)?.title ?? "Notes"
+        let header = [title, library.author(of: bookID)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        return header + "\n\n" + notes.map { text($0, bookID: bookID, library: library) }.joined(separator: "\n\n———\n\n")
+    }
+
+    private static func source(_ note: ReadingNote, bookID: UUID, library: Library) -> String {
+        var parts: [String] = [library.book(id: bookID)?.title ?? ""]
+        if let author = library.author(of: bookID), !author.isEmpty { parts.append(author) }
+        if let section = library.section(for: bookID, page: note.position.page)?.section.title { parts.append(section) }
+        return parts.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
+
+struct ShareText: Identifiable { let id = UUID(); let text: String }
+
+/// The system share sheet for a piece of text.
+struct ActivitySheet: UIViewControllerRepresentable {
+    let text: String
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [text], applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

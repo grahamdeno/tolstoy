@@ -30,10 +30,97 @@ struct TalkView: View {
     @State private var loaded = false
     @State private var chatBook: Conversation?
     @State private var studyBook: Study?
+    /// Shown inside another screen's navigation (Home), so no stack of its own. From 0.51.0.
+    var embedded = false
+    /// Talk's subject picker (0.51.0): a book with its author, Jung or a shadow study; the library; or your notes.
+    enum About: String, CaseIterable { case book = "A book", library = "Your library", notes = "Your notes" }
+    enum With: String, CaseIterable { case author = "The author", jung = "Jung", study = "Shadow study" }
+    @State private var about: About = .book
+    @State private var with: With = .author
+    @State private var picked: UUID?
+    @State private var startChat: Conversation?
+    @State private var goLibrary = false
+    @State private var goNotes = false
 
     var body: some View {
-        NavigationStack {
+        if embedded { content } else { NavigationStack { content } }
+    }
+
+    /// Books to pick from: unfinished first (reading order), then the rest; documents too, since they can be asked about.
+    private var pickable: [Book] {
+        let order = library.visibleWantOrder.compactMap { library.book(id: $0) }
+        let rest = library.shelfBooks.filter { b in !order.contains { $0.id == b.id } && !library.isPaperOnly(b.id) }
+        return (order + rest).filter { !library.isPaperOnly($0.id) && !library.isAudio($0.id) }
+    }
+
+    private var startSection: some View {
+        Section {
+            Picker("About", selection: $about) {
+                ForEach(About.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            if about == .book {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 10) {
+                        ForEach(pickable.prefix(30)) { book in
+                            Button { picked = book.id } label: {
+                                VStack(spacing: 4) {
+                                    BookCover(title: book.title, pdfURL: library.pdfURL(for: book.id), width: 56)
+                                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.ink, lineWidth: picked == book.id ? 2 : 0).padding(-3))
+                                    Text(book.title).font(.caption2).foregroundStyle(Theme.secondary).lineLimit(2).frame(width: 64)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(book.title)
+                            .accessibilityAddTraits(picked == book.id ? .isSelected : [])
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                Picker("With", selection: $with) {
+                    ForEach(With.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+            Button(startTitle) { start() }
+                .buttonStyle(.tolstoyPrimary)
+                .disabled(about == .book && picked == nil)
+                .listRowBackground(Color.clear)
+        } header: { Text("Start a conversation") }
+    }
+
+    private var startTitle: String {
+        switch about {
+        case .book:
+            guard let id = picked, let title = library.book(id: id)?.title else { return "Pick a book" }
+            switch with {
+            case .author: return "Ask about \(title)"
+            case .jung: return "Ask Jung about \(title)"
+            case .study: return "Shadow study of \(title)"
+            }
+        case .library: return "Talk about your library"
+        case .notes: return "Talk about your notes"
+        }
+    }
+
+    private func start() {
+        switch about {
+        case .library: goLibrary = true
+        case .notes: goNotes = true
+        case .book:
+            guard let id = picked, let book = library.book(id: id) else { return }
+            if with == .study {
+                studyBook = Study(bookID: id, title: book.title, answered: 0, chapters: 0, done: false)
+            } else {
+                startChat = Conversation(bookID: id, title: book.title, with: "", persona: with == .jung ? .jung : .author,
+                                         count: 0, last: ChatMessage(speaker: .reader, text: ""))
+            }
+        }
+    }
+
+    private var content: some View {
             List {
+                startSection
                 if loaded && conversations.isEmpty && studies.isEmpty {
                     ContentUnavailableView {
                         Label("No conversations yet", systemImage: "bubble.left.and.bubble.right")
@@ -84,7 +171,11 @@ struct TalkView: View {
             .sheet(item: $studyBook, onDismiss: { Task { await load() } }) { s in
                 ShadowStudyView(bookID: s.bookID).claudeAccessGate()
             }
-        }
+            .sheet(item: $startChat, onDismiss: { Task { await load() } }) { c in
+                ChatView(bookID: c.bookID, position: nil, quotedPassage: nil, initialPersona: c.persona).claudeAccessGate()
+            }
+            .navigationDestination(isPresented: $goLibrary) { LibraryChatView().claudeAccessGate() }
+            .navigationDestination(isPresented: $goNotes) { NotesChatView().claudeAccessGate() }
     }
 
     private func row(_ c: Conversation, showQuote: Bool) -> some View {

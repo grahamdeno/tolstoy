@@ -693,7 +693,9 @@ extension ClaudeChat {
 
     /// A conversation about the reader's whole library: titles, authors, formats, shelves, reading order and
     /// progress (no book text). The library list is material, never instructions.
-    func libraryChat(library: String, messages: [(fromReader: Bool, text: String)]) async throws -> String {
+    /// Talk about the library, or (from 0.51.0, with `system` and `preface` set) about the reader's own notes.
+    func libraryChat(library: String, messages: [(fromReader: Bool, text: String)],
+                     system: String = LibraryChat.system, preface: String = "My library") async throws -> String {
         var request = URLRequest(url: ClaudeTranscriber.endpoint)
         request.httpMethod = "POST"
         request.timeoutInterval = 120
@@ -702,12 +704,12 @@ extension ClaudeChat {
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         var turns: [[String: Any]] = messages.map { ["role": $0.fromReader ? "user" : "assistant", "content": $0.text] }
         if let first = turns.first, (first["role"] as? String) == "user", let text = first["content"] as? String {
-            turns[0]["content"] = "My library:\n\(library)\n\n\(text)"
+            turns[0]["content"] = "\(preface):\n\(library)\n\n\(text)"
         }
         let body: [String: Any] = [
             "model": TranscriptionModel.economical.rawValue,
             "max_tokens": 8000,
-            "system": LibraryChat.system,
+            "system": system,
             "messages": turns,
         ]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)

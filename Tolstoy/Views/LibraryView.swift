@@ -57,6 +57,7 @@ struct LibraryView: View {
     @State private var askTidy = false
     @State private var addingPaper = false
     @State private var scanningBooks = false
+    @State private var tidying = false
     @State private var noDuplicates = false
     /// The books to find covers for, taken when the menu item is tapped. Opening the sheet from this value
     /// (not a separate flag) means the sheet always gets the list just made, never an older empty one.
@@ -147,6 +148,7 @@ struct LibraryView: View {
             .sheet(item: $coverQueue) { CoverPickerSheet(bookIDs: $0.bookIDs) }
             .sheet(isPresented: $addingPaper) { AddPaperBookSheet() }
             .fullScreenCover(isPresented: $scanningBooks) { BatchScanView() }
+            .sheet(isPresented: $tidying) { TidyTitlesSheet() }
             .overlay(alignment: .top) {
                 if checkingCovers {
                     HStack(spacing: 8) { ProgressView(); Text("Checking covers…") }
@@ -319,6 +321,7 @@ struct LibraryView: View {
                     openPill = nil
                 }
             },
+            tidyTitles: closing { tidying = true },
             newShelf: closing { startNewShelf() },
             reorderShelves: closing { dialogs.reorderingShelves = true }
         )

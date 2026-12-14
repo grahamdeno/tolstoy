@@ -150,3 +150,26 @@ final class EditionCrosswalkTests: XCTestCase {
         if case .different = EditionCheck.verdict(f) {} else { XCTFail("other work") }
     }
 }
+
+final class HomeAndTitleTests: XCTestCase {
+    func testFileNameTitlesGetReadableSuggestions() {
+        XCTAssertTrue(TitleTidy.looksLikeFileName("confessions-tolstoy.pdf"))
+        XCTAssertTrue(TitleTidy.looksLikeFileName("notes_from_underground"))
+        XCTAssertFalse(TitleTidy.looksLikeFileName("War and Peace"))
+        XCTAssertEqual(TitleTidy.suggestion(for: "confessions-tolstoy.pdf"), "Confessions Tolstoy")
+        XCTAssertEqual(TitleTidy.suggestion(for: "the_brothers_of_karamazov (1).epub"), "The Brothers of Karamazov")
+        XCTAssertEqual(TitleTidy.suggestion(for: "Moby-Dick.pdf"), "Moby Dick")
+    }
+
+    func testWeekSummaryCountsTheLastSevenDays() {
+        var activity = ReadingActivity()
+        let now = Date()
+        activity.add(listened: 3600, on: now)
+        activity.add(read: 1800, on: Calendar.current.date(byAdding: .day, value: -2, to: now)!)
+        activity.add(listened: 7200, on: Calendar.current.date(byAdding: .day, value: -10, to: now)!)
+        let week = WeekSummary(activity: activity, now: now)
+        XCTAssertEqual(week.total, 5400)
+        XCTAssertEqual(week.days.count, 7)
+        XCTAssertTrue(week.line.hasPrefix("1 h this week"))
+    }
+}

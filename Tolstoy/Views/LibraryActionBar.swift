@@ -34,6 +34,7 @@ struct LibraryActionBar: View {
         var sort: () -> Void
         var tidy: () -> Void
         var findCovers: () -> Void
+        var tidyTitles: () -> Void
         var newShelf: () -> Void
         var reorderShelves: () -> Void
     }
@@ -135,6 +136,8 @@ struct LibraryActionBar: View {
                       hint: "Finds duplicate copies, or re-sorts every book.", run: actions.tidy, disabled: sorting),
                 Circle_(title: checkingCovers ? "Checking…" : "Find missing covers", systemImage: "photo.on.rectangle",
                       hint: "Finds a cover for books that have none.", run: actions.findCovers, disabled: checkingCovers),
+                Circle_(title: "Tidy titles", systemImage: "character.cursor.ibeam",
+                      hint: "Cleans up titles that look like file names. You choose which.", run: actions.tidyTitles),
             ])
         case .shelves:
             VStack(spacing: 14) {

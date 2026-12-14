@@ -1,37 +1,38 @@
 import SwiftUI
 
-/// The app's places, named and always in the same spot at the bottom: Library, Talk, Discover, Notes, Profile (Your reading,
+/// The app's places, named and always in the same spot at the bottom: Home, Library, Notes, Discover, You (your reading,
 /// with Settings at its top right).
 /// Replaces the row of unlabeled icons that used to sit at the top of the home screen.
 struct RootTabs: View {
-    enum Place: Hashable { case library, talk, discover, notes, profile }
+    enum Place: Hashable { case home, library, notes, discover, profile }
 
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
     @Environment(BackupRunner.self) private var backup
     @Environment(SpeechPlayer.self) private var player
     @Environment(FilePicker.self) private var filePicker
-    @State private var place: Place = .library
+    @State private var place: Place = .home
     @State private var fullPlayer: BookPageView.PlayerTarget?
     @State private var opening: UUID?
     @State private var started = false
 
     var body: some View {
         TabView(selection: $place) {
+            // Home (0.51.0): what you need at a glance, with Talk on it.
+            Tab("Home", systemImage: "house", value: Place.home) {
+                HomeView(openYou: { place = .profile }).safeAreaInset(edge: .bottom) { miniPlayer }.claudeAccessGate()
+            }
             Tab("Library", systemImage: "books.vertical", value: Place.library) {
                 LibraryView(opening: $opening)
-            }
-            Tab("Talk", systemImage: "bubble.left.and.bubble.right", value: Place.talk) {
-                TalkView().safeAreaInset(edge: .bottom) { miniPlayer }
-            }
-            Tab("Discover", systemImage: "safari", value: Place.discover) {
-                DiscoverView().safeAreaInset(edge: .bottom) { miniPlayer }.claudeAccessGate()
             }
             Tab("Notes", systemImage: "highlighter", value: Place.notes) {
                 AllNotesView().safeAreaInset(edge: .bottom) { miniPlayer }
             }
+            Tab("Discover", systemImage: "safari", value: Place.discover) {
+                DiscoverView().safeAreaInset(edge: .bottom) { miniPlayer }.claudeAccessGate()
+            }
             // Your reading, with Settings one tap away at the top right.
-            Tab("Profile", systemImage: "person.crop.circle", value: Place.profile) {
+            Tab("You", systemImage: "person.crop.circle", value: Place.profile) {
                 ReadingInsightsView(inTab: true).claudeAccessGate()
             }
         }
