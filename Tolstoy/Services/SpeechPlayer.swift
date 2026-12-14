@@ -121,6 +121,24 @@ final class SpeechPlayer: NSObject {
     func play(bookID: UUID, from start: ReadingPosition? = nil) {
         // A book owned only on paper has nothing to play.
         guard !library.isPaperOnly(bookID) else { return }
+        // An ebook with its audiobook: the narrator always reads, from the same place (a tapped word included).
+        // The Apple voice is never used for a book that has a narrator.
+        if library.audioInfo(for: bookID) == nil, library.pairedAudio(forText: bookID) != nil {
+            let paired: (audioID: UUID, seconds: Double)?
+            if let start {
+                var offset = 0
+                if let tapped = startOffset, tapped.position == start { offset = tapped.offset }
+                library.setPosition(bookID: bookID, position: start)
+                paired = library.narratorStart(forText: bookID, at: start, character: offset)
+            } else {
+                paired = library.narratorStart(forText: bookID)
+            }
+            if let paired {
+                if self.bookID == bookID { stopSpeaking() }
+                playNarrator(bookID: paired.audioID, atSeconds: paired.seconds)
+                return
+            }
+        }
         // Switching books while playing: the open sitting belongs to the book being left.
         if let current = self.bookID, current != bookID, isPlaying, let began = sittingStart {
             library.recordSitting(bookID: current, start: began, end: Date(), at: position)

@@ -348,17 +348,12 @@ struct BookPageView: View {
                         .background(Theme.ink, in: Capsule())
                 }
             }
-            Button {
-                if !(active && player.isPlaying) { player.play(bookID: bookID, from: position) }
-                openPlayer(bookID)
-            } label: {
-                if narratorID != nil {
-                    Text("Listen with the Apple voice")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Theme.ink)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .overlay(Capsule().stroke(Theme.ink.opacity(0.5), lineWidth: 1.5))
-                } else {
+            // A book with its narrator has no Apple-voice button: the narrator always reads it.
+            if narratorID == nil {
+                Button {
+                    if !(active && player.isPlaying) { player.play(bookID: bookID, from: position) }
+                    openPlayer(bookID)
+                } label: {
                     Label(position == .start ? "Start listening" : "Resume listening", systemImage: "play.fill")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(Theme.ground)

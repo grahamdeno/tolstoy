@@ -137,3 +137,13 @@ final class GoogleVoiceTests: XCTestCase {
         XCTAssertTrue(GoogleVoice.pieces(wide, maxBytes: 4_000).allSatisfy { $0.utf8.count <= 4_000 })
     }
 }
+
+final class PairedTapTests: XCTestCase {
+    func testWordIndexCountsWordsBeforeTheTap() {
+        let page = "One two three.\n\nFour five six seven."
+        XCTAssertEqual(Library.wordIndex(in: page, chunk: 0, character: 0), 0)
+        XCTAssertEqual(Library.wordIndex(in: page, chunk: 1, character: 0), 3)
+        XCTAssertEqual(Library.wordIndex(in: page, chunk: 1, character: 10), 5)
+        XCTAssertEqual(Library.wordIndex(in: page, chunk: 9, character: 0), 7)
+    }
+}

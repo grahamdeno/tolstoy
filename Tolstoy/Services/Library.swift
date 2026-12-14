@@ -231,6 +231,37 @@ final class Library {
         return (audioID, PairedPlace.seconds(chapter: index, fraction: fraction, in: audio))
     }
 
+    /// Where the narrator reads a place on the page, such as a tapped word: the exact time from the narration map
+    /// when that chapter has been matched word by word, otherwise the same point in the same chapter.
+    func narratorStart(forText textID: UUID, at position: ReadingPosition, character offset: Int) -> (audioID: UUID, seconds: Double)? {
+        guard let audioID = pairedAudio(forText: textID), let audio = audioInfo(for: audioID),
+              let text = book(id: textID) else { return nil }
+        let sections = sections(for: textID)
+        guard let index = BookSections.index(of: position.page, in: sections) else { return narratorStart(forText: textID) }
+        if let map = store.loadNarration(for: audioID, chapter: index), let page = text.pages[safe: position.page]?.text {
+            let word = Self.wordIndex(in: page, chunk: position.chunk, character: offset)
+            if let hit = map.entries.first(where: { Int($0[1]) == position.page && Int($0[2]) >= word }) {
+                return (audioID, hit[0])
+            }
+        }
+        let fraction = PairedPlace.fraction(of: position, in: sections[index].pages) { chunkCount(text, page: $0) }
+        return (audioID, PairedPlace.seconds(chapter: index, fraction: fraction, in: audio))
+    }
+
+    /// The number of words on a page before a paragraph and character: how the narration map counts printed words.
+    nonisolated static func wordIndex(in page: String, chunk: Int, character offset: Int) -> Int {
+        let chunks = TextChunker.chunks(from: page)
+        func count(_ s: Substring) -> Int { s.split(whereSeparator: { $0.isWhitespace }).count }
+        var words = 0
+        for c in chunks.prefix(min(chunk, chunks.count)) { words += count(Substring(c)) }
+        if chunk < chunks.count {
+            let paragraph = chunks[chunk]
+            let end = paragraph.index(paragraph.startIndex, offsetBy: min(max(0, offset), paragraph.count))
+            words += count(paragraph[..<end])
+        }
+        return words
+    }
+
     /// Unpairs: both books are shown on their own again, with nothing deleted.
     func unpair(_ bookID: UUID) {
         let before = pairs.count
