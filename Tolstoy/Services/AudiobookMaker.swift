@@ -77,7 +77,8 @@ final class AudiobookMaker {
                 try fm.createDirectory(at: chapters, withIntermediateDirectories: true)
                 var values = URLResourceValues()
                 values.isExcludedFromBackup = true
-                try? work.setResourceValues(values)
+                var folder = work
+                try? folder.setResourceValues(values)
                 for (i, part) in parts.enumerated() {
                     try Task.checkCancellation()
                     job?.chapter = part.title
