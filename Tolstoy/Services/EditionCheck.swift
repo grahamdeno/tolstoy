@@ -128,12 +128,12 @@ extension Library {
         var inputs: [Input] = []
         var copiesByID: [UUID: [LinkedCopy]] = [:]
         var seen = Set<UUID>()
-        for book in books where kind(of: book) == .book {
-            let copies = linkedCopies(of: book.id)
+        for item in books where kind(of: item) == .book {
+            let copies = linkedCopies(of: item.id)
             guard copies.count > 1 else { continue }
             let textID = copies.first { !$0.kind.isPaper && $0.kind != .audiobook }?.bookID
             let audioID = copies.first { $0.kind == .audiobook }?.bookID
-            let key = textID ?? audioID ?? book.id
+            let key = textID ?? audioID ?? item.id
             guard seen.insert(key).inserted else { continue }
             var facts = EditionCheck.Facts()
             if let paperCopy = copies.first(where: { $0.kind.isPaper }), let paper = printCopy(paperCopy.bookID) {
@@ -151,7 +151,7 @@ extension Library {
                 facts.audioChapters = info.chapters.count
             }
             copiesByID[key] = copies
-            inputs.append(Input(id: key, title: (text ?? book).title, text: text,
+            inputs.append(Input(id: key, title: (text ?? item).title, text: text,
                                 epub: textID.flatMap { isEPUB($0) ? store.epubURL(for: $0) : nil }, facts: facts))
         }
         let counted: [Input] = await Task.detached(priority: .userInitiated) {

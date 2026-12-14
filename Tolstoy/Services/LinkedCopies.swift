@@ -94,6 +94,6 @@ extension Library {
     }
 }
 
-private extension LinkedCopy.Kind {
+extension LinkedCopy.Kind {
     var isPaper: Bool { if case .paper = self { return true } else { return false } }
 }
