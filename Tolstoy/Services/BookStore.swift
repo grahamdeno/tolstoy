@@ -151,6 +151,23 @@ struct BookStore {
         return value.text.hasPrefix("[The rest of this page was cut off") ? nil : value
     }
 
+    var libraryChatURL: URL { root.appendingPathComponent("library-chat.json") }
+
+    /// The conversation with Claude about the whole library (Discover). A damaged file is set aside.
+    func loadLibraryChat() -> [LibraryChatMessage] {
+        guard let data = try? Data(contentsOf: libraryChatURL) else { return [] }
+        guard let value = try? decoder.decode([LibraryChatMessage].self, from: data) else {
+            setAside(libraryChatURL)
+            return []
+        }
+        return value
+    }
+
+    func saveLibraryChat(_ value: [LibraryChatMessage]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(value).write(to: libraryChatURL, options: [.atomic])
+    }
+
     func saveSuggestions(_ value: ReaderProfile) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try encoder.encode(value).write(to: suggestionsURL, options: [.atomic])

@@ -160,6 +160,14 @@ struct DiscoverView: View {
         NavigationStack {
             List {
                 Section {
+                    NavigationLink {
+                        LibraryChatView()
+                    } label: {
+                        tool("Talk about your library", "Ask Claude about your books and reading order, and apply a new order", systemImage: "bubble.left.and.text.bubble.right")
+                    }
+                }
+
+                Section {
                     SuggestNextCard()
                 } header: { Text("What to read next") }
 

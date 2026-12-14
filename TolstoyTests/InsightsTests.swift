@@ -147,3 +147,30 @@ final class PairedTapTests: XCTestCase {
         XCTAssertEqual(Library.wordIndex(in: page, chunk: 9, character: 0), 7)
     }
 }
+
+final class LibraryChatTests: XCTestCase {
+    func testParsingTakesKnownCodesInOrderAndStripsTheTags() {
+        let a = UUID(), b = UUID(), c = UUID()
+        let codes = ["b1": a, "b2": b, "b3": c]
+        let reply = "Start with Freud, then Jung.\n<first>b2, b1, b9, b2</first>\n<last>b3</last>"
+        let parsed = LibraryChat.parse(reply, codes: codes)
+        XCTAssertEqual(parsed.text, "Start with Freud, then Jung.")
+        XCTAssertEqual(parsed.first, [b, a])
+        XCTAssertEqual(parsed.last, [c])
+        XCTAssertTrue(LibraryChat.parse("No change needed.", codes: codes).first.isEmpty)
+    }
+
+    func testApplyAndUndoReadingOrder() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BookStore(root: root)
+        let books = (1...4).map { Book(title: "B\($0)", pageCount: 1) }
+        for b in books { try store.save(b) }
+        let library = Library(store: store)
+        let before = library.visibleWantOrder
+        let undo = library.applyReadingOrder(first: [before[3]], last: [before[0]])
+        XCTAssertEqual(library.visibleWantOrder, [before[3], before[1], before[2], before[0]])
+        library.restoreReadingOrder(undo)
+        XCTAssertEqual(library.visibleWantOrder, before)
+    }
+}

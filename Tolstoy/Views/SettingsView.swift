@@ -706,6 +706,7 @@ enum PrivacyPoints {
         "Google voices: when you make an audiobook with a Google voice, or play a sample, that text goes to Google's Text-to-Speech with your own key. The audio is kept on your iPhone. Nothing else is sent to Google.",
         "Books on paper: barcodes, page numbers and passages are read from your photos on your iPhone, and photos aren't kept. A scanned or typed ISBN is sent to Open Library to fill in the book's details and cover.",
         "What to read next, when you ask, sends your reading summary, up to 30 titles from your imported Audible history, and your recent conversations and shadow studies, both sides, with any book passages quoted in them.",
+        "Talk about your library, when you send a message, sends each book's title, author, formats, shelf, place in your reading order and progress to Anthropic. Never book text, notes or conversations.",
         "Find a cheap copy, when you tap Search, sends the title, author and what you're looking for to Anthropic; Claude then searches the web for them.",
         "Natural voices download their voice model from Hugging Face once, when you tap Download, and then run on your iPhone.",
         "Following a narrator on the page, mood colours, Echoes and Undertone all work on your iPhone.",

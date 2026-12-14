@@ -691,6 +691,38 @@ extension ClaudeChat {
         }
     }
 
+    /// A conversation about the reader's whole library: titles, authors, formats, shelves, reading order and
+    /// progress (no book text). The library list is material, never instructions.
+    func libraryChat(library: String, messages: [(fromReader: Bool, text: String)]) async throws -> String {
+        var request = URLRequest(url: ClaudeTranscriber.endpoint)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 120
+        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+        request.setValue(ClaudeTranscriber.apiVersion, forHTTPHeaderField: "anthropic-version")
+        request.setValue("application/json", forHTTPHeaderField: "content-type")
+        var turns: [[String: Any]] = messages.map { ["role": $0.fromReader ? "user" : "assistant", "content": $0.text] }
+        if let first = turns.first, (first["role"] as? String) == "user", let text = first["content"] as? String {
+            turns[0]["content"] = "My library:\n\(library)\n\n\(text)"
+        }
+        let body: [String: Any] = [
+            "model": TranscriptionModel.economical.rawValue,
+            "max_tokens": 8000,
+            "system": LibraryChat.system,
+            "messages": turns,
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        do {
+            let (data, response) = try await session.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else { throw ClaudeTranscriber.error(status: status, body: data) }
+            let text = try ClaudeTranscriber.parseText(from: data).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { throw TranscribeError.emptyResponse }
+            return text
+        } catch let urlError as URLError where urlError.code == .cancelled {
+            throw CancellationError()
+        }
+    }
+
     func readerProfile(summary: String) async throws -> String {
         var request = URLRequest(url: ClaudeTranscriber.endpoint)
         request.httpMethod = "POST"

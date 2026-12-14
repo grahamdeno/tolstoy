@@ -989,6 +989,29 @@ final class Library {
     private func saveWantOrder() { try? store.saveWantOrder(wantOrder) }
 
     /// Moves books on the want-to-read list as a List's drag does (offsets in `visibleWantOrder`).
+    /// Applies a reading order Claude proposed: `first` at the top in that order, `last` at the bottom, everything
+    /// else keeping its order between. Returns the order before, for Undo.
+    @discardableResult
+    func applyReadingOrder(first: [UUID], last: [UUID]) -> [UUID] {
+        let before = visibleWantOrder
+        let known = Set(before)
+        let top = first.filter { known.contains($0) }
+        let bottom = last.filter { known.contains($0) && !top.contains($0) }
+        let moved = Set(top + bottom)
+        let middle = before.filter { !moved.contains($0) }
+        let visible = top + middle + bottom
+        wantOrder = visible + wantOrder.filter { !known.contains($0) }
+        saveWantOrder()
+        return before
+    }
+
+    /// Puts back an order saved by `applyReadingOrder`.
+    func restoreReadingOrder(_ order: [UUID]) {
+        let known = Set(order)
+        wantOrder = order + wantOrder.filter { !known.contains($0) }
+        saveWantOrder()
+    }
+
     func moveWants(fromOffsets source: IndexSet, toOffset destination: Int) {
         var visible = visibleWantOrder
         visible.move(fromOffsets: source, toOffset: destination)
