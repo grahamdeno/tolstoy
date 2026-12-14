@@ -36,7 +36,7 @@ struct BookPageView: View {
             PrintBookView(bookID: bookID)
         } else if let book = library.book(id: bookID) {
             content(book)
-                .environment(\.colorScheme, .dark)
+                .darkUnlessPaper()
         } else {
             ContentUnavailableView("Book not found", systemImage: "book.closed")
         }
@@ -61,7 +61,7 @@ struct BookPageView: View {
             ScrollView {
                 VStack(spacing: 22) {
                     BookCover(title: book.title, pdfURL: library.pdfURL(for: bookID), width: 190)
-                        .shadow(color: .black.opacity(0.45), radius: 24, y: 14)
+                        .lift(opacity: 0.45, radius: 24, y: 14)
                         .padding(.top, 8)
 
                     VStack(spacing: 6) {

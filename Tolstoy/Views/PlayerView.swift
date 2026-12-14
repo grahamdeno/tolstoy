@@ -10,6 +10,15 @@ struct CoverBackdrop: View {
     @State private var image: UIImage?
 
     var body: some View {
+        if Look.shared.paper {
+            // Matte: plain paper, no blurred cover.
+            Theme.ground.ignoresSafeArea().accessibilityHidden(true)
+        } else {
+            standard
+        }
+    }
+
+    private var standard: some View {
         // Color.clear takes the screen's size; the image is drawn on top of it and clipped, so a wide or tall
         // cover can never make the page wider than the screen.
         Color.clear.ignoresSafeArea().overlay {
@@ -229,7 +238,7 @@ struct PlayerView: View {
                 VStack(spacing: 18) {
                     topBar(book)
                     BookCover(title: book.title, pdfURL: library.pdfURL(for: bookID), width: 150)
-                        .shadow(color: .black.opacity(0.45), radius: 24, y: 14)
+                        .lift(opacity: 0.45, radius: 24, y: 14)
                         .padding(.top, 4)
 
                     VStack(spacing: 8) {
@@ -834,7 +843,7 @@ struct CloudSheetBackdrop: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        if reduceTransparency {
+        if reduceTransparency || Look.shared.paper {
             Theme.ground.ignoresSafeArea()
         } else {
             ZStack {
@@ -851,11 +860,15 @@ struct BookSheetBackdrop: View {
     @Environment(Library.self) private var library
 
     var body: some View {
-        ZStack {
-            CoverBackdrop(bookID: bookID, title: library.book(id: bookID)?.title ?? "")
-            Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
+        if Look.shared.paper {
+            Theme.ground.ignoresSafeArea()
+        } else {
+            ZStack {
+                CoverBackdrop(bookID: bookID, title: library.book(id: bookID)?.title ?? "")
+                Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
+            }
+            .environment(\.colorScheme, .dark)
         }
-        .environment(\.colorScheme, .dark)
     }
 }
 
@@ -874,8 +887,8 @@ extension View {
             self
                 .scrollContentBackground(.hidden)
                 .environment(\.glassSheet, true)
-                // The glass is dark in light and dark appearance alike, so the text is set for dark.
-                .environment(\.colorScheme, .dark)
+                // The glass is dark in light and dark appearance alike, so the text is set for dark (Matte: paper).
+                .darkUnlessPaper()
                 .presentationBackground { BookSheetBackdrop(bookID: bookID) }
                 .presentationCornerRadius(28)
         }

@@ -341,7 +341,7 @@ private struct PalimpsestPage: View {
         .padding(Spacing.l)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(Color(red: 0.98, green: 0.96, blue: 0.91), in: RoundedRectangle(cornerRadius: 4))
-        .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+        .lift(opacity: 0.35, radius: 10, y: 4)
     }
 }
 

@@ -47,7 +47,7 @@ struct OneTimeTip: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .chrome(radius: 14)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Tip. \(tip.text)")
                 .accessibilityAction(named: "Got it") { visible = false }

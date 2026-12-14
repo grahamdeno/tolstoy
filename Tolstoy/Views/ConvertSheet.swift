@@ -21,7 +21,7 @@ struct ConvertSheet: View {
                     if let id = ask.bookIDs.first, let book = library.book(id: id) {
                         VStack(spacing: Spacing.m) {
                             BookCover(title: book.title, pdfURL: library.pdfURL(for: id), width: 110)
-                                .shadow(color: .black.opacity(0.35), radius: 14, y: 8)
+                                .lift(opacity: 0.35, radius: 14, y: 8)
                                 .accessibilityHidden(true)
                             Text(ask.bookIDs.count > 1 ? "\(book.title) and \(Plural.count(ask.bookIDs.count - 1, "other book", "other books"))" : book.title)
                                 .font(.title3.weight(.bold))

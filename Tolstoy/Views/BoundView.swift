@@ -239,13 +239,13 @@ struct BoundFace: View {
                     .font(.footnote.weight(.semibold))
                 }
                 .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.7), radius: 6, y: 1)
+                .lift(opacity: 0.7, radius: 6, y: 1)
                 .padding(.leading, 26).padding(.vertical, 20).padding(.trailing, 70)
             }
             .background(Color(red: 0.1, green: 0.11, blue: 0.2))
             .clipShape(UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: 4, bottomTrailingRadius: Radius.card,
                                               topTrailingRadius: Radius.card, style: .continuous))
-            .shadow(color: .black.opacity(0.45), radius: 18, y: 12)
+            .lift(opacity: 0.45, radius: 18, y: 12)
             WantRibbon(place: 1, length: 380, label: false)
                 .padding(.trailing, 40)
                 .offset(y: -10)

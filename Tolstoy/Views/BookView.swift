@@ -166,7 +166,7 @@ struct BookView: View {
                 MiniPlayer(book: narratorBook ?? book, openPlayer: { showPlayer = true }, talk: {
                     chatOpen = ChatOpening(position: currentPosition(book), quote: nil)
                 })
-                .environment(\.colorScheme, .dark)
+                .darkUnlessPaper()
             }
         }
         .fullScreenCover(isPresented: $showPlayer) { PlayerView(bookID: narratorBook?.id ?? bookID, onDeleted: onDeleted).claudeAccessGate() }

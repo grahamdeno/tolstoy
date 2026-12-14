@@ -90,7 +90,7 @@ struct FirstPageView: View {
             Image(uiImage: Self.scan)
                 .resizable()
                 .scaledToFit()
-                .shadow(color: .black.opacity(0.25), radius: 10, y: 6)
+                .lift(opacity: 0.25, radius: 10, y: 6)
                 .accessibilityLabel("A picture of a printed page of Anna Karenina")
             if step >= 1 {
                 ScrollView {
@@ -100,7 +100,7 @@ struct FirstPageView: View {
                         .padding(Spacing.l)
                 }
                 .background(Color(red: 0.98, green: 0.96, blue: 0.91), in: RoundedRectangle(cornerRadius: 4))
-                .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
+                .lift(opacity: 0.3, radius: 10, y: 4)
                 .padding(.horizontal, Spacing.s)
                 .offset(x: aside ? -260 : 0)
                 .gesture(DragGesture(minimumDistance: 12).onEnded { v in

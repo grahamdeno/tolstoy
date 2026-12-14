@@ -167,3 +167,41 @@ extension View {
         saturation(Look.shared.paper ? (Look.shared.greyscale ? 0 : 0.6) : 1)
     }
 }
+
+// MARK: - Matte everywhere (0.55.0)
+
+/// A drop shadow in Standard; nothing in Matte, which has no shadow, glow or glass.
+private struct LiftShadow: ViewModifier {
+    let opacity: Double
+    let radius: CGFloat
+    let y: CGFloat
+
+    func body(content: Content) -> some View {
+        if Look.shared.paper {
+            content
+        } else {
+            content.shadow(color: .black.opacity(opacity), radius: radius, y: y)
+        }
+    }
+}
+
+/// Standard sets some book screens dark over the cover; Matte follows the reader's light or dark.
+private struct DarkUnlessPaper: ViewModifier {
+    func body(content: Content) -> some View {
+        if Look.shared.paper {
+            content
+        } else {
+            content.environment(\.colorScheme, .dark)
+        }
+    }
+}
+
+extension View {
+    /// A cover's or card's drop shadow, left off in Matte.
+    func lift(opacity: Double, radius: CGFloat, y: CGFloat) -> some View {
+        modifier(LiftShadow(opacity: opacity, radius: radius, y: y))
+    }
+
+    /// Dark in Standard (over a dark cover or glass); the reader's own appearance in Matte.
+    func darkUnlessPaper() -> some View { modifier(DarkUnlessPaper()) }
+}

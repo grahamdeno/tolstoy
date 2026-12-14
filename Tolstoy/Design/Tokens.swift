@@ -122,7 +122,11 @@ struct ChromeBackground: ViewModifier {
 
     func body(content: Content) -> some View {
         content.background {
-            if reduceTransparency {
+            if Look.shared.paper {
+                // Matte: a printed panel with a hairline, no glass.
+                RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.surface)
+                    .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
+            } else if reduceTransparency {
                 RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.surface)
             } else {
                 RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.regularMaterial)
