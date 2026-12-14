@@ -80,6 +80,8 @@ struct ReadingInsightsView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.ground)
             .navigationTitle(inTab ? "You" : "Your reading")
             .navigationBarTitleDisplayMode(inTab ? .large : .inline)
             .toolbar {
@@ -159,6 +161,8 @@ struct YourNumbersView: View {
                 Text("A card with the books you finished and your time with them. Nothing is shared unless you send it.")
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.ground)
         .navigationTitle("Your numbers")
         .navigationBarTitleDisplayMode(.inline)
     }
