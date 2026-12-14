@@ -60,7 +60,7 @@ struct NotesView: View {
                                 play: { play(note) },
                                 ask: { chatOpen = ChatOpening(position: note.position, quote: note.text) },
                                 edit: { editing = note },
-                                delete: { askDelete(note) })
+                                delete: { askDelete(note) }, paperOnly: library.isPaperOnly(bookID))
                             .swipeActions {
                                 // No destructive role: that removes the row before the reader confirms.
                                 Button("Delete") { askDelete(note) }.tint(.red)
@@ -130,6 +130,7 @@ private struct NoteRow: View {
     let ask: () -> Void
     let edit: () -> Void
     let delete: () -> Void
+    var paperOnly = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -169,8 +170,11 @@ private struct NoteRow: View {
             }
 
             HStack(spacing: 8) {
-                Button("Play", action: play).buttonStyle(.bordered).controlSize(.large)
-                Button("Ask about it", action: ask).buttonStyle(.bordered).controlSize(.large)
+                // A book owned only on paper has nothing to play or quote to Claude.
+                if !paperOnly {
+                    Button("Play", action: play).buttonStyle(.bordered).controlSize(.large)
+                    Button("Ask about it", action: ask).buttonStyle(.bordered).controlSize(.large)
+                }
                 ShareLink(item: QuoteCardImage(text: note.text, bookTitle: titleHint),
                           preview: SharePreview("Quote card", image: Image(systemName: "quote.opening"))) {
                     Text("Quote card")

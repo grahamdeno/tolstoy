@@ -36,6 +36,7 @@ extension PlayerSheet {
         case .pair: PairPickerView(bookID: bookID)
         case .cover: CoverPickerSheet(bookIDs: [bookID])
         case .copies: CheapCopySheet(bookID: bookID)
+        case .print: PrintSheet(bookID: bookID)
         }
     }
 }
@@ -82,6 +83,9 @@ struct BookMoreItems: View {
             if library.kind(of: book) == .book {
                 Button(library.isAudio(bookID) || library.pairedAudio(forText: bookID) != nil ? "Find a cheap copy" : "Find the audiobook",
                        systemImage: "tag") { open(.copies) }
+            }
+            if library.kind(of: book) == .book {
+                Button(library.printCopy(bookID) == nil ? "I have it in print" : "In print", systemImage: "book.closed") { open(.print) }
             }
             if library.hasFoundCover(bookID) {
                 Button("Use the book's own cover", systemImage: "arrow.uturn.backward") { library.removeFoundCover(for: bookID) }

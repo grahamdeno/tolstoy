@@ -78,6 +78,8 @@ final class Library {
         authorsLoaded = false
         audibleStore = nil
         audibleLoaded = false
+        printStore = [:]
+        printsLoaded = false
         notesByBook = [:]
         coverless = [:]
         logs = [:]
@@ -976,6 +978,41 @@ final class Library {
         return audibleStore
     }
     private var audibleStore: AudibleData?
+
+    // MARK: Paper copies
+
+    /// Paper copies the reader owns, by book id (Books/print.json).
+    var prints: [UUID: PrintCopy] {
+        if !printsLoaded { printStore = store.loadPrints(); printsLoaded = true }
+        return printStore
+    }
+    private var printStore: [UUID: PrintCopy] = [:]
+    @ObservationIgnored private var printsLoaded = false
+
+    func printCopy(_ bookID: UUID) -> PrintCopy? { prints[bookID] }
+
+    /// A book added from paper, with no file behind it.
+    func isPaperOnly(_ bookID: UUID) -> Bool { prints[bookID]?.paperOnly == true }
+
+    func setPrint(_ copy: PrintCopy?, for bookID: UUID) {
+        var all = prints
+        all[bookID] = copy
+        printStore = all
+        try? store.savePrints(all)
+    }
+
+    /// Adds a book the reader owns only on paper: no file, and a cover found from the ISBN, title and author.
+    func addPaperBook(title: String, author: String?, copy: PrintCopy) throws -> Book {
+        let book = Book(title: title, pageCount: 0)
+        try store.save(book)
+        books.append(book)
+        setKind(.book, for: book.id)
+        if let author, !author.isEmpty { setAuthor(author, for: book.id) }
+        var paper = copy
+        paper.paperOnly = true
+        setPrint(paper, for: book.id)
+        return book
+    }
     @ObservationIgnored private var audibleLoaded = false
 
     /// Reads the export off the main thread and keeps it (replacing any earlier import).
@@ -1434,6 +1471,7 @@ final class Library {
             try? store.saveReconvert(reconvertProgress)
         }
         unsavedPositions.remove(bookID)
+        if prints[bookID] != nil { setPrint(nil, for: bookID) }
         if declinedShelfSuggestions.remove(bookID) != nil {
             try? store.saveDeclinedSuggestions(declinedShelfSuggestions)
         }

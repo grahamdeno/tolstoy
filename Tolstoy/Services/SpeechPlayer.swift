@@ -119,6 +119,8 @@ final class SpeechPlayer: NSObject {
     func isActive(for id: UUID) -> Bool { bookID == id }
 
     func play(bookID: UUID, from start: ReadingPosition? = nil) {
+        // A book owned only on paper has nothing to play.
+        guard !library.isPaperOnly(bookID) else { return }
         // Switching books while playing: the open sitting belongs to the book being left.
         if let current = self.bookID, current != bookID, isPlaying, let began = sittingStart {
             library.recordSitting(bookID: current, start: began, end: Date(), at: position)

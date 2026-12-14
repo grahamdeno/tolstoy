@@ -36,7 +36,8 @@ extension Library {
                                 var pageCount: Int; var notes: [(at: Double, text: String)] }
         let finishedDates = activity.finished
         let bases: [Base] = books.filter { kind(of: $0) == .book }.map { book in
-            let pages = max(1, book.pageCount)
+            // A paper-only book has no pages here; its printed pages place its notes and sittings.
+            let pages = max(1, isPaperOnly(book.id) ? (printCopy(book.id)?.pages ?? 1) : book.pageCount)
             let notes = self.notes(for: book.id).map { (at: min(1, (Double($0.position.page) + 0.5) / Double(pages)), text: $0.text) }
             return Base(id: book.id, title: book.title, author: author(of: book.id), added: book.createdAt,
                         finished: finishedDates[book.id.uuidString], pageCount: pages, notes: notes)

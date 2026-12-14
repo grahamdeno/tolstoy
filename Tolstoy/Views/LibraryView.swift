@@ -60,6 +60,7 @@ struct LibraryView: View {
     private var lensShowing: Bool { false }
     @State private var findingFree = false
     @State private var askTidy = false
+    @State private var addingPaper = false
     @State private var noDuplicates = false
     /// The books to find covers for, taken when the menu item is tapped. Opening the sheet from this value
     /// (not a separate flag) means the sheet always gets the list just made, never an older empty one.
@@ -108,6 +109,7 @@ struct LibraryView: View {
                     if Self.showsToolbarAdd(bookCount: library.shelfBooks.count) {
                         Menu {
                             Button("Add PDFs, EPUBs or audiobooks", systemImage: "doc.badge.plus") { addBooks() }
+                            Button("Add a book on paper", systemImage: "barcode.viewfinder") { addingPaper = true }
                             Button("New shelf", systemImage: "books.vertical") { startNewShelf() }
                             Button("Find a free book", systemImage: "magnifyingglass") { findingFree = true }
                             Button("Find missing covers", systemImage: "photo.on.rectangle") {
@@ -180,6 +182,7 @@ struct LibraryView: View {
             }
             .alert("No duplicates found", isPresented: $noDuplicates) { Button("OK", role: .cancel) {} }
             .sheet(item: $coverQueue) { CoverPickerSheet(bookIDs: $0.bookIDs) }
+            .sheet(isPresented: $addingPaper) { AddPaperBookSheet() }
             .sheet(item: $bookList) { BookListSheet(file: $0) }
             .overlay(alignment: .top) {
                 if checkingCovers || exportingList {

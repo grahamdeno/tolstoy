@@ -114,6 +114,24 @@ struct BookStore {
         try encoder.encode(value).write(to: audibleURL, options: [.atomic])
     }
 
+    var printURL: URL { root.appendingPathComponent("print.json") }
+
+    /// Paper copies the reader owns, by book id. A damaged file is set aside.
+    func loadPrints() -> [UUID: PrintCopy] {
+        guard let data = try? Data(contentsOf: printURL) else { return [:] }
+        guard let raw = try? decoder.decode([String: PrintCopy].self, from: data) else {
+            setAside(printURL)
+            return [:]
+        }
+        return Dictionary(uniqueKeysWithValues: raw.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } })
+    }
+
+    func savePrints(_ value: [UUID: PrintCopy]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let raw = Dictionary(uniqueKeysWithValues: value.map { ($0.key.uuidString, $0.value) })
+        try encoder.encode(raw).write(to: printURL, options: [.atomic])
+    }
+
     var suggestionsURL: URL { root.appendingPathComponent("suggestions.json") }
 
     /// The last What to read next Claude wrote (same shape as the profile). A damaged file is set aside.

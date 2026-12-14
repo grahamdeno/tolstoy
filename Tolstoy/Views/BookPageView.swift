@@ -30,7 +30,10 @@ struct BookPageView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        if let book = library.book(id: bookID) {
+        if library.isPaperOnly(bookID) {
+            // A book owned only on paper has no file to read or play.
+            PrintBookView(bookID: bookID)
+        } else if let book = library.book(id: bookID) {
             content(book)
                 .environment(\.colorScheme, .dark)
         } else {

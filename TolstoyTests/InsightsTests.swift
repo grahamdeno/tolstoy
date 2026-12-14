@@ -67,3 +67,42 @@ final class InsightsTests: XCTestCase {
         XCTAssertEqual(Insights.uniqueNames(["Poems", "Walden", "Poems"]), ["Poems", "Walden", "Poems (2)"])
     }
 }
+
+final class PrintReadingTests: XCTestCase {
+    func testPageNumbersFromEdgeLines() {
+        XCTAssertEqual(PrintReading.pageNumber(in: "142"), 142)
+        XCTAssertEqual(PrintReading.pageNumber(in: "THE RED BOOK 142"), 142)
+        XCTAssertEqual(PrintReading.pageNumber(in: "17 CHAPTER TWO"), 17)
+        XCTAssertNil(PrintReading.pageNumber(in: "In 1914 he wrote"))
+        XCTAssertNil(PrintReading.pageNumber(in: "12 and 13"))
+    }
+
+    func testMatchFindsTheParagraph() {
+        let pages: [String?] = [nil, "First paragraph about something else entirely here.\n\nThe night was dark and the river ran high under the old stone bridge by the mill.", "Another page."]
+        let at = PrintReading.match("the night was dark and the river ran high under the old stone", in: pages)
+        XCTAssertEqual(at?.page, 1)
+        XCTAssertNil(PrintReading.match("completely different words that share nothing at all", in: pages))
+    }
+
+    func testPrintCopyReadsOldAndPartialFiles() throws {
+        let copy = try JSONDecoder().decode(PrintCopy.self, from: Data(#"{"isbn":"9780306406157"}"#.utf8))
+        XCTAssertEqual(copy.format, .hardcover)
+        XCTAssertFalse(copy.paperOnly)
+        XCTAssertNil(PrintCopy(pages: 0, page: 4).fraction)
+        XCTAssertEqual(PrintCopy(pages: 200, page: 50).fraction, 0.25)
+    }
+
+    func testPaperBookIsSavedWithItsCopyAndRemovedWithIt() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = Library(store: BookStore(root: root))
+        let book = try library.addPaperBook(title: "The Red Book", author: "C. G. Jung", copy: PrintCopy(pages: 404))
+        library.logPrint(bookID: book.id, minutes: 30, upTo: 140)
+        let reopened = Library(store: BookStore(root: root))
+        XCTAssertTrue(reopened.isPaperOnly(book.id))
+        XCTAssertEqual(reopened.printCopy(book.id)?.page, 140)
+        XCTAssertEqual(reopened.sittings(for: book.id).count, 1)
+        reopened.delete(bookID: book.id)
+        XCTAssertNil(Library(store: BookStore(root: root)).printCopy(book.id))
+    }
+}

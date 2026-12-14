@@ -73,7 +73,7 @@ extension Library {
     /// main thread: from an EPUB's package, or from the first pages of a scanned book's text.
     func bookListText() async -> String {
         var sources: [UUID: (epub: URL?, pages: [String])] = [:]
-        for book in books where kind(of: book) == .book && !isAudio(book.id) {
+        for book in books where kind(of: book) == .book && !isAudio(book.id) && !isPaperOnly(book.id) {
             sources[book.id] = isEPUB(book.id) ? (store.epubURL(for: book.id), [])
                 : (nil, book.pages.prefix(12).compactMap(\.text))
         }
@@ -87,8 +87,15 @@ extension Library {
             return found
         }.value
         func entry(_ book: Book) -> BookListExport.Entry {
-            let format = isAudio(book.id) ? "audiobook" : isEPUB(book.id) ? "EPUB" : "scanned PDF"
-            return .init(title: book.title, author: author(of: book.id), format: format, isbns: isbns[book.id] ?? [])
+            let paper = printCopy(book.id)
+            var format = isAudio(book.id) ? "audiobook" : isEPUB(book.id) ? "EPUB" : "scanned PDF"
+            if let paper {
+                format = paper.paperOnly ? paper.format.rawValue : format + ", own the \(paper.format.rawValue)"
+            }
+            // The paper copy's own ISBN first: it's the edition on the shelf.
+            let found = (paper?.isbn.map { [$0] } ?? []) + (isbns[book.id] ?? [])
+            var seen = Set<String>()
+            return .init(title: book.title, author: author(of: book.id), format: format, isbns: found.filter { seen.insert($0).inserted })
         }
         var paired: [BookListExport.Pair] = []
         var ebooks: [BookListExport.Entry] = []

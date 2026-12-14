@@ -148,6 +148,39 @@ enum BookFinder {
 
 // MARK: Covers
 
+/// Looks up a paper book by its ISBN at Open Library: title, author, pages and a cover. Only the ISBN is sent, and
+/// only when the reader scans or types one.
+enum ISBNLookup {
+    struct Found: Equatable {
+        var title: String
+        var author: String?
+        var pages: Int?
+        var cover: CoverFinder.Candidate?
+    }
+
+    private struct Reply: Decodable {
+        struct Author: Decodable { var name: String }
+        struct Cover: Decodable { var large: String?; var medium: String? }
+        var title: String
+        var subtitle: String?
+        var authors: [Author]?
+        var number_of_pages: Int?
+        var cover: Cover?
+    }
+
+    static func find(isbn: String) async -> Found? {
+        guard let clean = ISBNFinder.normalized(isbn) else { return nil }
+        var parts = URLComponents(string: "https://openlibrary.org/api/books")!
+        parts.queryItems = [URLQueryItem(name: "bibkeys", value: "ISBN:" + clean), URLQueryItem(name: "format", value: "json"),
+                            URLQueryItem(name: "jscmd", value: "data")]
+        guard let data = await CoverFinder.fetch(parts.url!),
+              let reply = try? JSONDecoder().decode([String: Reply].self, from: data).values.first else { return nil }
+        let picture = (reply.cover?.large ?? reply.cover?.medium).flatMap(URL.init(string:)).flatMap { CoverFinder.isAllowedImage($0) ? $0 : nil }
+        return Found(title: reply.title, author: reply.authors?.first?.name, pages: reply.number_of_pages,
+                     cover: picture.map { CoverFinder.Candidate(image: $0, source: "Open Library") })
+    }
+}
+
 /// Finds a cover for a book that has none: Open Library (printed books) and Apple's book and audiobook search.
 /// Only when the reader asks, and only the title and author are sent. The chosen picture is kept on the phone.
 enum CoverFinder {
@@ -165,6 +198,9 @@ enum CoverFinder {
     }
 
     private static let session = URLSession(configuration: .ephemeral)
+
+    /// For the ISBN lookup, which uses the same sites and rules.
+    static func fetch(_ url: URL) async -> Data? { await get(url) }
 
     private static func get(_ url: URL) async -> Data? {
         var request = URLRequest(url: url, timeoutInterval: 15)

@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.38.0"
+    MARKETING_VERSION: "0.39.0"
     CURRENT_PROJECT_VERSION: "8"
 packages:
   SpeechSwift:
@@ -47,6 +47,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
         NSSupportsLiveActivities: true
+        NSCameraUsageDescription: Tolstoy reads a book's barcode, your page number and the lines you choose from a photo, on your iPhone, for books you own on paper. Photos aren't kept or sent.
         NSSpeechRecognitionUsageDescription: Tolstoy listens to an audiobook's narrator on your iPhone to light up each word on the printed page. Nothing is sent anywhere.
         UILaunchScreen:
           UIColorName: Ground
