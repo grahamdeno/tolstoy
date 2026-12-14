@@ -22,6 +22,18 @@ struct ReadingInsightsView: View {
 
         NavigationStack {
             List {
+                Section {
+                    NavigationLink { InsightsView() } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Insights").font(.headline).foregroundStyle(Theme.ink)
+                                Text("What your reading says: findings, flow, what's worth your time, connections")
+                                    .font(.footnote).foregroundStyle(Theme.secondary)
+                            }
+                        } icon: { Image(systemName: "sparkle.magnifyingglass").foregroundStyle(Theme.accent) }
+                        .frame(minHeight: 44)
+                    }
+                }
                 OnTheGoSection()
 
                 Section {
