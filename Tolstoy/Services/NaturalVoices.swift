@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreML
 import Foundation
 import ChatterboxTTS
 import KokoroTTS
@@ -29,6 +30,9 @@ final class NaturalVoices {
         Voice(id: "bm_george", name: "George", accent: "British"),
     ]
 
+    /// Set while Kokoro loads; still set at the next load means the last one closed the app.
+    private static let loadingKey = "kokoroLoading"
+
     private(set) var state: State = .notDownloaded
     /// Chatterbox: bigger and slower, better emphasis. It speaks in the voice of a short reference clip, made here
     /// by a Kokoro voice, so no real person's voice is copied.
@@ -51,11 +55,19 @@ final class NaturalVoices {
     func prepare() async {
         guard model == nil, state != .downloading else { return }
         state = .downloading
+        // Core ML's graphics path aborted the app on first load (a Metal assertion, iOS 27.3 beta), and an abort
+        // can't be caught. So Kokoro runs on the Neural Engine and CPU only, and if a load ever ends with the app
+        // closing, the next try uses the CPU alone.
+        let crashedBefore = UserDefaults.standard.bool(forKey: Self.loadingKey)
+        let units: MLComputeUnits = crashedBefore ? .cpuOnly : .cpuAndNeuralEngine
+        UserDefaults.standard.set(true, forKey: Self.loadingKey)
         do {
-            model = try await KokoroTTSModel.fromPretrained(offlineMode: downloadedBefore)
+            model = try await KokoroTTSModel.fromPretrained(offlineMode: downloadedBefore, computeUnits: units)
+            UserDefaults.standard.set(false, forKey: Self.loadingKey)
             UserDefaults.standard.set(true, forKey: "naturalVoicesDownloaded")
             state = .ready
         } catch {
+            UserDefaults.standard.set(false, forKey: Self.loadingKey)
             if downloadedBefore {
                 // iOS may have cleared the saved voices to free space: offer the download again.
                 UserDefaults.standard.set(false, forKey: "naturalVoicesDownloaded")
