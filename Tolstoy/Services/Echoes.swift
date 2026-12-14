@@ -16,7 +16,7 @@ final class Echoes {
 
     /// The echo for the passage being heard, if there's a strong one.
     private(set) var current: Echo?
-    /// Up to three strong echoes for the passage, strongest first (Lens swipes through them).
+    /// Up to three strong echoes for the passage, strongest first.
     private(set) var matches: [Echo] = []
     /// Below this cosine distance a match counts as strong.
     static let threshold = 0.55

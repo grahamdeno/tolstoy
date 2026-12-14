@@ -533,13 +533,6 @@ extension SettingsView {
                     Text("Text size follows your iPhone's text size as well. These choices adjust it further.")
                 }
 
-            Section {
-                Toggle("Open on Lens", isOn: $settings.lensHome)
-            } header: {
-                Text("Home")
-            } footer: {
-                Text("Off: Tolstoy opens on Library. On: it opens on the Lens tab.")
-            }
         }
         .settingsPage("Appearance")
         .sheet(isPresented: $showReading) { ReadingControls() }

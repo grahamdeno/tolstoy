@@ -116,10 +116,6 @@ final class AppSettings {
         didSet { defaults.set(appearance.rawValue, forKey: "appearance") }
     }
 
-    /// Lens is the home screen (the library lists sit behind a Library button).
-    var lensHome: Bool {
-        didSet { defaults.set(lensHome, forKey: "lensHome") }
-    }
 
     /// Echoes: show when a passage resembles a highlight or saved moment in another of your books (on the phone).
     var echoes: Bool {
@@ -210,7 +206,6 @@ final class AppSettings {
         lockScreenProgress = defaults.object(forKey: "lockScreenProgress") as? Bool ?? false
         undertoneVolume = defaults.object(forKey: "undertoneVolume") as? Double ?? 0.4
         echoes = defaults.object(forKey: "echoes") as? Bool ?? true
-        lensHome = defaults.object(forKey: "lensHome") as? Bool ?? false
         matte = defaults.bool(forKey: "matte")
         matteGreyscale = defaults.bool(forKey: "matteGreyscale")
         appearance = AppearanceMode(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .auto

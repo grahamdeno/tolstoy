@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// The app's places, named and always in the same spot at the bottom: Library, Lens, Notes, Profile (Your reading,
+/// The app's places, named and always in the same spot at the bottom: Library, Notes, Profile (Your reading,
 /// with Settings at its top right).
 /// Replaces the row of unlabeled icons that used to sit at the top of the home screen.
 struct RootTabs: View {
-    enum Place: Hashable { case library, lens, notes, profile }
+    enum Place: Hashable { case library, notes, profile }
 
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
@@ -20,11 +20,6 @@ struct RootTabs: View {
         TabView(selection: $place) {
             Tab("Library", systemImage: "books.vertical", value: Place.library) {
                 LibraryView(opening: $opening)
-            }
-            if !library.books.isEmpty {
-                Tab("Lens", systemImage: "viewfinder", value: Place.lens) {
-                    LensView(embedded: true).safeAreaInset(edge: .bottom) { miniPlayer }
-                }
             }
             Tab("Notes", systemImage: "highlighter", value: Place.notes) {
                 AllNotesView().safeAreaInset(edge: .bottom) { miniPlayer }
@@ -51,14 +46,12 @@ struct RootTabs: View {
                 .accessibilityAddTraits(.isModal)
             }
         }
-        .onChange(of: library.books.isEmpty) { _, empty in if empty, place == .lens { place = .library } }
         .fullScreenCover(item: $fullPlayer) { target in
             PlayerView(bookID: target.id, onReadAlong: { place = .library }, onDeleted: { fullPlayer = nil }).claudeAccessGate()
         }
         .onAppear {
             guard !started else { return }
             started = true
-            if settings.lensHome, !library.books.isEmpty { place = .lens }
         }
         .onOpenURL { url in
             guard !backup.isRestoring else { return }
@@ -72,7 +65,7 @@ struct RootTabs: View {
 }
 
 extension RootTabs {
-    /// The loaded book, one tap from the full player, on Lens and Notes as on Library.
+    /// The loaded book, one tap from the full player, on Notes as on Library.
     @ViewBuilder
     var miniPlayer: some View {
         if let id = player.bookID, let book = library.book(id: id) {

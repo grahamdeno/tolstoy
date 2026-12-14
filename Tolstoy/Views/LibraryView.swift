@@ -52,12 +52,7 @@ struct LibraryView: View {
     @State private var homePlayer: BookPageView.PlayerTarget?
     /// First Page: the first launch shows one sample page before anything else.
     @State private var firstPage = false
-    @State private var lens = false
     @State private var showSuggestions = false
-    /// With Lens as home, the library lists are shown when the reader taps Library.
-    @State private var showLists = false
-    /// Lens has its own tab now; the library is always the library.
-    private var lensShowing: Bool { false }
     @State private var findingFree = false
     @State private var askTidy = false
     @State private var addingPaper = false
@@ -81,8 +76,6 @@ struct LibraryView: View {
                     emptyState
                 } else if !query.trimmingCharacters(in: .whitespaces).isEmpty {
                     LibrarySearchResults(query: query)
-                } else if lensShowing {
-                    LensView(embedded: true)
                 } else {
                     home
                 }
@@ -138,7 +131,7 @@ struct LibraryView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 // The book that's loaded stays one tap away on the home screen (not while searching).
-                // Also on Lens, so the full player (timer, speed, Night Glass) is one tap away.
+                // On every tab, so the full player (timer, speed, Night Glass) is one tap away.
                 if path.isEmpty, query.isEmpty, let id = player.bookID, let book = library.book(id: id) {
                     MiniPlayer(book: book, openPlayer: { homePlayer = .init(id: id) }, talk: {}, canTalk: false)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -156,7 +149,6 @@ struct LibraryView: View {
             .task {
                 if library.books.isEmpty, !settings.hasShownTip("firstPage") { firstPage = true }
             }
-            .fullScreenCover(isPresented: $lens) { LensView() }
             .fullScreenCover(item: $homePlayer) { target in
                 // Read along opens the reader itself; for an audiobook, its paired ebook.
                 PlayerView(bookID: target.id, onReadAlong: { path = [.reader(library.pairedText(forAudio: target.id) ?? target.id)] },

@@ -8,10 +8,6 @@ final class LensEchoTests: XCTestCase {
         XCTAssertEqual(Echoes.cosineDistance([1, 0], [-1, 0]), 2, accuracy: 0.0001)
         XCTAssertEqual(Echoes.cosineDistance([], []), 2)
     }
-
-    func testDepthsInOrder() {
-        XCTAssertEqual(LensView.Depth.allCases.map(\.title), ["Shelf", "Book", "Sentence"])
-    }
 }
 
 final class VoiceFilterTests: XCTestCase {
