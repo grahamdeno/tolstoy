@@ -56,6 +56,7 @@ private struct NowReadingCard: View {
                             .padding(.horizontal, 12)
                             .padding(.bottom, 12)
                     }
+                    .coverMarks(book, chipLift: 30)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(book.title), \(library.unitName(for: book.id).lowercased()) \(book.position.page + 1) of \(book.pageCount)")

@@ -177,12 +177,16 @@ struct CoverTile: View {
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
 
+    private var showsMood: Bool {
+        settings.moodColours && (library.mood(for: book.id)?.coverLine.count ?? 0) > 3
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             BookCover(title: book.title, pdfURL: pdfURL, width: 104)
                 .overlay(alignment: .bottom) {
                     // Atmosphere: a thin mood line of the whole book, in place of a plain progress bar.
-                    if settings.moodColours, let outline = library.mood(for: book.id)?.coverLine, outline.count > 3 {
+                    if showsMood, let outline = library.mood(for: book.id)?.coverLine {
                         MoodRibbon(scores: outline, played: book.pageCount > 0 ? Double(book.position.page) / Double(book.pageCount) : 0)
                             .frame(height: 14)
                             .padding(.horizontal, 6)
@@ -200,21 +204,8 @@ struct CoverTile: View {
                             .padding(5)
                     }
                 }
-                .overlay(alignment: .topTrailing) {
-                    // Small marks for each linked copy, so the copies of one book read as one.
-                    let copies = library.linkedCopies(of: book.id)
-                    if copies.count > 1 {
-                        HStack(spacing: 3) {
-                            ForEach(copies) { Image(systemName: $0.symbol) }
-                        }
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 5).padding(.vertical, 3)
-                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        .padding(5)
-                        .accessibilityLabel(CoverTile.copiesLabel(copies))
-                    }
-                }
+                // Copy marks at top right, time left at bottom left.
+                .coverMarks(book, chipLift: showsMood ? 20 : 0)
                 .overlay(alignment: .bottomTrailing) {
                     if playing || converting || waiting {
                         Image(systemName: playing ? "speaker.wave.2.fill" : (converting ? "arrow.triangle.2.circlepath" : "clock"))

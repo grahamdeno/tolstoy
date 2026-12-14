@@ -340,12 +340,10 @@ struct ShortReadsView: View {
         var ready: [Row] = []
         var texts: [Book] = []
         for book in library.shelfBooks where !library.isFinished(book.id) && library.kind(of: book) == .book && !library.isPaperOnly(book.id) {
-            if let info = library.audioInfo(for: book.id) {
-                // An audiobook with its ebook is listed once, as the ebook.
-                if library.pairedText(forAudio: book.id) != nil { continue }
-                ready.append(Row(id: book.id, title: book.title, seconds: max(0, info.duration - info.seconds), listening: true))
-            } else if let audioID = library.pairedAudio(forText: book.id), let info = library.audioInfo(for: audioID) {
-                ready.append(Row(id: book.id, title: book.title, seconds: max(0, info.duration - info.seconds), listening: true))
+            // An audiobook with its ebook is listed once, as the ebook.
+            if library.isAudio(book.id), library.pairedText(forAudio: book.id) != nil { continue }
+            if let audio = TimeLeft.audio(book.id, library: library) {
+                ready.append(Row(id: book.id, title: book.title, seconds: audio.seconds, listening: true))
             } else {
                 texts.append(book)
             }
@@ -353,7 +351,7 @@ struct ShortReadsView: View {
         let counted: [Row] = await Task.detached(priority: .userInitiated) {
             texts.map { book in
                 Row(id: book.id, title: book.title,
-                    seconds: ListeningTime.estimate(book: book, at: book.position, speed: 1).bookLeft, listening: false)
+                    seconds: TimeLeft.text(book), listening: false)
             }
         }.value
         rows = Self.pick(ready + counted)

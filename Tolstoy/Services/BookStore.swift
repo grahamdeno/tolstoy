@@ -666,6 +666,23 @@ struct BookStore {
         try encoder.encode(ids.map(\.uuidString).sorted()).write(to: notNowURL, options: [.atomic])
     }
 
+    /// Audiobooks the reader made with a Google voice (from 0.47.0), so covers can tell them from a narrator's.
+    var madeAudioURL: URL { root.appendingPathComponent("made-audio.json") }
+
+    func loadMadeAudio() -> Set<UUID> {
+        guard let data = try? Data(contentsOf: madeAudioURL) else { return [] }
+        guard let raw = try? decoder.decode([String].self, from: data) else {
+            setAside(madeAudioURL)
+            return []
+        }
+        return Set(raw.compactMap(UUID.init(uuidString:)))
+    }
+
+    func saveMadeAudio(_ ids: Set<UUID>) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(ids.map(\.uuidString).sorted()).write(to: madeAudioURL, options: [.atomic])
+    }
+
     var recentsURL: URL { root.appendingPathComponent("recents.json") }
 
     func loadRecents() -> [UUID: Date] {

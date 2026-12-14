@@ -108,6 +108,7 @@ final class AudiobookMaker {
                 // A single chapter is imported as a file, so its title would be the file name: use the book's.
                 library.rename(bookID: made.id, to: book.title)
                 library.pair(audio: made.id, text: bookID)
+                library.markMadeAudio(made.id)
                 if let author = library.author(of: bookID) { library.setAuthor(author, for: made.id) }
                 try? fm.removeItem(at: work.deletingLastPathComponent())
                 finished = made.id

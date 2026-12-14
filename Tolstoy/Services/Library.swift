@@ -56,6 +56,8 @@ final class Library {
     private(set) var lastOpened: [UUID: Date] = [:]
     /// Taken off Now reading by the reader; still on its shelves and in the reading order. Opening it puts it back.
     private(set) var notNow: Set<UUID> = []
+    /// Audiobooks made here with a Google voice (not a narrator's recording).
+    private(set) var madeAudio: Set<UUID> = []
     /// Listening and reading time per day, and finished books. Only on the phone; no streaks.
     private(set) var activity = ReadingActivity()
     /// Highlights and saved moments, loaded per book when first asked for. Loading doesn't count as a change;
@@ -104,6 +106,7 @@ final class Library {
         reconvertProgress = store.loadReconvert()
         lastOpened = store.loadRecents()
         notNow = store.loadNotNow()
+        madeAudio = store.loadMadeAudio()
         wantOrder = store.loadWantOrder() ?? WantList.seed(fromCounts: store.loadWants(), books: books)
         declinedShelfSuggestions = store.loadDeclinedSuggestions()
         activity = store.loadActivity()
@@ -1231,6 +1234,11 @@ final class Library {
         return lastOpened[bookID] != nil || book.convertedCount > 0
     }
 
+    func markMadeAudio(_ bookID: UUID) {
+        guard madeAudio.insert(bookID).inserted else { return }
+        try? store.saveMadeAudio(madeAudio)
+    }
+
     /// Undo for Not now.
     func clearNotNow(_ bookID: UUID) {
         if notNow.remove(bookID) != nil { try? store.saveNotNow(notNow) }
@@ -1569,6 +1577,7 @@ final class Library {
             saveWantOrder()
         }
         if notNow.remove(bookID) != nil { try? store.saveNotNow(notNow) }
+        if madeAudio.remove(bookID) != nil { try? store.saveMadeAudio(madeAudio) }
         if lastOpened.removeValue(forKey: bookID) != nil {
             try? store.saveRecents(lastOpened)
         }

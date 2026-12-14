@@ -56,6 +56,7 @@ struct LibraryView: View {
     @State private var findingFree = false
     @State private var askTidy = false
     @State private var addingPaper = false
+    @State private var scanningBooks = false
     @State private var noDuplicates = false
     /// The books to find covers for, taken when the menu item is tapped. Opening the sheet from this value
     /// (not a separate flag) means the sheet always gets the list just made, never an older empty one.
@@ -145,6 +146,7 @@ struct LibraryView: View {
             .alert("No duplicates found", isPresented: $noDuplicates) { Button("OK", role: .cancel) {} }
             .sheet(item: $coverQueue) { CoverPickerSheet(bookIDs: $0.bookIDs) }
             .sheet(isPresented: $addingPaper) { AddPaperBookSheet() }
+            .fullScreenCover(isPresented: $scanningBooks) { BatchScanView() }
             .overlay(alignment: .top) {
                 if checkingCovers {
                     HStack(spacing: 8) { ProgressView(); Text("Checking covers…") }
@@ -287,7 +289,10 @@ struct LibraryView: View {
         }
         return .init(
             addFiles: closing { addBooks() },
-            addPaper: closing { addingPaper = true },
+            addPaper: closing {
+                // Several at a time with the live scanner; one at a time where it isn't available.
+                Task { if await BatchScanView.canOpen() { scanningBooks = true } else { addingPaper = true } }
+            },
             findFree: closing { findingFree = true },
             sort: { claudeAccess(.use(.sortShelves) { shelfSuggestions.suggest(includeDeclined: true) }) },
             tidy: closing { askTidy = true },

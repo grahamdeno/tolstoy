@@ -49,3 +49,38 @@ final class ShortReadsTests: XCTestCase {
         XCTAssertEqual(ShortReadsView.pick(long).first?.seconds, 20_000)
     }
 }
+
+@MainActor
+final class BatchScanTests: XCTestCase {
+    func testPlanAddsNewMarksOwnedAndSkipsPaperAlreadyThere() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BookStore(root: root)
+        let ebook = Book(title: "The Red Book", pageCount: 2)
+        try store.save(ebook)
+        let library = Library(store: store)
+        _ = try library.addPaperBook(title: "Walden", author: "Thoreau", copy: PrintCopy(format: .hardcover, isbn: "9780141182339", pages: 300))
+
+        XCTAssertEqual(BatchScan.plan(isbn: "9780140449266", title: "Meditations", library: library), .add)
+        XCTAssertEqual(BatchScan.plan(isbn: "9780393065671", title: "The Red Book", library: library), .markOwned(ebook.id))
+        XCTAssertFalse(BatchScan.plan(isbn: "9780141182339", title: "Walden", library: library).acts)
+        XCTAssertFalse(BatchScan.plan(isbn: "9780000000002", title: "walden", library: library).acts)
+        XCTAssertEqual(BatchScan.plan(isbn: "9780140449266", title: nil, library: library), .none)
+
+        library.setPrint(PrintCopy(format: .paperback, isbn: nil, pages: nil), for: ebook.id)
+        XCTAssertFalse(BatchScan.plan(isbn: "9780393065671", title: "The Red Book", library: library).acts)
+    }
+
+    func testMadeAudiobooksAreRemembered() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BookStore(root: root)
+        let book = Book(title: "Made", pageCount: 1)
+        try store.save(book)
+        let library = Library(store: store)
+        library.markMadeAudio(book.id)
+        XCTAssertTrue(Library(store: store).madeAudio.contains(book.id))
+        try Data("x".utf8).write(to: store.madeAudioURL)
+        XCTAssertTrue(store.loadMadeAudio().isEmpty)
+    }
+}
