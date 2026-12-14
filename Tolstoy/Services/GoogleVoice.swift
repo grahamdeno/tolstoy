@@ -27,12 +27,12 @@ enum GoogleVoice {
     static let freeCharacters = 1_000_000
 
     enum Failure: LocalizedError {
-        case noKey, overLimit, refused(String), network
+        case noKey, overLimit, refused(String), rejected(String), network
         var errorDescription: String? {
             switch self {
             case .noKey: return "Add your Google key in Settings › Voice › Google voices."
             case .overLimit: return "That would go past this month's limit. Raise it in Google voices, or wait for next month."
-            case .refused(let why): return "Google refused: \(why)"
+            case .refused(let why), .rejected(let why): return "Google refused: \(why)"
             case .network: return "Couldn't reach Google. Check your connection and try again."
             }
         }
@@ -125,7 +125,13 @@ enum GoogleVoice {
         let n = size(text)
         guard n <= remaining else { throw Failure.overLimit }
         addUsage(n)
-        return try await request(text, voice: voice, key: key)
+        do {
+            return try await request(text, voice: voice, key: key)
+        } catch Failure.rejected(let why) {
+            // Google turned the request away (a wrong key, say): nothing was voiced, so it isn't counted.
+            addUsage(-n)
+            throw Failure.rejected(why)
+        }
     }
 
     /// A short text in one go (samples).
@@ -169,7 +175,9 @@ enum GoogleVoice {
         let status: Int = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
             let message: String? = (try? JSONDecoder().decode(Problem.self, from: data))?.error?.message
-            throw Failure.refused(message ?? "error \(status)")
+            let why: String = message ?? "error \(status)"
+            if (400..<500).contains(status), status != 429 { throw Failure.rejected(why) }
+            throw Failure.refused(why)
         }
         guard let reply = try? JSONDecoder().decode(Reply.self, from: data), let audio = Data(base64Encoded: reply.audioContent) else {
             throw Failure.refused("no audio came back")

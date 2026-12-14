@@ -250,14 +250,17 @@ final class Library {
 
     /// The number of words on a page before a paragraph and character: how the narration map counts printed words.
     nonisolated static func wordIndex(in page: String, chunk: Int, character offset: Int) -> Int {
+        // Counted the way the narration map counts: printed words of chunks that aren't pictures.
         let chunks = TextChunker.chunks(from: page)
-        func count(_ s: Substring) -> Int { s.split(whereSeparator: { $0.isWhitespace }).count }
         var words = 0
-        for c in chunks.prefix(min(chunk, chunks.count)) { words += count(Substring(c)) }
-        if chunk < chunks.count {
-            let paragraph = chunks[chunk]
-            let end = paragraph.index(paragraph.startIndex, offsetBy: min(max(0, offset), paragraph.count))
-            words += count(paragraph[..<end])
+        for c in chunks.prefix(min(chunk, chunks.count)) where FigureMarkup.token(in: c) == nil {
+            words += Anchoring.words(in: c).count
+        }
+        if chunk < chunks.count, FigureMarkup.token(in: chunks[chunk]) == nil {
+            // The offset is in UTF-16 units, as the player measures it.
+            let paragraph = chunks[chunk] as NSString
+            let head: String = paragraph.substring(to: min(max(0, offset), paragraph.length))
+            words += Anchoring.words(in: head).count
         }
         return words
     }

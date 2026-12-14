@@ -121,6 +121,14 @@ final class SpeechPlayer: NSObject {
     func play(bookID: UUID, from start: ReadingPosition? = nil) {
         // A book owned only on paper has nothing to play.
         guard !library.isPaperOnly(bookID) else { return }
+        // Switching books while playing: the open sitting belongs to the book being left.
+        if let current = self.bookID, current != bookID, isPlaying, let began = sittingStart {
+            library.recordSitting(bookID: current, start: began, end: Date(), at: position)
+            sittingStart = Date()
+        }
+        answeredDrift()
+        pausedStart = nil
+        narratorLoadToken = nil
         // An ebook with its audiobook: the narrator always reads, from the same place (a tapped word included).
         // The Apple voice is never used for a book that has a narrator.
         if library.audioInfo(for: bookID) == nil, library.pairedAudio(forText: bookID) != nil {
@@ -139,14 +147,6 @@ final class SpeechPlayer: NSObject {
                 return
             }
         }
-        // Switching books while playing: the open sitting belongs to the book being left.
-        if let current = self.bookID, current != bookID, isPlaying, let began = sittingStart {
-            library.recordSitting(bookID: current, start: began, end: Date(), at: position)
-            sittingStart = Date()
-        }
-        answeredDrift()
-        pausedStart = nil
-        narratorLoadToken = nil
         library.markOpened(bookID)
         guard let book = library.book(id: bookID) else { return }
         if let info = library.audioInfo(for: bookID) {
@@ -219,6 +219,12 @@ final class SpeechPlayer: NSObject {
     }
 
     func resume() {
+        // An ebook that got its audiobook while the Apple voice had it: hand over to the narrator.
+        if narrator == nil, let id = bookID, library.audioInfo(for: id) == nil, let audio = library.pairedAudio(forText: id),
+           library.audioInfo(for: audio) != nil {
+            play(bookID: id, from: position)
+            return
+        }
         answeredDrift()
         if let start = pausedStart, let bookID, start.position == position {
             pausedStart = nil
@@ -480,7 +486,19 @@ final class SpeechPlayer: NSObject {
         speakingSince = isPlaying ? Date() : nil
     }
 
+    /// True while this book is playing or paused here, or its paired narrator is (an ebook and its audiobook are
+    /// one book to listen to).
+    func isListening(to id: UUID) -> Bool {
+        guard let current = bookID else { return false }
+        return current == id || library.pairedAudio(forText: id) == current
+    }
+
     func toggle(bookID: UUID) {
+        // The ebook of the narrator that's loaded: pause or resume the narrator, never start it again.
+        if let current = self.bookID, current != bookID, library.pairedAudio(forText: bookID) == current {
+            isPlaying ? pause() : resume()
+            return
+        }
         if self.bookID == bookID {
             isPlaying ? pause() : resume()
         } else {
@@ -592,6 +610,13 @@ final class SpeechPlayer: NSObject {
     /// Speaks the chunk at `position`, skipping forward past empty pages.
     private func speakCurrent() {
         guard let bookID, let book = library.book(id: bookID) else { return }
+        // Never the Apple voice for a book with a narrator (paired while the Apple voice was reading it).
+        // Only when the narrator can actually start, so this can't loop back here.
+        if library.audioInfo(for: bookID) == nil, let audio = library.pairedAudio(forText: bookID), library.audioInfo(for: audio) != nil {
+            stopSpeaking()
+            play(bookID: bookID, from: position)
+            return
+        }
 
         var page = position.page
         var chunk = position.chunk

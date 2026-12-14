@@ -134,5 +134,7 @@ final class AudiobookMaker {
         let folders = ["models/aufklarer/Chatterbox-Multilingual-MLX-fp16", "models/mlx-community/S3TokenizerV2",
                        "aufklarer_Chatterbox-Multilingual-MLX-fp16", "mlx-community_S3TokenizerV2"]
         for folder in folders { try? FileManager.default.removeItem(at: base.appendingPathComponent(folder)) }
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.removeItem(at: caches.appendingPathComponent("chatterbox-s3-tokenizer"))
     }
 }

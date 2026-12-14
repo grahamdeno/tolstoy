@@ -197,14 +197,14 @@ struct LensView: View {
                 Haptics.tap(.medium)
                 player.toggle(bookID: book.id)
             } label: {
-                Image(systemName: player.isActive(for: book.id) && player.isPlaying ? "pause.fill" : "play.fill")
+                Image(systemName: player.isListening(to: book.id) && player.isPlaying ? "pause.fill" : "play.fill")
                     .contentTransition(.symbolEffect(.replace))
                     .font(.title2.weight(.bold))
                     .foregroundStyle(PlayerStyle.onIndigo)
                     .frame(width: 64, height: 64)
                     .background(PlayerStyle.indigo, in: Circle())
             }
-            .accessibilityLabel(player.isActive(for: book.id) && player.isPlaying ? "Pause" : "Listen")
+            .accessibilityLabel(player.isListening(to: book.id) && player.isPlaying ? "Pause" : "Listen")
         }
         .padding(Spacing.l)
         .frame(maxWidth: .infinity)

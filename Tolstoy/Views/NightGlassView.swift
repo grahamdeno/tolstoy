@@ -243,7 +243,7 @@ struct NightGlassView: View {
     private func tap() {
         answerDrift()
         Haptics.tap(.medium)
-        if active { player.toggle(bookID: bookID) } else { player.play(bookID: bookID) }
+        if player.isListening(to: bookID) { player.toggle(bookID: bookID) } else { player.play(bookID: bookID) }
     }
 
     private func save() {

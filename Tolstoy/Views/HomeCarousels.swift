@@ -41,7 +41,7 @@ private struct NowReadingCard: View {
     @Environment(Library.self) private var library
     @Environment(SpeechPlayer.self) private var player
 
-    private var playing: Bool { player.isActive(for: book.id) && player.isPlaying }
+    private var playing: Bool { player.isListening(to: book.id) && player.isPlaying }
     private var progress: Double {
         guard book.pageCount > 0 else { return 0 }
         return min(1, Double(book.position.page + 1) / Double(book.pageCount))

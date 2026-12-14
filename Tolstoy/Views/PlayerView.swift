@@ -448,7 +448,7 @@ struct PlayerView: View {
             }
             Spacer()
             Button { Haptics.tap(.medium); player.toggle(bookID: bookID) } label: {
-                Image(systemName: active && player.isPlaying ? "pause.fill" : "play.fill")
+                Image(systemName: player.isListening(to: bookID) && player.isPlaying ? "pause.fill" : "play.fill")
                     .contentTransition(.symbolEffect(.replace))
                     .font(.system(size: 32, weight: .bold))
                     .foregroundStyle(PlayerStyle.onIndigo)
