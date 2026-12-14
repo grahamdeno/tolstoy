@@ -136,3 +136,17 @@ final class EditionCheckTests: XCTestCase {
         if case .unknown = EditionCheck.verdict(f) {} else { XCTFail("no text to compare") }
     }
 }
+
+final class EditionCrosswalkTests: XCTestCase {
+    func testSameWorkAndPublisherIsSameEditionAndOtherTranslatorIsNot() {
+        let paper = EditionLookup.Edition(works: ["/works/OL1W"], publishers: ["Penguin"], translators: ["Translated by Pevear"], pages: 300)
+        var f = EditionCheck.Facts(paperISBN: "9780140449266", paperPages: 300, textISBNs: ["9780141911111"])
+        f.paperEdition = paper
+        f.textEditions = [EditionLookup.Edition(works: ["/works/OL1W"], publishers: ["penguin"], translators: [], pages: nil)]
+        XCTAssertEqual(EditionCheck.verdict(f), .same)
+        f.textEditions = [EditionLookup.Edition(works: ["/works/OL1W"], publishers: ["Penguin"], translators: ["Translated by Garnett"], pages: nil)]
+        if case .different = EditionCheck.verdict(f) {} else { XCTFail("other translator") }
+        f.textEditions = [EditionLookup.Edition(works: ["/works/OL9W"], publishers: [], translators: [], pages: nil)]
+        if case .different = EditionCheck.verdict(f) {} else { XCTFail("other work") }
+    }
+}

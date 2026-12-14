@@ -181,6 +181,50 @@ enum ISBNLookup {
     }
 }
 
+/// Edition details from Open Library for the edition check (from 0.49.0's Check editions, 0.50.0): which work an
+/// ISBN belongs to, its publishers and translator. Only the ISBNs are sent, to Open Library.
+enum EditionLookup {
+    struct Edition: Sendable, Equatable {
+        var works: [String]
+        var publishers: [String]
+        var translators: [String]
+        var pages: Int?
+    }
+
+    private struct Reply: Decodable {
+        struct Details: Decodable {
+            struct Key: Decodable { var key: String }
+            var works: [Key]?
+            var publishers: [String]?
+            var contributions: [String]?
+            var translators: [Name]?
+            var number_of_pages: Int?
+        }
+        struct Name: Decodable { var name: String? }
+        var details: Details?
+    }
+
+    /// Looks up several ISBNs in one request. Missing ones are left out.
+    static func editions(_ isbns: [String]) async -> [String: Edition] {
+        let clean = Array(Set(isbns.compactMap(ISBNFinder.normalized))).sorted()
+        guard !clean.isEmpty else { return [:] }
+        var parts = URLComponents(string: "https://openlibrary.org/api/books")!
+        parts.queryItems = [URLQueryItem(name: "bibkeys", value: clean.map { "ISBN:" + $0 }.joined(separator: ",")),
+                            URLQueryItem(name: "format", value: "json"), URLQueryItem(name: "jscmd", value: "details")]
+        guard let data = await CoverFinder.fetch(parts.url!),
+              let reply = try? JSONDecoder().decode([String: Reply].self, from: data) else { return [:] }
+        var out: [String: Edition] = [:]
+        for (key, value) in reply {
+            guard let d = value.details else { continue }
+            let named = (d.translators ?? []).compactMap(\.name)
+            let fromContributions = (d.contributions ?? []).filter { $0.lowercased().contains("transl") }
+            out[String(key.dropFirst("ISBN:".count))] = Edition(works: (d.works ?? []).map(\.key), publishers: d.publishers ?? [],
+                                                              translators: named + fromContributions, pages: d.number_of_pages)
+        }
+        return out
+    }
+}
+
 /// Finds a cover for a book that has none: Open Library (printed books) and Apple's book and audiobook search.
 /// Only when the reader asks, and only the title and author are sent. The chosen picture is kept on the phone.
 enum CoverFinder {

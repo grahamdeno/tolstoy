@@ -15,6 +15,9 @@ enum EditionCheck {
         var textChapters: Int?
         var audioSeconds: Double?
         var audioChapters: Int?
+        /// From Open Library (0.50.0): the paper copy's edition and the ebook's, looked up by ISBN.
+        var paperEdition: EditionLookup.Edition?
+        var textEditions: [EditionLookup.Edition] = []
         var hasPaper: Bool { paperISBN != nil || paperPages != nil }
     }
 
@@ -44,6 +47,7 @@ enum EditionCheck {
     static func paperVersusText(_ f: Facts) -> Verdict? {
         guard f.hasPaper, f.scanPages != nil || !f.textISBNs.isEmpty else { return nil }
         if let isbn = f.paperISBN, f.textISBNs.contains(isbn) { return .same }
+        if let online = crosswalk(f) { return online }
         if let scan = f.scanPages, let printed = f.paperPages, printed > 0, scan > 0 {
             let ratio = Double(scan) / Double(printed)
             if (0.9...1.1).contains(ratio) { return .same }
@@ -52,6 +56,26 @@ enum EditionCheck {
             }
         }
         return .unknown("No matching ISBN or page count to compare the paper copy with.")
+    }
+
+    /// Open Library's crosswalk: different ISBNs can still be one edition's hardcover and ebook. Same work, same
+    /// publisher and translator is the same text; a different translator or publisher, or another work, isn't.
+    static func crosswalk(_ f: Facts) -> Verdict? {
+        guard let paper = f.paperEdition, !paper.works.isEmpty, !f.textEditions.isEmpty else { return nil }
+        guard let text = f.textEditions.first(where: { !Set($0.works).isDisjoint(with: paper.works) }) else {
+            return f.textEditions.allSatisfy({ !$0.works.isEmpty })
+                ? .different(["Open Library lists your paper copy and your ebook as different books."]) : nil
+        }
+        func names(_ list: [String]) -> Set<String> {
+            Set(list.map { $0.lowercased().replacingOccurrences(of: "translated by", with: "").trimmingCharacters(in: .whitespacesAndNewlines) })
+        }
+        if !paper.translators.isEmpty, !text.translators.isEmpty, names(paper.translators).isDisjoint(with: names(text.translators)) {
+            return .different(["Different translations: the paper copy is \(paper.translators[0]); the ebook is \(text.translators[0])."])
+        }
+        if !paper.publishers.isEmpty, !text.publishers.isEmpty, names(paper.publishers).isDisjoint(with: names(text.publishers)) {
+            return .different(["Different publishers: the paper copy is from \(paper.publishers[0]); the ebook is from \(text.publishers[0])."])
+        }
+        return .same
     }
 
     /// The recording against the text: narrators read at about the same pace as Tolstoy's estimate, so a much
@@ -99,7 +123,7 @@ extension Library {
     }
 
     /// Every linked book with more than one copy, checked. Counting the text's length runs off the main actor.
-    func editionRows() async -> [EditionRow] {
+    func editionRows(online: Bool = true) async -> [EditionRow] {
         struct Input: Sendable { let id: UUID; let title: String; let text: Book?; let epub: URL?; var facts: EditionCheck.Facts }
         var inputs: [Input] = []
         var copiesByID: [UUID: [LinkedCopy]] = [:]
@@ -143,7 +167,19 @@ extension Library {
                 return input
             }
         }.value
-        return counted.map { input in
+        // Open Library crosswalk for paper copies whose ISBN isn't one of the ebook's: only the ISBNs are sent.
+        let asks = counted.filter { $0.facts.paperISBN != nil && !$0.facts.textISBNs.isEmpty
+            && !$0.facts.textISBNs.contains($0.facts.paperISBN ?? "") }
+        let looked = online ? await EditionLookup.editions(asks.flatMap { [$0.facts.paperISBN!] + $0.facts.textISBNs }) : [:]
+        let checked: [Input] = counted.map { input in
+            var input = input
+            if let isbn = input.facts.paperISBN, let paper = looked[isbn] {
+                input.facts.paperEdition = paper
+                input.facts.textEditions = input.facts.textISBNs.compactMap { looked[$0] }
+            }
+            return input
+        }
+        return checked.map { input in
             let verdict = EditionCheck.verdict(input.facts)
             let audioOff: Bool = EditionCheck.audioVersusText(input.facts).map { if case .different = $0 { return true } else { return false } } ?? false
             return EditionRow(id: input.id, title: input.title, copies: copiesByID[input.id] ?? [], verdict: verdict,
