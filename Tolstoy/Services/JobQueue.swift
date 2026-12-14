@@ -1,0 +1,153 @@
+import Foundation
+import UIKit
+
+/// Everything that takes a while, in one place (from 0.48.0). Free-book downloads live here and keep going in the
+/// background; the other long jobs (converting, reading on the iPhone, making an audiobook) keep their own queues
+/// and are shown beside these in the Jobs list.
+@Observable @MainActor
+final class JobQueue {
+    static let shared = JobQueue()
+
+    struct Download: Identifiable, Equatable {
+        enum State: Equatable {
+            case downloading
+            case adding
+            case done(String, UUID)
+            case duplicate(new: UUID, existing: UUID)
+            case failed(String)
+        }
+        let id: String
+        var foundID: String?
+        var title: String
+        var isAudio: Bool
+        var forBook: UUID?
+        var done: Int64 = 0
+        var total: Int64 = 0
+        var state: State = .downloading
+
+        var isActive: Bool { state == .downloading || state == .adding }
+        var fraction: Double? { total > 0 ? Double(done) / Double(total) : nil }
+    }
+
+    private(set) var downloads: [Download] = []
+    /// The last thing that finished, for a one-line note on the Library.
+    private(set) var lastFinished: (line: String, bookID: UUID)?
+
+    private weak var library: Library?
+    private weak var settings: AppSettings?
+
+    func bind(library: Library, settings: AppSettings) {
+        self.library = library
+        self.settings = settings
+        BackgroundDownloads.shared.onEvent = { event in
+            Task { @MainActor in JobQueue.shared.handle(event) }
+        }
+        BackgroundDownloads.shared.wake()
+        Task {
+            for ticket in await BackgroundDownloads.shared.reconnect() where !downloads.contains(where: { $0.id == ticket.jobID }) {
+                downloads.append(Download(id: ticket.jobID, title: ticket.title, isAudio: ticket.isAudio, forBook: ticket.forBook))
+            }
+        }
+    }
+
+    var activeCount: Int { downloads.filter(\.isActive).count }
+
+    /// A download in progress or finished for this search result, if any.
+    func download(forFound foundID: String) -> Download? {
+        downloads.last { $0.foundID == foundID }
+    }
+
+    /// Starts a download. It carries on in the background; the result is added (and linked to `bookID`) when done.
+    @discardableResult
+    func get(_ found: BookFinder.Found, for bookID: UUID?) -> Bool {
+        if let current = download(forFound: found.id), current.isActive { return true }
+        let ticket = DownloadTicket(jobID: UUID().uuidString, title: found.title, author: found.author,
+                                    isAudio: found.kind == .audiobook, forBook: bookID, seconds: found.seconds)
+        let cellular = !(settings?.downloadsWiFiOnly ?? false)
+        guard BackgroundDownloads.shared.start(found, ticket: ticket, cellular: cellular) else { return false }
+        downloads.append(Download(id: ticket.jobID, foundID: found.id, title: found.title,
+                                  isAudio: ticket.isAudio, forBook: bookID))
+        return true
+    }
+
+    func cancel(_ id: String) {
+        BackgroundDownloads.shared.cancel(jobID: id)
+        downloads.removeAll { $0.id == id }
+    }
+
+    /// Clears a finished or failed row.
+    func dismiss(_ id: String) {
+        downloads.removeAll { $0.id == id && !$0.isActive }
+    }
+
+    func clearFinished() {
+        downloads.removeAll { !$0.isActive && !isDecision($0) }
+        lastFinished = nil
+    }
+
+    func clearNote() { lastFinished = nil }
+
+    private func isDecision(_ d: Download) -> Bool {
+        if case .duplicate = d.state { return true } else { return false }
+    }
+
+    /// The reader's answer to "You already have this": keep the copy they had, or both.
+    func resolveDuplicate(_ id: String, keepNew: Bool) {
+        guard let i = downloads.firstIndex(where: { $0.id == id }),
+              case .duplicate(let new, let existing) = downloads[i].state else { return }
+        if keepNew {
+            downloads[i].state = .done("Kept both copies.", new)
+        } else {
+            library?.delete(bookID: new)
+            downloads[i].state = .done("Kept the copy you already had.", existing)
+        }
+    }
+
+    // MARK: Events
+
+    private func index(_ jobID: String, ticket: DownloadTicket? = nil) -> Int? {
+        if let i = downloads.firstIndex(where: { $0.id == jobID }) { return i }
+        guard let ticket else { return nil }
+        downloads.append(Download(id: ticket.jobID, title: ticket.title, isAudio: ticket.isAudio, forBook: ticket.forBook))
+        return downloads.count - 1
+    }
+
+    private func handle(_ event: BackgroundDownloads.Event) {
+        switch event {
+        case .progress(let id, let done, let total):
+            guard let i = index(id) else { return }
+            downloads[i].done = done
+            downloads[i].total = total
+        case .failed(let ticket, let why):
+            guard let i = index(ticket.jobID, ticket: ticket) else { return }
+            downloads[i].state = .failed(why)
+        case .finished(let ticket, let file):
+            guard let i = index(ticket.jobID, ticket: ticket) else { BookFinder.removeDownload(file); return }
+            downloads[i].state = .adding
+            Task { await add(file, ticket: ticket) }
+        }
+    }
+
+    private func add(_ file: URL, ticket: DownloadTicket) async {
+        guard let library else { BookFinder.removeDownload(file); return }
+        let state: Download.State
+        do {
+            let result = try await library.addFoundEdition(at: file, for: ticket.forBook)
+            if let existing = result.duplicateOf {
+                state = .duplicate(new: result.book.id, existing: existing)
+            } else {
+                let linked = ticket.forBook.map { library.partner(of: $0) == result.book.id } == true
+                let line = (linked ? "Added and linked: " : "Added: ") + result.book.title
+                state = .done(line, result.book.id)
+                lastFinished = (line, result.book.id)
+                if settings?.lockScreenProgress == true, UIApplication.shared.applicationState != .active {
+                    LockScreen.notifyAdded(line, bookID: result.book.id)
+                }
+                UIAccessibility.post(notification: .announcement, argument: line)
+            }
+        } catch {
+            state = .failed((error as? LocalizedError)?.errorDescription ?? "Couldn't add it. Try again.")
+        }
+        if let i = downloads.firstIndex(where: { $0.id == ticket.jobID }) { downloads[i].state = state }
+    }
+}

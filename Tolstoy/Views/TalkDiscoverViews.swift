@@ -225,44 +225,181 @@ struct DiscoverView: View {
     }
 }
 
-/// Ebooks and scans with no audiobook: search for a free recording or a DRM-free copy of each.
+/// Ebooks and scans with no audiobook. An audiobook already here under a like title is offered to link first
+/// (no download needed); the rest can each be searched, or all at once with Get free recordings (0.48.0).
 struct MissingAudiobooksView: View {
     @Environment(Library.self) private var library
     @State private var free: UUID?
     @State private var cheap: UUID?
+    @State private var gettingAll = false
 
     private struct Target: Identifiable { let id: UUID }
 
     var body: some View {
+        let all = library.booksMissingAudiobooks
+        let have: [(book: Book, audio: UUID)] = all.compactMap { b in library.audiobookYouHave(for: b.id).map { (b, $0) } }
+        let missing = all.filter { b in !have.contains { $0.book.id == b.id } }
         List {
-            let books = library.booksMissingAudiobooks
-            if books.isEmpty {
+            if all.isEmpty {
                 Text("Every book in your library has its audiobook.").foregroundStyle(Theme.secondary)
             }
-            ForEach(books) { book in
-                HStack(spacing: 12) {
-                    BookCover(title: book.title, pdfURL: library.pdfURL(for: book.id), width: 34).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(book.title).font(.system(.body, design: .serif).weight(.medium)).foregroundStyle(Theme.ink).lineLimit(2)
-                        if let author = library.author(of: book.id) { Text(author).font(.footnote).foregroundStyle(Theme.secondary) }
+            if !have.isEmpty {
+                Section {
+                    ForEach(have, id: \.book.id) { pair in
+                        HStack(spacing: 12) {
+                            cover(pair.book)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(pair.book.title).font(.system(.body, design: .serif).weight(.medium)).foregroundStyle(Theme.ink).lineLimit(2)
+                                Text("Audiobook: \(library.book(id: pair.audio)?.title ?? "")").font(.footnote).foregroundStyle(Theme.secondary).lineLimit(2)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Button("Link") { withAnimation { _ = library.link(pair.book.id, pair.audio) } }
+                                .buttonStyle(.tolstoySecondary)
+                                .fixedSize()
+                                .accessibilityLabel("Link \(pair.book.title) with its audiobook")
+                        }
                     }
-                    Spacer()
-                    Menu {
-                        Button("Find a free recording", systemImage: "arrow.down.circle") { free = book.id }
-                        Button("Find a cheap copy", systemImage: "tag") { cheap = book.id }
-                    } label: {
-                        Image(systemName: "magnifyingglass").frame(minWidth: 44, minHeight: 44)
+                    if have.count > 1 {
+                        Button("Link all \(have.count)") {
+                            withAnimation { for pair in have { _ = library.link(pair.book.id, pair.audio) } }
+                        }
+                        .font(.body.weight(.semibold))
+                        .frame(minHeight: 44)
                     }
-                    .accessibilityLabel("Find the audiobook of \(book.title)")
+                } header: { Text("Already in your library") } footer: {
+                    Text("These audiobooks look like yours but aren't linked. Linking them shows them as one book.")
                 }
+            }
+            if !missing.isEmpty {
+                Section {
+                    Button { gettingAll = true } label: {
+                        Label("Get free recordings", systemImage: "arrow.down.circle")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.tolstoyPrimary)
+                    .listRowBackground(Color.clear)
+                    ForEach(missing) { book in
+                        HStack(spacing: 12) {
+                            cover(book)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(book.title).font(.system(.body, design: .serif).weight(.medium)).foregroundStyle(Theme.ink).lineLimit(2)
+                                if let author = library.author(of: book.id) { Text(author).font(.footnote).foregroundStyle(Theme.secondary) }
+                            }
+                            Spacer()
+                            Menu {
+                                Button("Find a free recording", systemImage: "arrow.down.circle") { free = book.id }
+                                Button("Find a cheap copy", systemImage: "tag") { cheap = book.id }
+                            } label: {
+                                Image(systemName: "magnifyingglass").frame(minWidth: 44, minHeight: 44)
+                            }
+                            .accessibilityLabel("Find the audiobook of \(book.title)")
+                        }
+                    }
+                } header: { Text("No audiobook yet") }
             }
         }
         .scrollContentBackground(.hidden)
         .background(Theme.ground)
         .navigationTitle("Missing audiobooks")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: Binding(get: { free.map(Target.init) }, set: { free = $0?.id })) { FindEditionSheet(bookID: $0.id) }
+        .sheet(item: Binding(get: { free.map(Target.init) }, set: { free = $0?.id })) { FindEditionSheet(bookID: $0.id, prefer: .audiobooks) }
         .sheet(item: Binding(get: { cheap.map(Target.init) }, set: { cheap = $0?.id })) { CheapCopySheet(bookID: $0.id).claudeAccessGate() }
+        .sheet(isPresented: $gettingAll) { GetAllRecordingsSheet(bookIDs: missing.map(\.id)) }
+    }
+
+    private func cover(_ book: Book) -> some View {
+        BookCover(title: book.title, pdfURL: library.pdfURL(for: book.id), width: 34).accessibilityHidden(true)
+    }
+}
+
+/// Get free recordings (0.48.0): looks up each book's title on LibriVox, one at a time, keeps the recordings whose
+/// title matches, and lets the reader untick any before they all download in the background. Only the titles are
+/// sent, to LibriVox.
+struct GetAllRecordingsSheet: View {
+    let bookIDs: [UUID]
+    @Environment(Library.self) private var library
+    @Environment(\.dismiss) private var dismiss
+    @State private var checked = 0
+    @State private var matches: [UUID: BookFinder.Found] = [:]
+    @State private var chosen: Set<UUID> = []
+    @State private var finished = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    if !finished {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text("Looking on LibriVox · \(checked) of \(bookIDs.count)").foregroundStyle(Theme.secondary)
+                        }
+                    } else if matches.isEmpty {
+                        Text("LibriVox has no recordings of these. Most free recordings are of books published before 1929.")
+                            .foregroundStyle(Theme.secondary)
+                    }
+                } footer: {
+                    Text("Only each title is sent, to LibriVox. Recordings download from the Internet Archive and keep going if you leave.")
+                }
+                let found = bookIDs.filter { matches[$0] != nil }
+                if !found.isEmpty {
+                    Section("Found") {
+                        ForEach(found, id: \.self) { id in
+                            if let match = matches[id] {
+                                Button {
+                                    if chosen.contains(id) { chosen.remove(id) } else { chosen.insert(id) }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: chosen.contains(id) ? "checkmark.circle.fill" : "circle")
+                                            .foregroundStyle(chosen.contains(id) ? Theme.accent : Theme.secondary)
+                                            .accessibilityHidden(true)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(match.title).font(.system(.body, design: .serif)).foregroundStyle(Theme.ink)
+                                            let length = match.seconds.map { ListeningTime.short(Double($0)) }
+                                            Text([match.author, length].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                                                .font(.footnote).foregroundStyle(Theme.secondary)
+                                        }
+                                        Spacer(minLength: 0)
+                                    }
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(chosen.contains(id) ? .isSelected : [])
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Free recordings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(chosen.isEmpty ? "Get" : "Get \(chosen.count)") {
+                        for id in bookIDs where chosen.contains(id) {
+                            if let match = matches[id] { JobQueue.shared.get(match, for: id) }
+                        }
+                        dismiss()
+                    }
+                    .disabled(chosen.isEmpty)
+                }
+            }
+            .task { await look() }
+        }
+    }
+
+    private func look() async {
+        for id in bookIDs {
+            guard !Task.isCancelled, let book = library.book(id: id) else { checked += 1; continue }
+            if let results = try? await BookFinder.librivox(book.title),
+               let best = FindEditionSheet.bestMatch(results, title: book.title, show: .audiobooks) {
+                matches[id] = best
+                chosen.insert(id)
+            }
+            checked += 1
+            try? await Task.sleep(for: .milliseconds(400))   // gentle on LibriVox
+        }
+        finished = true
     }
 }
 

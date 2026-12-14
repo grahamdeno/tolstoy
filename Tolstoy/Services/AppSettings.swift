@@ -112,6 +112,11 @@ final class AppSettings {
         didSet { defaults.set(suggestOnFinish, forKey: "suggestOnFinish") }
     }
 
+    /// Free books download over Wi-Fi only (off by default: cellular is fine). From 0.48.0.
+    var downloadsWiFiOnly: Bool {
+        didSet { defaults.set(downloadsWiFiOnly, forKey: "downloadsWiFiOnly") }
+    }
+
     /// New scanned PDFs are read on the iPhone first (free); Claude is the upgrade.
     var readOnPhoneFirst: Bool {
         didSet { defaults.set(readOnPhoneFirst, forKey: "readOnPhoneFirst") }
@@ -229,6 +234,7 @@ final class AppSettings {
         Look.shared.paper = defaults.bool(forKey: "matte")
         Look.shared.greyscale = defaults.bool(forKey: "matteGreyscale")
         readOnPhoneFirst = defaults.object(forKey: "readOnPhoneFirst") as? Bool ?? true
+        downloadsWiFiOnly = defaults.bool(forKey: "downloadsWiFiOnly")
         suggestOnFinish = defaults.bool(forKey: "suggestOnFinish")
         nightGlassWithTimer = defaults.object(forKey: Keys.nightGlass) as? Bool ?? false
         dailyGoalMinutes = defaults.integer(forKey: Keys.goal)

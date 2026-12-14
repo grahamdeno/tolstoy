@@ -133,6 +133,14 @@ struct SettingsView: View {
                         Form { backupSection }.settingsPage("Backup").backupDialogs(self)
                             .navigationBarBackButtonHidden(backup.isRestoring)
                     }
+                    Toggle(isOn: Binding(get: { settings.downloadsWiFiOnly }, set: { settings.downloadsWiFiOnly = $0 })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Download free books on Wi-Fi only")
+                            Text("Off: cellular is used too. Audiobooks are often several hundred MB.")
+                                .font(.footnote).foregroundStyle(Theme.secondary)
+                        }
+                    }
+                    .frame(minHeight: 44)
                 } header: { Text("Books") }
 
                 Section {

@@ -7,6 +7,7 @@ struct BoundView: View {
     let bookID: UUID
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
+    @Environment(SpeechPlayer.self) private var player
     @Environment(\.claudeAccess) private var claudeAccess
     @State private var note = BoundNote()
     @State private var suggestion: ReaderProfile?
@@ -30,18 +31,27 @@ struct BoundView: View {
                     .onSubmit { library.saveBound(note, for: bookID) }
                 Toggle("Hide dates when sharing", isOn: $note.hideDates)
                     .frame(minHeight: 44)
-                HStack(spacing: Spacing.s) {
+                ButtonRow(spacing: Spacing.s) {
                     ShareLink(item: BoundCard(render: { shareImage(book) }),
                               preview: SharePreview(book.title, image: Image(systemName: "book.closed"))) {
                         Text("Share the volume").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.tolstoySecondary)
-                    if let next = nextBook {
-                        NavigationLink(value: LibraryRoute.book(next.id)) {
-                            Text("Next: \(next.title)").lineLimit(1).frame(maxWidth: .infinity)
+                    if let next = nextBook, !library.isPaperOnly(next.id) {
+                        Button {
+                            playNext(next)
+                        } label: {
+                            Label("Play \(next.title)", systemImage: "play.fill").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.tolstoyPrimary)
+                        .accessibilityHint("Starts the next book in your reading order")
                     }
+                }
+                if let next = nextBook {
+                    NavigationLink(value: LibraryRoute.book(next.id)) {
+                        Text("Up next: \(next.title)").frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.tolstoyQuiet)
                 }
                 whatsNext
             }
@@ -73,6 +83,16 @@ struct BoundView: View {
     private var sittings: [Sitting] { library.sittings(for: bookID) }
 
     /// The first book in the reading order, other than this one.
+    /// One tap to the next book: its narrator if it has one, else the reader's voice, from where it was left.
+    private func playNext(_ next: Book) {
+        Haptics.tap()
+        if let start = library.narratorStart(forText: next.id) {
+            player.playNarrator(bookID: start.audioID, atSeconds: start.seconds)
+        } else {
+            player.play(bookID: next.id)
+        }
+    }
+
     private var nextBook: Book? {
         library.visibleWantOrder.lazy.filter { $0 != bookID }.compactMap { library.book(id: $0) }.first
     }

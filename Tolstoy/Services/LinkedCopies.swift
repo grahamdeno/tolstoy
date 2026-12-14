@@ -53,6 +53,15 @@ extension Library {
         }?.id
     }
 
+    /// An audiobook already in the library, not linked to anything, that looks like this ebook's: the same title,
+    /// or failing that a title alike (as "Notes from Underground" and "Notes From the Underground"). From 0.48.0.
+    func audiobookYouHave(for textID: UUID) -> UUID? {
+        guard let text = book(id: textID), !isAudio(textID), !isPaperOnly(textID), pairedAudio(forText: textID) == nil else { return nil }
+        let free = books.filter { isAudio($0.id) && pairedText(forAudio: $0.id) == nil }
+        return free.first { TitleMatch.same($0.title, text.title) }?.id
+            ?? free.first { TitleMatch.similar($0.title, text.title) }?.id
+    }
+
     /// Links an audiobook and an ebook found by title.
     @discardableResult
     func link(_ a: UUID, _ b: UUID) -> Bool {

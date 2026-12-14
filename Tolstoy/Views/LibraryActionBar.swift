@@ -5,10 +5,11 @@ import SwiftUI
 /// Replaces the + menu and the list at the bottom of the Library.
 struct LibraryActionBar: View {
     enum Pill: String, CaseIterable, Identifiable {
-        case add, organize, shelves, reading
+        case jobs, add, organize, shelves, reading
         var id: String { rawValue }
         var title: String {
             switch self {
+            case .jobs: return "Jobs"
             case .add: return "Add"
             case .organize: return "Organize"
             case .shelves: return "Shelves"
@@ -17,6 +18,7 @@ struct LibraryActionBar: View {
         }
         var systemImage: String {
             switch self {
+            case .jobs: return "arrow.down.circle"
             case .add: return "plus"
             case .organize: return "wand.and.stars"
             case .shelves: return "books.vertical"
@@ -43,7 +45,14 @@ struct LibraryActionBar: View {
     @Binding var open: Pill?
 
     @Environment(Library.self) private var library
+    @Environment(ConversionQueue.self) private var conversion
+    @Environment(OnDeviceQueue.self) private var onDevice
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Jobs shows only while something is running or just finished.
+    private var pills: [Pill] {
+        Pill.allCases.filter { $0 != .jobs || JobsPanel.hasJobs(conversion: conversion, onDevice: onDevice) }
+    }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -70,7 +79,7 @@ struct LibraryActionBar: View {
     private var pillRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                ForEach(Pill.allCases) { pill in
+                ForEach(pills) { pill in
                     pillButton(pill)
                 }
             }
@@ -81,7 +90,9 @@ struct LibraryActionBar: View {
     @ViewBuilder
     private func pillButton(_ pill: Pill) -> some View {
         let selected = open == pill
-        let label = Label(pill.title, systemImage: pill.systemImage)
+        let count = pill == .jobs ? JobsPanel.activeCount(conversion: conversion, onDevice: onDevice) : 0
+        let title = count > 0 ? "\(pill.title) · \(count)" : pill.title
+        let label = Label(title, systemImage: pill.systemImage)
             .font(.subheadline.weight(selected ? .bold : .semibold))
             .foregroundStyle(selected ? Theme.ink : Theme.secondary)
             .padding(.horizontal, 16)
@@ -132,6 +143,8 @@ struct LibraryActionBar: View {
             }
         case .reading:
             ReadingNowPanel(books: readingNow)
+        case .jobs:
+            JobsPanel()
         }
     }
 

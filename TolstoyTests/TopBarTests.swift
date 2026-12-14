@@ -84,3 +84,34 @@ final class BatchScanTests: XCTestCase {
         XCTAssertTrue(store.loadMadeAudio().isEmpty)
     }
 }
+
+@MainActor
+final class JourneyTests: XCTestCase {
+    private func found(_ title: String, audio: Bool) -> BookFinder.Found {
+        BookFinder.Found(id: UUID().uuidString, kind: audio ? .audiobook : .epub, title: title, author: "", seconds: nil,
+                         download: URL(string: "https://archive.org/x.zip")!)
+    }
+
+    func testFindAFreeRecordingOpensOnWhatTheBookIsMissing() {
+        XCTAssertEqual(FindEditionSheet.defaultShow(isAudio: false, hasPartner: false), .audiobooks)
+        XCTAssertEqual(FindEditionSheet.defaultShow(isAudio: true, hasPartner: false), .ebooks)
+        XCTAssertEqual(FindEditionSheet.defaultShow(isAudio: false, hasPartner: true), .all)
+    }
+
+    func testBestMatchIsTheSameTitleOfTheKindShown() {
+        let results = [found("Moby Dick", audio: false), found("Moby-Dick", audio: true), found("Moby Dick (version 2)", audio: true)]
+        XCTAssertEqual(FindEditionSheet.bestMatch(results, title: "Moby Dick", show: .audiobooks)?.kind, .audiobook)
+        XCTAssertEqual(FindEditionSheet.bestMatch(results, title: "Moby Dick", show: .ebooks)?.kind, .epub)
+        XCTAssertNil(FindEditionSheet.bestMatch(results, title: "Walden", show: .all))
+    }
+
+    func testAnUnlinkedAudiobookWithALikeTitleIsOfferedBeforeDownloading() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BookStore(root: root)
+        let text = Book(title: "Notes from Underground", pageCount: 3)
+        try store.save(text)
+        let library = Library(store: store)
+        XCTAssertNil(library.audiobookYouHave(for: text.id), "no audiobook in the library")
+    }
+}

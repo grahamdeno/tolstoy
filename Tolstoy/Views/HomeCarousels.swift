@@ -244,7 +244,7 @@ struct ShelfGroupCard: View {
                 .accessibilityLabel(title)
                 .accessibilityAddTraits(chosen.contains(id) ? .isSelected : [])
             }
-            HStack(spacing: 12) {
+            ButtonRow(spacing: 12) {
                 Button(chosen.count == group.bookIDs.count ? "Accept" : "Accept \(chosen.count)") {
                     queue.accept(group, books: chosen)
                 }

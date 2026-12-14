@@ -3,6 +3,8 @@ import SwiftUI
 
 @main
 struct TolstoyApp: App {
+    /// Hands Tolstoy free-book downloads that finished in the background (from 0.48.0).
+    @UIApplicationDelegateAdaptor(TolstoyAppDelegate.self) private var appDelegate
     @State private var library: Library
     @State private var settings: AppSettings
     @State private var conversion: ConversionQueue
@@ -35,6 +37,7 @@ struct TolstoyApp: App {
         ListeningHooks.start()
         CloudSpeechWorker.shared.bind(library: library, settings: settings)
         CloudSpeechWorker.shared.register()
+        JobQueue.shared.bind(library: library, settings: settings)
         _shelfSuggestions = State(initialValue: ShelfSuggestionQueue(library: library, settings: settings))
         let onDevice = OnDeviceQueue(library: library)
         _onDevice = State(initialValue: onDevice)

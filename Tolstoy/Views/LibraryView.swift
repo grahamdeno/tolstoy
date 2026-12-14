@@ -175,6 +175,20 @@ struct LibraryView: View {
                     LibraryActionBar(actions: barActions, readingNow: inProgress.filter { library.lastOpened[$0.id] != nil },
                                      sorting: shelfSuggestions.isWorking, checkingCovers: checkingCovers, open: $openPill)
                 }
+                if let note = JobQueue.shared.lastFinished {
+                    HStack(spacing: 8) {
+                        NavigationLink(value: LibraryRoute.book(note.bookID)) {
+                            Label(note.line, systemImage: "checkmark.circle")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.ink)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                        Button { JobQueue.shared.clearNote() } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
+                            .accessibilityLabel("Dismiss")
+                    }
+                    .padding(.horizontal, 16)
+                }
                 // Now reading comes next.
                 if let book = continueBook {
                     ContinueCard(book: book)

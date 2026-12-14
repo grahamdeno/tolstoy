@@ -26,7 +26,7 @@ enum BookFinder {
         }
     }
 
-    private static let agent = "Tolstoy (iPhone app; a reader's own search)"
+    static let agent = "Tolstoy (iPhone app; a reader's own search)"
 
     /// Keeps nothing: no cookies, no cache, no stored credentials from these sites.
     private static let session = URLSession(configuration: .ephemeral)
@@ -337,5 +337,141 @@ final class OPDSEntries: NSObject, XMLParserDelegate {
         default: break
         }
         text = ""
+    }
+}
+
+// MARK: Downloads that keep going in the background (from 0.48.0)
+
+/// One free book on its way: what it is and which book it's for. Kept on the download task itself
+/// (`taskDescription`), so a download that finishes while Tolstoy is closed still knows where it goes.
+struct DownloadTicket: Codable, Hashable, Sendable {
+    var jobID: String
+    var title: String
+    var author: String
+    var isAudio: Bool
+    var forBook: UUID?
+    var seconds: Int?
+}
+
+/// Free-book downloads in a background session: iOS carries on with them when the reader leaves the screen,
+/// switches app or closes Tolstoy, and wakes Tolstoy to finish. Only Project Gutenberg and the Internet Archive,
+/// checked before starting and again on the final address after any redirect.
+final class BackgroundDownloads: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    static let shared = BackgroundDownloads()
+    static let identifier = "com.grahamdeno.tolstoy.downloads"
+
+    enum Event: Sendable {
+        case progress(String, Int64, Int64)
+        case finished(DownloadTicket, URL)
+        case failed(DownloadTicket, String)
+    }
+
+    private let lock = NSLock()
+    private var _onEvent: (@Sendable (Event) -> Void)?
+    private var _systemCompletion: (() -> Void)?
+
+    /// Where events go. Set once at launch by the job queue.
+    var onEvent: (@Sendable (Event) -> Void)? {
+        get { lock.withLock { _onEvent } }
+        set { lock.withLock { _onEvent = newValue } }
+    }
+
+    /// Handed over by iOS when it wakes Tolstoy for downloads that finished in the background.
+    var systemCompletion: (() -> Void)? {
+        get { lock.withLock { _systemCompletion } }
+        set { lock.withLock { _systemCompletion = newValue } }
+    }
+
+    private lazy var session: URLSession = {
+        let config = URLSessionConfiguration.background(withIdentifier: Self.identifier)
+        config.sessionSendsLaunchEvents = true
+        config.isDiscretionary = false
+        config.allowsCellularAccess = true
+        return URLSession(configuration: config, delegate: self, delegateQueue: nil)
+    }()
+
+    /// Opens the session so iOS can deliver what finished while Tolstoy was away.
+    func wake() { _ = session }
+
+    /// Reconnects to downloads iOS kept going while Tolstoy was closed.
+    func reconnect() async -> [DownloadTicket] {
+        let tasks = await session.allTasks
+        return tasks.compactMap { Self.ticket(of: $0) }
+    }
+
+    func start(_ found: BookFinder.Found, ticket: DownloadTicket, cellular: Bool) -> Bool {
+        guard BookFinder.isAllowedDownload(found.download),
+              let description = try? String(data: JSONEncoder().encode(ticket), encoding: .utf8) else { return false }
+        var request = URLRequest(url: found.download)
+        request.setValue(BookFinder.agent, forHTTPHeaderField: "User-Agent")
+        request.allowsCellularAccess = cellular
+        let task = session.downloadTask(with: request)
+        task.taskDescription = description
+        task.resume()
+        return true
+    }
+
+    func cancel(jobID: String) {
+        session.getAllTasks { tasks in
+            for task in tasks where Self.ticket(of: task)?.jobID == jobID { task.cancel() }
+        }
+    }
+
+    private static func ticket(of task: URLSessionTask) -> DownloadTicket? {
+        guard let text = task.taskDescription, let data = text.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(DownloadTicket.self, from: data)
+    }
+
+    // MARK: URLSessionDownloadDelegate
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
+                    totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+        guard let ticket = Self.ticket(of: downloadTask) else { return }
+        onEvent?(.progress(ticket.jobID, totalBytesWritten, totalBytesExpectedToWrite))
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        guard let ticket = Self.ticket(of: downloadTask) else { return }
+        let response = downloadTask.response as? HTTPURLResponse
+        guard response?.statusCode == 200, BookFinder.isAllowedDownload(response?.url) else {
+            onEvent?(.failed(ticket, "The download didn't come from Project Gutenberg or the Internet Archive."))
+            return
+        }
+        // The file must be moved before this returns. Same place and name as a download from the screen.
+        do {
+            let fm = FileManager.default
+            let folder = fm.temporaryDirectory.appendingPathComponent("found-\(ticket.jobID)", isDirectory: true)
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            let named = folder.appendingPathComponent("\(FileNames.safe(ticket.title)).\(ticket.isAudio ? "zip" : "epub")")
+            try? fm.removeItem(at: named)
+            try fm.moveItem(at: location, to: named)
+            onEvent?(.finished(ticket, named))
+        } catch {
+            onEvent?(.failed(ticket, "Couldn't keep the download. Try again."))
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard let error, let ticket = Self.ticket(of: task) else { return }
+        if (error as? URLError)?.code == .cancelled { return }
+        onEvent?(.failed(ticket, (error as? URLError)?.code == .notConnectedToInternet
+                         ? "No connection. It'll need starting again." : "The download stopped. Try again."))
+    }
+
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        let done = systemCompletion
+        systemCompletion = nil
+        DispatchQueue.main.async { done?() }
+    }
+}
+
+/// Lets iOS hand Tolstoy the downloads that finished while it was in the background. Here, beside the
+/// downloads, because it names the background session.
+final class TolstoyAppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        guard identifier == BackgroundDownloads.identifier else { completionHandler(); return }
+        BackgroundDownloads.shared.systemCompletion = completionHandler
+        BackgroundDownloads.shared.wake()
     }
 }

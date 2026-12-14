@@ -25,7 +25,7 @@ struct BookListSheet: View {
             }
             .background(Theme.ground)
             .safeAreaInset(edge: .bottom) {
-                HStack(spacing: 12) {
+                ButtonRow(spacing: 12) {
                     Button(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc") {
                         UIPasteboard.general.string = file.text
                         copied = true

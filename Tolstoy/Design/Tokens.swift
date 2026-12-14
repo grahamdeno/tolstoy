@@ -31,6 +31,7 @@ struct PrimaryButtonStyle: ButtonStyle {
         configuration.label
             .font(.body.weight(.semibold))
             .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(Theme.ground)
             .padding(.horizontal, 20)
             .padding(.vertical, 4)
@@ -50,6 +51,7 @@ struct SecondaryButtonStyle: ButtonStyle {
         configuration.label
             .font(.body.weight(.semibold))
             .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 20)
             .padding(.vertical, 4)
@@ -71,6 +73,20 @@ struct QuietButtonStyle: ButtonStyle {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+/// Capsule buttons side by side when every label fits on one line; stacked, full width, when one doesn't
+/// (a long title, larger text). A label is never cut short. From 0.48.0.
+struct ButtonRow<Content: View>: View {
+    var spacing: CGFloat = 10
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: spacing) { content }
+            VStack(spacing: spacing) { content }
+        }
     }
 }
 

@@ -78,6 +78,16 @@ enum LockScreen {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
+    /// A free book that finished downloading in the background (from 0.48.0), under the same setting.
+    static func notifyAdded(_ line: String, bookID: UUID) {
+        let content = UNMutableNotificationContent()
+        content.title = "Added to your library"
+        content.body = line
+        content.sound = .default
+        content.userInfo = ["book": bookID.uuidString]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "added-\(bookID)", content: content, trigger: nil))
+    }
+
     static func notifyReady(title: String, bookID: UUID) {
         let content = UNMutableNotificationContent()
         content.title = "Ready to read"

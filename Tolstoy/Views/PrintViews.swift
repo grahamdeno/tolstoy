@@ -196,7 +196,7 @@ struct PrintPanel: View {
                     .buttonStyle(.tolstoyPrimary)
                 }
             }
-            HStack(spacing: 10) {
+            ButtonRow {
                 Button { if CameraAccess.ready(else: { message = $0 }) { camera = .place } } label: {
                     Label("Photograph your page", systemImage: "camera").frame(maxWidth: .infinity, minHeight: 44)
                 }
