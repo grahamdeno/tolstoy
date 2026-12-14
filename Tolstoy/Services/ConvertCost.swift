@@ -26,7 +26,8 @@ enum ConvertCost {
 
     /// One way to show a small price on a button (0.55.0): "about 2¢", "under 1¢", "about $1.40".
     static func short(_ dollars: Double) -> String {
-        let cents = (dollars * 100).rounded(.up)
+        // Trim float noise (0.05 * 100 is 5.000000000000001) before rounding up.
+        let cents = ((dollars * 10_000).rounded() / 100).rounded(.up)
         if dollars < 0.01 { return "under 1¢" }
         if cents < 100 { return "about \(Int(cents))¢" }
         return label(dollars)
