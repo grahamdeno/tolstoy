@@ -61,8 +61,8 @@ struct LibraryView: View {
     /// (not a separate flag) means the sheet always gets the list just made, never an older empty one.
     @State private var coverQueue: CoverQueue?
     @State private var checkingCovers = false
-    @State private var exportingList = false
-    @State private var bookList: BookListFile?
+    /// The open pill at the top of the Library, if any.
+    @State private var openPill: LibraryActionBar.Pill?
     struct CoverQueue: Identifiable { let id = UUID(); let bookIDs: [UUID] }
     /// A book to open, from a widget link handled by the tabs.
     @Binding var opening: UUID?
@@ -97,37 +97,6 @@ struct LibraryView: View {
                 ToolbarItem(placement: .principal) {
                     Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    // On an empty library the center "Add a PDF" button is the only way in.
-                    if Self.showsToolbarAdd(bookCount: library.shelfBooks.count) {
-                        Menu {
-                            Button("Add PDFs, EPUBs or audiobooks", systemImage: "doc.badge.plus") { addBooks() }
-                            Button("Add a book on paper", systemImage: "barcode.viewfinder") { addingPaper = true }
-                            Button("New shelf", systemImage: "books.vertical") { startNewShelf() }
-                            Button("Find a free book", systemImage: "magnifyingglass") { findingFree = true }
-                            Button("Find missing covers", systemImage: "photo.on.rectangle") {
-                                // Taken once, so keeping one skips none.
-                                checkingCovers = true
-                                Task {
-                                    coverQueue = CoverQueue(bookIDs: await library.findBooksLackingCovers())
-                                    checkingCovers = false
-                                }
-                            }
-                            .disabled(checkingCovers)
-                            Button("Export book list", systemImage: "list.bullet.rectangle") {
-                                exportingList = true
-                                Task {
-                                    bookList = BookListFile(text: await library.bookListText())
-                                    exportingList = false
-                                }
-                            }
-                            .disabled(exportingList)
-                        } label: {
-                            Image(systemName: "plus")
-                        }
-                        .accessibilityLabel("Add")
-                    }
-                }
             }
             .safeAreaInset(edge: .bottom) {
                 // The book that's loaded stays one tap away on the home screen (not while searching).
@@ -154,6 +123,7 @@ struct LibraryView: View {
                 PlayerView(bookID: target.id, onReadAlong: { path = [.reader(library.pairedText(forAudio: target.id) ?? target.id)] },
                            onDeleted: { homePlayer = nil }).claudeAccessGate()
             }
+            .onChange(of: path) { _, _ in openPill = nil }
             .onChange(of: opening, initial: true) { _, id in
                 // A widget opens its book's page.
                 if let id, library.book(id: id) != nil { path = [.book(id)] }
@@ -175,17 +145,16 @@ struct LibraryView: View {
             .alert("No duplicates found", isPresented: $noDuplicates) { Button("OK", role: .cancel) {} }
             .sheet(item: $coverQueue) { CoverPickerSheet(bookIDs: $0.bookIDs) }
             .sheet(isPresented: $addingPaper) { AddPaperBookSheet() }
-            .sheet(item: $bookList) { BookListSheet(file: $0) }
             .overlay(alignment: .top) {
-                if checkingCovers || exportingList {
-                    HStack(spacing: 8) { ProgressView(); Text(exportingList ? "Making the list…" : "Checking covers…") }
+                if checkingCovers {
+                    HStack(spacing: 8) { ProgressView(); Text("Checking covers…") }
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.ink)
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background(Theme.surface, in: Capsule())
                         .padding(.top, 8)
                         .accessibilityElement(children: .combine)
-                        .onAppear { UIAccessibility.post(notification: .announcement, argument: exportingList ? "Making the list" : "Checking covers") }
+                        .onAppear { UIAccessibility.post(notification: .announcement, argument: "Checking covers") }
                 }
             }
             .importNoticeAlert($importNotice)
@@ -200,7 +169,11 @@ struct LibraryView: View {
     private var home: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
-                // Now reading is always first.
+                if Self.showsToolbarAdd(bookCount: library.shelfBooks.count) {
+                    LibraryActionBar(actions: barActions, readingNow: inProgress.filter { library.lastOpened[$0.id] != nil },
+                                     sorting: shelfSuggestions.isWorking, checkingCovers: checkingCovers, open: $openPill)
+                }
+                // Now reading comes next.
                 if let book = continueBook {
                     ContinueCard(book: book)
                         .padding(.horizontal, 16)
@@ -281,16 +254,6 @@ struct LibraryView: View {
                     ShelfRow(title: "Finished", filter: .finished, systemImage: "checkmark.circle", dialogs: $dialogs)
                 }
 
-                LibraryToolList(
-                    count: library.shelfBooks.count,
-                    sorting: shelfSuggestions.isWorking,
-                    canReorder: library.shelves.count > 1,
-                    sort: { claudeAccess(.use(.sortShelves) { shelfSuggestions.suggest(includeDeclined: true) }) },
-                    tidy: { askTidy = true },
-                    newShelf: startNewShelf,
-                    reorder: { dialogs.reorderingShelves = true }
-                )
-                .padding(.horizontal, 16)
             }
             .padding(.vertical, 12)
         }
@@ -299,11 +262,11 @@ struct LibraryView: View {
     /// Unfinished books, most recently opened first, then anything else with converted pages.
     private var inProgress: [Book] {
         let opened = library.shelfBooks
-            .filter { !library.isFinished($0.id) }
+            .filter { !library.isFinished($0.id) && !library.notNow.contains($0.id) }
             .compactMap { book in library.lastOpened[book.id].map { (book, $0) } }
             .sorted { $0.1 > $1.1 }
             .map(\.0)
-        let rest = library.shelfBooks.filter { $0.convertedCount > 0 && library.lastOpened[$0.id] == nil && !library.isFinished($0.id) }
+        let rest = library.shelfBooks.filter { $0.convertedCount > 0 && library.lastOpened[$0.id] == nil && !library.isFinished($0.id) && !library.notNow.contains($0.id) }
         return opened + rest
     }
 
@@ -316,6 +279,30 @@ struct LibraryView: View {
     /// The carousel: the rest of what's in progress, after the Continue card's book.
     private var nowReading: [Book] {
         Array(inProgress.drop { $0.id == continueBook?.id }.prefix(10))
+    }
+
+    private var barActions: LibraryActionBar.Actions {
+        func closing(_ run: @escaping () -> Void) -> () -> Void {
+            { openPill = nil; run() }
+        }
+        return .init(
+            addFiles: closing { addBooks() },
+            addPaper: closing { addingPaper = true },
+            findFree: closing { findingFree = true },
+            sort: { claudeAccess(.use(.sortShelves) { shelfSuggestions.suggest(includeDeclined: true) }) },
+            tidy: closing { askTidy = true },
+            findCovers: {
+                // Taken once, so keeping one skips none.
+                checkingCovers = true
+                Task {
+                    coverQueue = CoverQueue(bookIDs: await library.findBooksLackingCovers())
+                    checkingCovers = false
+                    openPill = nil
+                }
+            },
+            newShelf: closing { startNewShelf() },
+            reorderShelves: closing { dialogs.reorderingShelves = true }
+        )
     }
 
     private func startNewShelf() {
@@ -425,80 +412,6 @@ private struct LibraryMark: View {
     }
 }
 
-/// The library's own actions, as rows that read well at any text size: see everything, sort onto shelves
-/// with Claude, start a shelf, and put shelves in order.
-struct LibraryToolList: View {
-    let count: Int
-    let sorting: Bool
-    let canReorder: Bool
-    let sort: () -> Void
-    let tidy: () -> Void
-    let newShelf: () -> Void
-    let reorder: () -> Void
-
-    var body: some View {
-        VStack(spacing: 0) {
-            NavigationLink(value: LibraryRoute.collection(.all)) {
-                row("Everything", detail: "\(count)", systemImage: "square.grid.2x2", chevron: true)
-            }
-            .accessibilityLabel("Everything, \(Plural.count(count, "title", "titles"))")
-            divider
-            Button(action: sort) {
-                row(sorting ? "Sorting onto shelves…" : "Sort onto shelves", detail: nil, systemImage: "sparkles", chevron: false)
-            }
-            .disabled(sorting)
-            .accessibilityHint("Claude suggests a shelf for each book that isn't on one. You accept or decline each shelf.")
-            divider
-            Button(action: tidy) {
-                row("Check shelves and duplicates", detail: nil, systemImage: "checklist", chevron: false)
-            }
-            .disabled(sorting)
-            .accessibilityHint("Re-sorts every book to catch any on the wrong shelf, and finds duplicate copies.")
-            divider
-            Button(action: newShelf) {
-                row("New shelf", detail: nil, systemImage: "plus", chevron: false)
-            }
-            if canReorder {
-                divider
-                Button(action: reorder) {
-                    row("Reorder shelves", detail: nil, systemImage: "arrow.up.arrow.down", chevron: false)
-                }
-            }
-        }
-        .buttonStyle(.plain)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
-    private var divider: some View {
-        Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 52)
-    }
-
-    private func row(_ title: String, detail: String?, systemImage: String, chevron: Bool) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: systemImage)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Theme.accent)
-                .frame(width: 28)
-                .accessibilityHidden(true)
-            Text(title)
-                .foregroundStyle(Theme.ink)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-            if let detail {
-                Text(detail).foregroundStyle(Theme.secondary).monospacedDigit()
-            }
-            if chevron {
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.secondary)
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(.horizontal, 12)
-        .frame(minHeight: 52)
-        .contentShape(Rectangle())
-    }
-}
 
 /// The large card at the top of the home screen: the book you're in, with Resume.
 struct ContinueCard: View {
@@ -542,6 +455,7 @@ struct ContinueCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Continue \(book.title), \(place)")
+            .accessibilityAction(named: "Not now") { library.setNotNow(book.id) }
             Button {
                 Haptics.tap()
                 if active {
@@ -564,6 +478,9 @@ struct ContinueCard: View {
         }
         .padding(14)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contextMenu {
+            Button("Not now", systemImage: "moon.zzz") { withAnimation(.snappy) { library.setNotNow(book.id) } }
+        }
     }
 }
 

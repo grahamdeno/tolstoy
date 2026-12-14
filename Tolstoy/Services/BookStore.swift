@@ -649,6 +649,23 @@ struct BookStore {
         try encoder.encode(ids.map(\.uuidString).sorted()).write(to: declinedSuggestionsURL, options: [.atomic])
     }
 
+    /// Books the reader took off Now reading ("Not now"); opening one puts it back. From 0.46.0.
+    var notNowURL: URL { root.appendingPathComponent("not-now.json") }
+
+    func loadNotNow() -> Set<UUID> {
+        guard let data = try? Data(contentsOf: notNowURL) else { return [] }
+        guard let raw = try? decoder.decode([String].self, from: data) else {
+            setAside(notNowURL)
+            return []
+        }
+        return Set(raw.compactMap(UUID.init(uuidString:)))
+    }
+
+    func saveNotNow(_ ids: Set<UUID>) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(ids.map(\.uuidString).sorted()).write(to: notNowURL, options: [.atomic])
+    }
+
     var recentsURL: URL { root.appendingPathComponent("recents.json") }
 
     func loadRecents() -> [UUID: Date] {

@@ -54,6 +54,8 @@ final class Library {
     var sort: LibrarySort = .mostWanted
     /// When each item was last opened or listened to.
     private(set) var lastOpened: [UUID: Date] = [:]
+    /// Taken off Now reading by the reader; still on its shelves and in the reading order. Opening it puts it back.
+    private(set) var notNow: Set<UUID> = []
     /// Listening and reading time per day, and finished books. Only on the phone; no streaks.
     private(set) var activity = ReadingActivity()
     /// Highlights and saved moments, loaded per book when first asked for. Loading doesn't count as a change;
@@ -101,6 +103,7 @@ final class Library {
         kindOverrides = store.loadKinds()
         reconvertProgress = store.loadReconvert()
         lastOpened = store.loadRecents()
+        notNow = store.loadNotNow()
         wantOrder = store.loadWantOrder() ?? WantList.seed(fromCounts: store.loadWants(), books: books)
         declinedShelfSuggestions = store.loadDeclinedSuggestions()
         activity = store.loadActivity()
@@ -1213,6 +1216,24 @@ final class Library {
         guard book(id: bookID) != nil else { return }
         lastOpened[bookID] = date
         try? store.saveRecents(lastOpened)
+        if notNow.remove(bookID) != nil { try? store.saveNotNow(notNow) }
+    }
+
+    /// "Not now": off Now reading until the reader opens it again. Place, notes and shelves stay.
+    func setNotNow(_ bookID: UUID) {
+        guard book(id: bookID) != nil, notNow.insert(bookID).inserted else { return }
+        try? store.saveNotNow(notNow)
+    }
+
+    /// On Now reading: unfinished, not set aside, and opened or with converted pages.
+    func isReadingNow(_ bookID: UUID) -> Bool {
+        guard let book = book(id: bookID), !isFinished(bookID), !notNow.contains(bookID) else { return false }
+        return lastOpened[bookID] != nil || book.convertedCount > 0
+    }
+
+    /// Undo for Not now.
+    func clearNotNow(_ bookID: UUID) {
+        if notNow.remove(bookID) != nil { try? store.saveNotNow(notNow) }
     }
 
     /// The item opened or listened to most recently, if any.
@@ -1547,6 +1568,7 @@ final class Library {
             wantOrder.remove(at: i)
             saveWantOrder()
         }
+        if notNow.remove(bookID) != nil { try? store.saveNotNow(notNow) }
         if lastOpened.removeValue(forKey: bookID) != nil {
             try? store.saveRecents(lastOpened)
         }

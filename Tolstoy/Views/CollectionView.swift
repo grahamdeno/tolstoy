@@ -351,6 +351,9 @@ private struct CoverActions: ViewModifier {
                 Button("Mark as \(otherKind.title.lowercased())", systemImage: otherKind.systemImage) {
                     library.setKind(otherKind, for: book.id)
                 }
+                if library.isReadingNow(book.id) {
+                    Button("Not now", systemImage: "moon.zzz") { withAnimation(.snappy) { library.setNotNow(book.id) } }
+                }
                 Divider()
                 Button("Delete", systemImage: "trash", role: .destructive) { dialogs.pendingDelete = book }
             }
@@ -364,6 +367,11 @@ private struct CoverActions: ViewModifier {
                 library.setKind(otherKind, for: book.id)
             }
             .accessibilityAction(named: "Delete") { dialogs.pendingDelete = book }
+            .accessibilityActions {
+                if library.isReadingNow(book.id) {
+                    Button("Not now") { library.setNotNow(book.id) }
+                }
+            }
     }
 }
 

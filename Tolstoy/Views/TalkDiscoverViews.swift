@@ -165,6 +165,11 @@ struct DiscoverView: View {
                     } label: {
                         tool("Talk about your library", "Ask Claude about your books and reading order, and apply a new order", systemImage: "bubble.left.and.text.bubble.right")
                     }
+                    NavigationLink {
+                        ShortReadsView()
+                    } label: {
+                        tool("Find a short read", "Your unfinished books with the least time left", systemImage: "timer")
+                    }
                 }
 
                 Section {
@@ -266,5 +271,91 @@ extension Library {
     var booksMissingAudiobooks: [Book] {
         books.filter { kind(of: $0) == .book && !isAudio($0.id) && !isPaperOnly($0.id) && pairedAudio(forText: $0.id) == nil }
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+}
+
+/// Find a short read (from 0.46.0): unfinished books, shortest time left first. Worked out on the phone.
+/// A book with its audiobook counts the narrator's time left; otherwise the text at 1x.
+struct ShortReadsView: View {
+    @Environment(Library.self) private var library
+    @State private var rows: [Row]?
+
+    struct Row: Identifiable, Sendable {
+        let id: UUID
+        let title: String
+        let seconds: Double
+        let listening: Bool
+    }
+
+    /// Up to four hours counts as short. If nothing is, the five shortest are shown.
+    static let shortLimit: Double = 4 * 3600
+
+    static func pick(_ rows: [Row]) -> [Row] {
+        let sorted = rows.filter { $0.seconds > 0 }.sorted { $0.seconds < $1.seconds }
+        let short = sorted.filter { $0.seconds <= shortLimit }
+        return short.isEmpty ? Array(sorted.prefix(5)) : short
+    }
+
+    var body: some View {
+        List {
+            if let rows {
+                if rows.isEmpty {
+                    Text("No unfinished books with text or audio yet.").foregroundStyle(Theme.secondary)
+                } else {
+                    Section {
+                        ForEach(rows) { row in
+                            NavigationLink(value: row.id) {
+                                HStack(spacing: 12) {
+                                    BookCover(title: row.title, pdfURL: library.pdfURL(for: row.id), width: 34).accessibilityHidden(true)
+                                    Text(row.title)
+                                        .font(.system(.body, design: .serif).weight(.medium))
+                                        .foregroundStyle(Theme.ink)
+                                        .lineLimit(2)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    Label(ListeningTime.short(row.seconds), systemImage: row.listening ? "headphones" : "text.book.closed")
+                                        .font(.footnote.weight(.semibold).monospacedDigit())
+                                        .foregroundStyle(Theme.secondary)
+                                }
+                            }
+                            .accessibilityLabel("\(row.title), about \(ListeningTime.short(row.seconds)) left")
+                        }
+                    } footer: {
+                        Text(rows.contains { $0.seconds > Self.shortLimit }
+                             ? "Nothing under four hours, so these are your five shortest."
+                             : "Time left at normal speed. Books with an audiobook use the narrator's time.")
+                    }
+                }
+            } else {
+                HStack(spacing: 10) { ProgressView(); Text("Measuring your books…").foregroundStyle(Theme.secondary) }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.ground)
+        .navigationTitle("Short reads")
+        .navigationDestination(for: UUID.self) { BookPageView(bookID: $0) }
+        .task { await load() }
+    }
+
+    private func load() async {
+        var ready: [Row] = []
+        var texts: [Book] = []
+        for book in library.shelfBooks where !library.isFinished(book.id) && library.kind(of: book) == .book && !library.isPaperOnly(book.id) {
+            if let info = library.audioInfo(for: book.id) {
+                // An audiobook with its ebook is listed once, as the ebook.
+                if library.pairedText(forAudio: book.id) != nil { continue }
+                ready.append(Row(id: book.id, title: book.title, seconds: max(0, info.duration - info.seconds), listening: true))
+            } else if let audioID = library.pairedAudio(forText: book.id), let info = library.audioInfo(for: audioID) {
+                ready.append(Row(id: book.id, title: book.title, seconds: max(0, info.duration - info.seconds), listening: true))
+            } else {
+                texts.append(book)
+            }
+        }
+        let counted: [Row] = await Task.detached(priority: .userInitiated) {
+            texts.map { book in
+                Row(id: book.id, title: book.title,
+                    seconds: ListeningTime.estimate(book: book, at: book.position, speed: 1).bookLeft, listening: false)
+            }
+        }.value
+        rows = Self.pick(ready + counted)
     }
 }

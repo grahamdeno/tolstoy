@@ -276,7 +276,7 @@ final class CloudSpeechWorker {
         library.books.map { book in
             CloudBookPlan(
                 id: book.id,
-                openedAt: library.lastOpened[book.id],
+                openedAt: library.notNow.contains(book.id) ? nil : library.lastOpened[book.id],
                 position: book.position,
                 finished: library.isFinished(book.id),
                 passages: Self.passages(of: book, readsCaptions: readsCaptions)
