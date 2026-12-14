@@ -65,6 +65,15 @@ struct MiniPlayer: View {
     private var playing: Bool { active && player.isPlaying }
     private var position: ReadingPosition { active ? player.position : book.position }
 
+    /// 0.55.0: an audiobook moves with the time played, not a chapter at a time; text books by page.
+    private var progress: Double {
+        if let info = library.audioInfo(for: book.id), info.duration > 0 {
+            let seconds = active && player.isNarrating ? player.audioSeconds : info.seconds
+            return min(max(seconds / info.duration, 0), 1)
+        }
+        return min(Double(position.page + 1) / Double(max(book.pageCount, 1)), 1)
+    }
+
     private var placeLabel: String {
         if library.hasChapters(book.id), let found = library.section(for: book.id, page: position.page) {
             return found.section.title
@@ -82,8 +91,9 @@ struct MiniPlayer: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.ink)
                             .lineLimit(1)
-                        ProgressView(value: Double(position.page + 1), total: Double(max(book.pageCount, 1)))
+                        ProgressView(value: progress)
                             .tint(Theme.accent)
+                            .accessibilityValue("\(Int((progress * 100).rounded()))% through")
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
