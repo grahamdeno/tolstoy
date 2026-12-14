@@ -119,11 +119,18 @@ struct BookStore {
     /// Paper copies the reader owns, by book id. A damaged file is set aside.
     func loadPrints() -> [UUID: PrintCopy] {
         guard let data = try? Data(contentsOf: printURL) else { return [:] }
-        guard let raw = try? decoder.decode([String: PrintCopy].self, from: data) else {
+        guard let raw = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             setAside(printURL)
             return [:]
         }
-        return Dictionary(uniqueKeysWithValues: raw.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } })
+        // Entry by entry, so one damaged entry doesn't lose the rest.
+        var found: [UUID: PrintCopy] = [:]
+        for (key, value) in raw {
+            guard let id = UUID(uuidString: key), let entry = try? JSONSerialization.data(withJSONObject: value),
+                  let copy = try? decoder.decode(PrintCopy.self, from: entry) else { continue }
+            found[id] = copy
+        }
+        return found
     }
 
     func savePrints(_ value: [UUID: PrintCopy]) throws {

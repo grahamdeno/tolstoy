@@ -539,7 +539,8 @@ struct ContinueCard: View {
                             .font(.footnote)
                             .foregroundStyle(Theme.secondary)
                             .lineLimit(1)
-                        ProgressView(value: Double(position.page + 1), total: Double(max(book.pageCount, 1)))
+                        ProgressView(value: library.isPaperOnly(book.id) ? (library.printCopy(book.id)?.fraction ?? 0) : Double(position.page + 1),
+                                     total: library.isPaperOnly(book.id) ? 1 : Double(max(book.pageCount, 1)))
                             .tint(Theme.accent)
                             .accessibilityHidden(true)
                     }

@@ -256,9 +256,11 @@ final class Library {
            let match = fingerprints.first(where: { $0.key != bookID && !ignoring.contains($0.key) && $0.value == print && book(id: $0.key) != nil }) {
             return (match.key, true)
         }
+        // A paper book is never a duplicate of a file: owning both is the point.
+        if isPaperOnly(bookID) { return nil }
         let newIsAudio = isAudio(bookID)
         if let match = books.first(where: { other in
-            other.id != bookID && !ignoring.contains(other.id) && TitleMatch.same(other.title, new.title) && isAudio(other.id) == newIsAudio
+            other.id != bookID && !ignoring.contains(other.id) && !isPaperOnly(other.id) && TitleMatch.same(other.title, new.title) && isAudio(other.id) == newIsAudio
         }) {
             return (match.id, false)
         }
@@ -992,7 +994,12 @@ final class Library {
     func printCopy(_ bookID: UUID) -> PrintCopy? { prints[bookID] }
 
     /// A book added from paper, with no file behind it.
-    func isPaperOnly(_ bookID: UUID) -> Bool { prints[bookID]?.paperOnly == true }
+    func isPaperOnly(_ bookID: UUID) -> Bool {
+        if prints[bookID]?.paperOnly == true { return true }
+        // Also when print.json is missing or damaged: a book with no pages and no file to read or play.
+        guard let book = book(id: bookID), book.pageCount == 0 else { return false }
+        return !isAudio(bookID) && !FileManager.default.fileExists(atPath: pdfURL(for: bookID).path)
+    }
 
     func setPrint(_ copy: PrintCopy?, for bookID: UUID) {
         var all = prints

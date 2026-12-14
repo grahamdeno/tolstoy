@@ -87,11 +87,11 @@ extension Library {
     /// Sets the place from a photographed page: the printed page number, and the same paragraph in the book's text
     /// (so a paired audiobook starts there too). Returns what was found.
     @discardableResult
-    func placeFromPhoto(_ read: PrintReading.PageRead, for bookID: UUID) -> (page: Int?, matched: Bool) {
+    func placeFromPhoto(_ read: PrintReading.PageRead, matched: ReadingPosition?, for bookID: UUID) -> (page: Int?, matched: Bool) {
         var copy = printCopy(bookID) ?? PrintCopy()
         if let n = read.pageNumber { copy.page = n }
         setPrint(copy, for: bookID)
-        guard let text = textBook(forPrint: bookID), let at = PrintReading.match(read.text, in: text.pages.map(\.text)) else {
+        guard let text = textBook(forPrint: bookID), let at = matched, at.page < text.pageCount else {
             return (read.pageNumber, false)
         }
         setPosition(bookID: text.id, position: at)
@@ -117,7 +117,9 @@ extension Library {
         }
         if minutes > 0 {
             let seconds = min(minutes, 240) * 60
-            recordSitting(bookID: bookID, start: end.addingTimeInterval(-seconds), end: end, at: printPosition(for: bookID))
+            // Filed with the text book when there is one, so the place matches that book's own pages.
+            recordSitting(bookID: textBook(forPrint: bookID)?.id ?? bookID, start: end.addingTimeInterval(-seconds), end: end,
+                          at: printPosition(for: bookID))
             logReading(seconds: seconds, at: end)
         }
         if finished { setFinished(bookID, true, at: end) }

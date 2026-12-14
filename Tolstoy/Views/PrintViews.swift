@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -59,12 +60,13 @@ struct AddPaperBookSheet: View {
     @State private var looking = false
     @State private var note: String?
     @State private var adding = false
+    @State private var existing: Book?
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Button { scanning = true } label: {
+                    Button { if CameraAccess.ready(else: { note = $0 }) { scanning = true } } label: {
                         Label("Scan the barcode", systemImage: "barcode.viewfinder").frame(minHeight: 44)
                     }
                     if looking { HStack(spacing: 8) { ProgressView(); Text("Looking it up…") }.foregroundStyle(Theme.secondary) }
@@ -89,10 +91,30 @@ struct AddPaperBookSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") { Task { await add() } }
+                    Button("Add") {
+                        let name = title.trimmingCharacters(in: .whitespaces)
+                        if let same = library.books.first(where: { !library.isPaperOnly($0.id) && TitleMatch.same($0.title, name) }) {
+                            existing = same
+                        } else {
+                            Task { await add() }
+                        }
+                    }
                         .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || adding)
                 }
             }
+            .confirmationDialog("You already have \(existing?.title ?? "this book")", isPresented: Binding(get: { existing != nil }, set: { if !$0 { existing = nil } }),
+                                titleVisibility: .visible, presenting: existing) { book in
+                Button("Mark it as owned in print") {
+                    var copy = library.printCopy(book.id) ?? PrintCopy()
+                    copy.format = format
+                    copy.isbn = ISBNFinder.normalized(isbn) ?? copy.isbn
+                    copy.pages = Int(pages) ?? copy.pages
+                    library.setPrint(copy, for: book.id)
+                    dismiss()
+                }
+                Button("Add a separate paper book") { Task { await add() } }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in Text("You can mark that book as owned in print instead of adding a second copy.") }
             .fullScreenCover(isPresented: $scanning) {
                 CameraPicker { image in
                     scanning = false
@@ -128,12 +150,8 @@ struct AddPaperBookSheet: View {
             note = "Couldn't add it. Try again."
             return
         }
-        // The cover from the ISBN, or the best match for the title and author.
-        var candidates = cover.map { [$0] } ?? []
-        if candidates.isEmpty { candidates = await CoverFinder.search(title: name, author: author, audiobook: false) }
-        for c in candidates {
-            if let jpeg = await CoverFinder.download(c), (try? library.saveFoundCover(jpeg, for: book.id)) != nil { break }
-        }
+        // Only the cover that came with the ISBN. Without one, Find a cover is there when the reader asks.
+        if let cover, let jpeg = await CoverFinder.download(cover) { try? library.saveFoundCover(jpeg, for: book.id) }
         dismiss()
     }
 }
@@ -179,17 +197,18 @@ struct PrintPanel: View {
                 }
             }
             HStack(spacing: 10) {
-                Button { camera = .place } label: {
+                Button { if CameraAccess.ready(else: { message = $0 }) { camera = .place } } label: {
                     Label("Photograph your page", systemImage: "camera").frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.tolstoySecondary)
-                Button { camera = .passage } label: {
+                Button { if CameraAccess.ready(else: { message = $0 }) { camera = .passage } } label: {
                     Label("Save a passage", systemImage: "highlighter").frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.tolstoySecondary)
             }
             Button("Log reading without the timer") { logging = true }
                 .font(.subheadline).frame(minHeight: 44)
+                .buttonStyle(.borderless)
             if working { HStack(spacing: 8) { ProgressView(); Text("Reading the page…") }.foregroundStyle(Theme.secondary) }
             if let message { Text(message).font(.footnote).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true) }
         }
@@ -202,13 +221,18 @@ struct PrintPanel: View {
                 camera = nil
                 guard let image else { return }
                 working = true
+                let pages = library.textBook(forPrint: bookID)?.pages.map(\.text) ?? []
                 Task {
-                    let read = await Task.detached { PrintReading.read(page: image) }.value
+                    // Reading the photo and finding the passage in the book both happen off the main thread.
+                    let (read, matched) = await Task.detached { () -> (PrintReading.PageRead?, ReadingPosition?) in
+                        let read = PrintReading.read(page: image)
+                        return (read, read.flatMap { use == .place ? PrintReading.match($0.text, in: pages) : nil })
+                    }.value
                     working = false
                     guard let read, !read.lines.isEmpty else { message = "Couldn't read that page. Try again in better light."; return }
                     switch use {
                     case .place:
-                        let result = library.placeFromPhoto(read, for: bookID)
+                        let result = library.placeFromPhoto(read, matched: matched, for: bookID)
                         let pageText = result.page.map { "Page \($0)" } ?? "Your place"
                         message = result.matched
                             ? "\(pageText) set. The ebook and audiobook pick up from the same passage."
@@ -239,7 +263,9 @@ struct LogPrintSheet: View {
             Form {
                 Section("Up to page") {
                     Stepper(value: $page, in: 1...max(1, library.printCopy(bookID)?.pages ?? 3000)) {
-                        Text("\(page)").font(.title3.weight(.semibold).monospacedDigit())
+                        TextField("Page", value: $page, format: .number)
+                            .keyboardType(.numberPad)
+                            .font(.title3.weight(.semibold).monospacedDigit())
                     }
                     .frame(minHeight: 44)
                 }
@@ -350,7 +376,7 @@ struct PrintSheet: View {
                             .onChange(of: pagesText) { _, v in var c = copy; c.pages = Int(v); library.setPrint(c, for: bookID) }
                     }
                 } footer: {
-                    Text("Your paper copy shows in the book list export, and Find a cheap copy won't offer print again.")
+                    Text("Your paper copy shows in the book list export, with its ISBN when you add one.")
                 }
                 if library.printCopy(bookID) != nil {
                     Section("Reading on paper") { PrintPanel(bookID: bookID) }
@@ -417,6 +443,19 @@ struct PrintBookView: View {
             } message: { Text("Your paper copy isn't affected. Its passages and reading time here go with it.") }
         } else {
             ContentUnavailableView("Book not found", systemImage: "book.closed")
+        }
+    }
+}
+
+/// Camera permission, checked before opening the camera so a refusal gets a sentence, not a black screen.
+enum CameraAccess {
+    static func ready(else say: (String) -> Void) -> Bool {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .denied, .restricted:
+            say("Tolstoy can't use the camera. Allow it for Tolstoy in the Settings app, under Camera.")
+            return false
+        default:
+            return true
         }
     }
 }

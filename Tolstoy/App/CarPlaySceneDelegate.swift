@@ -158,7 +158,7 @@ enum CarPlayLists {
     /// Something to hear: an audiobook, or a book with at least one page of text.
     @MainActor
     static func canListen(_ book: Book, library: Library) -> Bool {
-        library.isAudio(book.id) || book.convertedCount > 0
+        !library.isPaperOnly(book.id) && (library.isAudio(book.id) || book.convertedCount > 0)
     }
 
     /// "Chapter 4 · narrated", "Page 12 of 300".

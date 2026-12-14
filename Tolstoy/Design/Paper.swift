@@ -120,7 +120,13 @@ enum PaperGrain {
 
     /// SwiftUI's own sheets and covers are hosting controllers; Files, the share sheet, Safari and the like aren't.
     private static func isOwn(_ controller: UIViewController) -> Bool {
-        controller is UIHostingController<AnyView> || String(describing: type(of: controller)).contains("HostingController")
+        guard controller is UIHostingController<AnyView> || String(describing: type(of: controller)).contains("HostingController") else { return false }
+        // A SwiftUI screen holding the camera or photo picker counts as a system screen too.
+        return !holdsSystemPicker(controller)
+    }
+
+    private static func holdsSystemPicker(_ controller: UIViewController) -> Bool {
+        controller is UIImagePickerController || controller.children.contains(where: holdsSystemPicker)
     }
 
     /// 160 by 160 points of soft speckle: dark and light flecks at low alpha, so it reads on both papers.

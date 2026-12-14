@@ -693,6 +693,7 @@ enum PrivacyPoints {
         "Your reader profile, only when you ask, sends time totals and your books' titles and shelves, never their text or your notes.",
         "Finding a free edition sends only the words in the search box to Project Gutenberg and LibriVox.",
         "Finding a cover, when you ask, sends only the book's title and author to Open Library and Apple Books.",
+        "Books on paper: barcodes, page numbers and passages are read from your photos on your iPhone, and photos aren't kept. A scanned or typed ISBN is sent to Open Library to fill in the book's details and cover.",
         "What to read next, when you ask, sends your reading summary, up to 30 titles from your imported Audible history, and your recent conversations and shadow studies, both sides, with any book passages quoted in them.",
         "Find a cheap copy, when you tap Search, sends the title, author and what you're looking for to Anthropic; Claude then searches the web for them.",
         "Natural voices download their voice model from Hugging Face once, when you tap Download, and then run on your iPhone.",
