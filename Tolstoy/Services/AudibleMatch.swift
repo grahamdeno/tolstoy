@@ -25,6 +25,22 @@ enum AudibleMatcher {
         return nil
     }
 
+    /// The day the listening, added up day by day, first reached 90% of the length: the day it was finished,
+    /// even if parts were replayed later. Nil without a daily record or a length.
+    static func finishDay(daily: [String: Double]?, length: Double?) -> Date? {
+        guard let daily, let length, length > 0 else { return nil }
+        let parse = DateFormatter()
+        parse.locale = Locale(identifier: "en_US_POSIX")
+        parse.timeZone = TimeZone(identifier: "UTC")
+        parse.dateFormat = "yyyy-MM-dd HH:mm"
+        var total = 0.0
+        for day in daily.keys.sorted() {
+            total += daily[day] ?? 0
+            if total >= 0.9 * length { return parse.date(from: day + " 12:00") }
+        }
+        return nil
+    }
+
     static func authorFits(_ audible: String?, _ mine: String?) -> Bool {
         guard let audible, let mine, !audible.isEmpty, !mine.isEmpty else { return true }
         let a = Set(TitleMatch.key(audible).split(separator: " ")), b = Set(TitleMatch.key(mine).split(separator: " "))
@@ -71,23 +87,28 @@ extension Library {
             if item.title.finished == true { why = "Audible says finished" }
             else if let length, length > 0 { why = "\(Int(min(100, item.title.listened / length * 100)))% heard on Audible" }
             else { why = "\(ListeningTime.short(item.title.listened)) heard on Audible" }
+            // Finished: the export's own date when it says so; otherwise the day 90% was reached; otherwise the last listen.
+            let date: Date? = kind == .finished && item.title.finished != true
+                ? (AudibleMatcher.finishDay(daily: item.title.daily, length: length) ?? item.title.lastListened)
+                : item.title.lastListened
             out.append(AudibleMatch(id: item.candidate.id, title: item.candidate.title, audibleTitle: item.title.title,
-                                    listened: item.title.listened, length: length, date: item.title.lastListened,
+                                    listened: item.title.listened, length: length, date: date,
                                     kind: kind, why: why))
         }
         return out.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
     }
 
     /// Marks finished (on the day last heard) or puts on Now reading. Returns what to undo.
-    func applyAudible(_ matches: [AudibleMatch]) -> [UUID] {
+    func applyAudible(_ matches: [AudibleMatch], dates: [UUID: Date] = [:]) -> [UUID] {
         var changed: [UUID] = []
         for m in matches {
             switch m.kind {
             case .finished:
-                setFinished(m.id, true, at: m.date ?? Date())
+                let when = dates[m.id] ?? m.date ?? Date()
+                setFinished(m.id, true, at: when)
                 changed.append(m.id)
                 if let partner = partner(of: m.id), !isFinished(partner) {
-                    setFinished(partner, true, at: m.date ?? Date())
+                    setFinished(partner, true, at: when)
                     changed.append(partner)
                 }
             case .started:

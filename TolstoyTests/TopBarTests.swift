@@ -194,3 +194,21 @@ final class AudibleFinishedTests: XCTestCase {
         XCTAssertFalse(AudibleMatcher.authorFits("Jane Austen", "Herman Melville"))
     }
 }
+
+final class AudibleFinishDayTests: XCTestCase {
+    func testFinishDayIsWhenNinetyPercentWasReachedNotTheLastReplay() {
+        let daily = ["2026-03-01": 3600.0, "2026-03-02": 3600, "2026-03-03": 2000, "2026-06-10": 600]
+        let day = AudibleMatcher.finishDay(daily: daily, length: 10_000)
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
+        XCTAssertEqual(day.map { cal.component(.day, from: $0) }, 3)
+        XCTAssertEqual(day.map { cal.component(.month, from: $0) }, 3)
+        XCTAssertNil(AudibleMatcher.finishDay(daily: nil, length: 10_000))
+    }
+
+    func testTheSameListenInTwoTablesCountsOnce() {
+        let a = "Title,ASIN,Start Date,Event Duration Milliseconds\nMoby Dick,B01,2026-03-01T10:00:00Z,3600000"
+        let data = AudibleImport.parse([(path: "Listening.csv", text: a), (path: "Listening copy.csv", text: a)])
+        XCTAssertEqual(data.titles.first?.listened, 3600)
+        XCTAssertEqual(data.titles.first?.daily?.values.reduce(0, +), 3600)
+    }
+}

@@ -61,6 +61,8 @@ struct AudibleMatchSheet: View {
     }
 
     @State private var applied = 0
+    /// Finish dates the reader picked for titles Audible gave no date for.
+    @State private var dates: [UUID: Date] = [:]
 
     private func row(_ m: AudibleMatch) -> some View {
         Button {
@@ -72,8 +74,14 @@ struct AudibleMatchSheet: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(m.title).font(.system(.body, design: .serif)).foregroundStyle(Theme.ink)
-                    let when = m.date.map { " · \($0.formatted(date: .abbreviated, time: .omitted))" } ?? ""
+                    let when = m.date.map { " · \($0.formatted(date: .abbreviated, time: .omitted))" } ?? (m.kind == .finished ? " · Date unknown" : "")
                     Text(m.why + when).font(.footnote).foregroundStyle(Theme.secondary)
+                    if m.date == nil && m.kind == .finished {
+                        DatePicker("Finished", selection: Binding(get: { dates[m.id] ?? Date() }, set: { dates[m.id] = $0 }),
+                                   in: ...Date(), displayedComponents: .date)
+                            .font(.footnote)
+                            .accessibilityHint("Audible didn't say when. Today is used unless you pick a day.")
+                    }
                     if m.audibleTitle != m.title {
                         Text("On Audible: \(m.audibleTitle)").font(.caption).foregroundStyle(Theme.secondary).lineLimit(1)
                     }
@@ -90,7 +98,7 @@ struct AudibleMatchSheet: View {
     private func apply() {
         let picked = (matches ?? []).filter { chosen.contains($0.id) }
         applied = picked.count
-        undo = library.applyAudible(picked)
+        undo = library.applyAudible(picked, dates: dates)
         Haptics.success()
     }
 }

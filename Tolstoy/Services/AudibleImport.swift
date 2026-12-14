@@ -13,6 +13,8 @@ struct AudibleData: Codable, Equatable {
         /// From 0.52.0, when the export says: finished (or 95% or more complete), and the book's length in seconds.
         var finished: Bool?
         var length: Double?
+        /// Seconds heard by day ("yyyy-MM-dd", UTC), from 0.52.0, to find the day a book was finished.
+        var daily: [String: Double]?
     }
     var titles: [Title] = []
     /// Seconds listened each day, keyed "yyyy-MM-dd" (UTC days).
@@ -118,6 +120,8 @@ enum AudibleImport {
         private var keyForTitle: [String: String] = [:]             // normalised title -> key
         private var days: [String: Double] = [:]
         private var undated: Double = 0
+        /// Events already counted, so a listen that appears in two of Amazon's tables counts once.
+        private var seenEvents = Set<String>()
         private let dates = DateReader()
 
         /// Lowercased, trimmed, single spaces: "Dune: Messiah" and "Dune: Children of Dune" stay apart.
@@ -191,9 +195,17 @@ enum AudibleImport {
                 }
                 if let title { keyForTitle[Self.norm(title)] = keyForTitle[Self.norm(title)] ?? key }
                 if let raw = value(durationCol), let amount = AudibleImport.seconds(raw, milliseconds: milliseconds), amount > 0 {
+                    let rawDate = value(dateCol)
+                    // The same listen in two tables (same title, time and length) counts once.
+                    if let rawDate, !seenEvents.insert("\(key)|\(rawDate)|\(Int(amount))").inserted {
+                        titles[key] = entry
+                        continue
+                    }
                     entry.listened += amount
-                    if let rawDate = value(dateCol), let date = dates.date(rawDate) {
-                        days[dates.day(date), default: 0] += amount
+                    if let rawDate, let date = dates.date(rawDate) {
+                        let day = dates.day(date)
+                        days[day, default: 0] += amount
+                        entry.daily = (entry.daily ?? [:]).merging([day: amount], uniquingKeysWith: +)
                         if entry.lastListened.map({ date > $0 }) ?? true { entry.lastListened = date }
                     } else {
                         undated += amount
@@ -213,6 +225,7 @@ enum AudibleImport {
                     if t.author == nil { t.author = entry.author }
                     if entry.finished == true { t.finished = true } else if t.finished == nil { t.finished = entry.finished }
                     if t.length == nil { t.length = entry.length }
+                    if let d = entry.daily { t.daily = (t.daily ?? [:]).merging(d, uniquingKeysWith: +) }
                     if let d = entry.lastListened, t.lastListened.map({ d > $0 }) ?? true { t.lastListened = d }
                     merged[target.key] = t
                     merged[key] = nil
