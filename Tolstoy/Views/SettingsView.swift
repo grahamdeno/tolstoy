@@ -667,7 +667,7 @@ extension SettingsView {
                 } header: {
                     Text("Claude key")
                 } footer: {
-                    Text("Your own key, kept in this iPhone's Keychain. You pay Anthropic directly for what you use; Tolstoy adds nothing. Reading, listening and EPUB books never need it.")
+                    Text("Your own key, kept in this iPhone's Keychain. You pay Anthropic directly for what you use; Tolstoy adds nothing. Converting shows its price first; other Claude actions show theirs on the button, and talking with Claude costs a cent or two a message. Reading, listening and EPUB books never need it.")
                 }
                 Section {
                     Picker("Model", selection: $settings.model) {

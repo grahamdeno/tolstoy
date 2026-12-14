@@ -325,13 +325,13 @@ struct SuggestNextCard: View {
             } label: {
                 HStack {
                     if writing { ProgressView().controlSize(.small) }
-                    Text(writing ? "Thinking…" : (latest == nil ? "Suggest what to read next" : "Suggest again"))
+                    Text(writing ? "Thinking…" : (latest == nil ? "Suggest what to read next" : "Suggest again") + " · \(ConvertCost.aFewCents)")
                 }
                 .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.tolstoyPrimary)
             .disabled(writing)
-            Text("Sends your reading summary and your recent conversations with authors and Jung and your shadow studies (both sides, with any passages quoted in them) to Anthropic. A few cents.")
+            Text("Sends your reading summary and your recent conversations with authors and Jung and your shadow studies (both sides, with any passages quoted in them) to Anthropic.")
                 .font(.footnote).foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -389,7 +389,7 @@ private struct ReaderProfileCard: View {
             } label: {
                 HStack {
                     if writing { ProgressView().controlSize(.small) }
-                    Text(writing ? "Writing…" : (library.profile == nil ? "Write my profile" : "Write it again"))
+                    Text(writing ? "Writing…" : (library.profile == nil ? "Write my profile" : "Write it again") + " · \(ConvertCost.aFewCents)")
                 }
                 .frame(maxWidth: .infinity, minHeight: 44)
             }

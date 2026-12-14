@@ -295,7 +295,7 @@ struct BookPageView: View {
             if !unsure.isEmpty {
                 Text("\(Plural.count(unsure.count, "page was", "pages were")) hard to read.")
                     .font(.subheadline).foregroundStyle(Theme.ink)
-                Button("Convert \(Plural.count(unsure.count, "hard page", "hard pages")) with Claude · about \(ConvertCost.label(ConvertCost.estimate(pages: unsure.count, model: settings.model)))") {
+                Button("Convert \(Plural.count(unsure.count, "hard page", "hard pages")) with Claude · \(ConvertCost.short(ConvertCost.estimate(pages: unsure.count, model: settings.model)))") {
                     claudeAccess(.use(.convertPage) { conversion.startPagesAgain(bookID: bookID, pages: Set(unsure)) })
                 }
                 .buttonStyle(.tolstoyPrimary)

@@ -29,7 +29,7 @@ struct CheapCopySheet: View {
                     } label: {
                         HStack {
                             if searching { ProgressView().controlSize(.small) }
-                            Text(searching ? "Searching…" : "Search")
+                            Text(searching ? "Searching…" : "Search · \(ConvertCost.aFewCents)")
                         }
                         .frame(maxWidth: .infinity, minHeight: 44)
                     }

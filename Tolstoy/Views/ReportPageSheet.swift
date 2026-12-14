@@ -36,7 +36,7 @@ struct ReportPageSheet: View {
                         .accessibilityAddTraits(problem == p ? [.isButton, .isSelected] : .isButton)
                 }
                 Spacer(minLength: 0)
-                Button("Convert this page again · about \(ConvertCost.label(ConvertCost.estimate(pages: 1, model: settings.model)))") {
+                Button("Convert this page again · \(ConvertCost.short(ConvertCost.estimate(pages: 1, model: settings.model)))") {
                     note()
                     // Close first; the key and permission checks (if needed) then open from the printed pages.
                     let access = claudeAccess, conversion = conversion, bookID = bookID, page = page

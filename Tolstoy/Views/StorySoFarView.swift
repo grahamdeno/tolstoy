@@ -111,8 +111,8 @@ struct StorySoFarCard: View {
 
     private var buttonLabel: String? {
         guard let book = library.book(id: bookID), book.convertedCount > 0 else { return nil }
-        guard let recap else { return "Catch me up" }
-        if here > recap.throughPage { return "Bring it up to \(unit.lowercased()) \(here + 1)" }
+        guard let recap else { return "Catch me up · \(ConvertCost.aFewCents)" }
+        if here > recap.throughPage { return "Bring it up to \(unit.lowercased()) \(here + 1) · \(ConvertCost.aFewCents)" }
         return nil
     }
 

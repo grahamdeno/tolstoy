@@ -24,6 +24,17 @@ enum ConvertCost {
         Double(max(pages, 0)) * perPage(model)
     }
 
+    /// One way to show a small price on a button (0.55.0): "about 2¢", "under 1¢", "about $1.40".
+    static func short(_ dollars: Double) -> String {
+        let cents = (dollars * 100).rounded(.up)
+        if dollars < 0.01 { return "under 1¢" }
+        if cents < 100 { return "about \(Int(cents))¢" }
+        return label(dollars)
+    }
+
+    /// For Claude actions whose size isn't known before they run (Story so far, suggestions, profile, chapters, search).
+    static let aFewCents = "a few cents"
+
     /// "about $3.40", "less than 10 cents". Rounded up to the next 10 cents so it never reads low.
     static func label(_ dollars: Double) -> String {
         if dollars < 0.10 { return "less than 10 cents" }

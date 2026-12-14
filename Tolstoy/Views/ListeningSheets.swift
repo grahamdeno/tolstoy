@@ -280,7 +280,6 @@ struct ContentsSheet: View {
 
     @State private var finding = false
     @State private var error: String?
-    @State private var confirmFind = false
     @Environment(\.claudeAccess) private var claudeAccess
     @State private var task: Task<Void, Never>?
 
@@ -313,12 +312,6 @@ struct ContentsSheet: View {
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 }
-                .alert("Find chapters with Claude?", isPresented: $confirmFind) {
-                    Button("Find chapters") { claudeAccess(.use(.findChapters) { find(book) }) }
-                    Button("Cancel", role: .cancel) {}
-                } message: {
-                    Text("Sends the first words of each converted page to Anthropic on your Claude key, usually a few cents. Nothing else from the book is sent.")
-                }
                 .onDisappear { task?.cancel() }
             }
         }
@@ -337,7 +330,9 @@ struct ContentsSheet: View {
                 HStack(spacing: 8) { ProgressView(); Text("Claude is finding the chapters…").font(.subheadline) }
             } else {
                 if book.convertedCount > 0 && !library.isEPUB(bookID) {
-                    rowButton(has ? "Chapters look wrong? Ask Claude" : "Find chapters with Claude") { confirmFind = true }
+                    rowButton((has ? "Chapters look wrong? Ask Claude" : "Find chapters with Claude") + " · \(ConvertCost.aFewCents)") {
+                        claudeAccess(.use(.findChapters) { find(book) })
+                    }
                 }
                 if has {
                     rowButton("List pages instead") { library.usePages(for: bookID) }

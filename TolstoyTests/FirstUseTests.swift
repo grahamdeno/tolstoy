@@ -95,6 +95,13 @@ final class ConvertCostTests: XCTestCase {
         XCTAssertEqual(ConvertCost.perPage(.economical), 0.00054, accuracy: 0.00001)
     }
 
+    func testShortPriceForButtons() {
+        XCTAssertEqual(ConvertCost.short(0.004), "under 1¢")
+        XCTAssertEqual(ConvertCost.short(0.0108), "about 2¢")
+        XCTAssertEqual(ConvertCost.short(0.05), "about 5¢")
+        XCTAssertEqual(ConvertCost.short(1.32), "about $1.40")
+    }
+
     func testLabelRoundsUpSoItNeverReadsLow() {
         XCTAssertEqual(ConvertCost.label(3.21), "about $3.30")
         XCTAssertEqual(ConvertCost.label(0.04), "less than 10 cents")
