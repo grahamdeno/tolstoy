@@ -22,6 +22,22 @@ final class AppSettings {
         didSet { defaults.set(voiceIdentifier, forKey: Keys.voice) }
     }
 
+    /// A Chirp 3 HD voice name when listening should use the Cloud voice. Nil uses the iPhone's voice.
+    var cloudVoiceName: String? {
+        didSet {
+            if let cloudVoiceName {
+                defaults.set(cloudVoiceName, forKey: Keys.cloudVoice)
+            } else {
+                defaults.removeObject(forKey: Keys.cloudVoice)
+            }
+        }
+    }
+
+    var cloudVoice: GoogleVoice.Voice? {
+        guard let cloudVoiceName else { return nil }
+        return GoogleVoice.voices.first { $0.name == cloudVoiceName }
+    }
+
     var readerTextSize: ReaderTextSize {
         didSet { defaults.set(readerTextSize.rawValue, forKey: Keys.textSize) }
     }
@@ -187,6 +203,7 @@ final class AppSettings {
         let storedRate = defaults.object(forKey: Keys.rate) as? Float
         speechRate = storedRate ?? AVSpeechUtteranceDefaultSpeechRate
         voiceIdentifier = defaults.string(forKey: Keys.voice)
+        cloudVoiceName = defaults.string(forKey: Keys.cloudVoice)
         readerTextSize = ReaderTextSize(rawValue: defaults.string(forKey: Keys.textSize) ?? "") ?? .standard
         readerLeading = ReaderLeading(rawValue: defaults.string(forKey: Keys.leading) ?? "") ?? .comfortable
         if let storedTheme = defaults.string(forKey: Keys.theme) {
@@ -236,6 +253,7 @@ final class AppSettings {
         static let model = "transcriptionModel"
         static let rate = "speechRate"
         static let voice = "voiceIdentifier"
+        static let cloudVoice = "cloudVoiceName"
         static let textSize = "readerTextSize"
         static let leading = "readerLeading"
         static let theme = "readerTheme"

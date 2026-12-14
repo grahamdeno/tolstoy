@@ -3,13 +3,16 @@ import SwiftUI
 
 /// Settings › Voice › Google voices: the reader's key, this month's count against the limit, and samples.
 struct GoogleVoicesView: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(Library.self) private var library
+    @Environment(SpeechPlayer.self) private var player
     @State private var keyText = ""
     @State private var hasKey = Keychain.readGoogleKey() != nil
     @State private var limit = GoogleVoice.monthlyLimit
     @State private var used = GoogleVoice.usedThisMonth
     @State private var sampling: String?
     @State private var problem: String?
-    @State private var player: AVAudioPlayer?
+    @State private var samplePlayer: AVAudioPlayer?
 
     var body: some View {
         Form {
@@ -30,20 +33,37 @@ struct GoogleVoicesView: View {
             }
 
             Section {
+                Picker("When listening", selection: Binding(
+                    get: { settings.cloudVoiceName },
+                    set: { settings.cloudVoiceName = $0; if $0 != nil { CloudSpeechWorker.shared.kick() } }
+                )) {
+                    Text("This iPhone's voice").tag(String?.none)
+                    ForEach(GoogleVoice.voices) { voice in
+                        Text("\(voice.label), \(voice.accent)").tag(Optional(voice.name))
+                    }
+                }
+            } header: { Text("Listening") } footer: {
+                Text("A Cloud voice reads ahead of you and keeps the audio on this iPhone, on Wi-Fi or cellular. When the month's allowance is used, or Google can't be reached, this iPhone's voice carries on from the same place. Turn on Background App Refresh for Tolstoy so it can keep working while the app is closed. The phone may wait until it is plugged in.")
+            }
+
+            Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    ProgressView(value: Double(min(used, limit)), total: Double(limit)).tint(Theme.accent)
-                    Text("\(used.formatted()) of \(limit.formatted()) characters this month")
+                    ProgressView(value: Double(min(used, limit)), total: Double(max(limit, 1))).tint(Theme.accent)
+                    Text("\(used.formatted()) characters used, \(max(0, limit - used).formatted()) left")
                         .font(.footnote).foregroundStyle(Theme.secondary)
+                    Text(hoursLeft)
+                        .font(.footnote).foregroundStyle(Theme.secondary)
+                    if let ready = bookReady {
+                        Text(ready).font(.footnote).foregroundStyle(Theme.secondary)
+                    }
                 }
                 .accessibilityElement(children: .combine)
-                Stepper(value: $limit, in: 100_000...10_000_000, step: 250_000) {
+                Stepper(value: $limit, in: 100_000...CloudAllowance.hardStop, step: 50_000) {
                     Text("Monthly limit: \(limit.formatted())")
                 }
                 .onChange(of: limit) { _, v in GoogleVoice.monthlyLimit = v }
             } header: { Text("This month") } footer: {
-                Text(limit <= GoogleVoice.freeCharacters
-                     ? "The first million characters a month are free, about one or two books. Tolstoy stops at its own count of your limit; your Google budget alert is the backstop."
-                     : "Past the free million, Google charges about $30 per million characters. Tolstoy stops at its own count of your limit.")
+                Text("Chirp 3 HD includes a million characters a month, free. Tolstoy stops at \(CloudAllowance.hardStop.formatted()) so the month stays inside that. What you don't use carries forward until the 1st, Pacific time, when Google's count resets.")
             }
 
             Section {
@@ -62,12 +82,30 @@ struct GoogleVoicesView: View {
                 }
                 if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.secondary) }
             } header: { Text("Voices") } footer: {
-                Text("A sample sends one sentence to Google. To voice a book, open it and choose Make an audiobook with a Google voice from its menu. Book text goes to Google only then.")
+                Text("A sample sends one sentence to Google. The Listening choice above reads your books with that voice. Make an audiobook, from a book's menu, still saves a linked audiobook.")
             }
         }
         .navigationTitle("Google voices")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { used = GoogleVoice.usedThisMonth }
+        .onAppear { used = GoogleVoice.usedThisMonth; limit = GoogleVoice.monthlyLimit }
+    }
+
+    private var hoursLeft: String {
+        let hours = CloudAllowance.hoursLeft(remaining: max(0, limit - used))
+        if hours < 0.1 { return "Less than a few minutes of Cloud voice left" }
+        return "About \(hours.formatted(.number.precision(.fractionLength(1)))) hours of Cloud voice left"
+    }
+
+    private var bookReady: String? {
+        guard let voice = settings.cloudVoice else { return nil }
+        let book = player.bookID.flatMap { library.book(id: $0) } ?? library.mostRecentlyOpened
+        guard let book else { return nil }
+        let ahead = CloudSpeechWorker.passages(of: book, readsCaptions: settings.readsCaptions)
+            .filter { $0.isAtOrAfter(book.position) }
+        let cached = CloudSpeechCache.cachedCount(bookID: book.id, voice: voice.name, passages: ahead)
+        let share = CloudSpeechPlan.preparedFraction(ahead: ahead.count, cached: cached)
+        let percent = Int((share * 100).rounded())
+        return "\(percent)% of \(book.title) is ready from where you are"
     }
 
     private func sample(_ voice: GoogleVoice.Voice) async {
@@ -79,8 +117,8 @@ struct GoogleVoicesView: View {
             let session = AVAudioSession.sharedInstance()
             try? session.setCategory(.playback, mode: .spokenAudio)
             try? session.setActive(true)
-            player = try AVAudioPlayer(data: audio)
-            player?.play()
+            samplePlayer = try AVAudioPlayer(data: audio)
+            samplePlayer?.play()
         } catch {
             problem = (error as? LocalizedError)?.errorDescription ?? "Couldn't play the sample."
         }
@@ -112,7 +150,7 @@ struct MakeAudiobookSheet: View {
                         }
                     } footer: {
                         Text(needed > GoogleVoice.remaining
-                             ? "This book needs more than is left this month. Chapters are made in order and kept, so you can start now and finish next month, or raise your limit in Google voices."
+                             ? "This book needs more than is left this month. Chapters are made in order and kept, so you can start now and finish next month."
                              : "The book's text goes to Google to be voiced. The audio is kept on your iPhone as an audiobook linked to this book.")
                     }
                     Section("Voice") {

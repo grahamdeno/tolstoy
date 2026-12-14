@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.44.0"
+    MARKETING_VERSION: "0.45.0"
     CURRENT_PROJECT_VERSION: "8"
 packages:
   SpeechSwift:
@@ -57,6 +57,9 @@ targets:
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate
         UIBackgroundModes:
           - audio
+          - processing
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.grahamdeno.tolstoy.cloud-speech
         CFBundleURLTypes:
           - CFBundleURLName: com.grahamdeno.tolstoy
             CFBundleURLSchemes:

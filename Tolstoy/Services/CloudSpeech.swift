@@ -1,0 +1,303 @@
+import BackgroundTasks
+import CryptoKit
+import Foundation
+
+/// How Tolstoy spends the Cloud voice's free month: a hard stop under a million characters, work ordered
+/// from the book being read, and which saved audio can be dropped.
+enum CloudAllowance {
+    /// Chirp 3 HD includes 1,000,000 characters a month. Stop short so a late request cannot cross it.
+    static let hardStop = 950_000
+    /// About 150 words a minute, six characters a word, including the space.
+    static let charactersPerHour = 54_000
+
+    static func ceiling(chosen: Int) -> Int {
+        let value = chosen > 0 ? chosen : hardStop
+        return min(value, hardStop)
+    }
+
+    static func canSend(used: Int, adding: Int, ceiling: Int) -> Bool {
+        adding > 0 && used >= 0 && used + adding <= ceiling
+    }
+
+    static func hoursLeft(remaining: Int) -> Double {
+        Double(max(0, remaining)) / Double(charactersPerHour)
+    }
+}
+
+struct CloudPassage: Equatable {
+    var page: Int
+    var chunk: Int
+    var text: String
+
+    func isAtOrAfter(_ position: ReadingPosition) -> Bool {
+        page > position.page || (page == position.page && chunk >= position.chunk)
+    }
+}
+
+struct CloudBookPlan: Equatable {
+    var id: UUID
+    var openedAt: Date?
+    var position: ReadingPosition
+    var finished: Bool
+    var passages: [CloudPassage]
+}
+
+enum CloudSpeechPlan {
+    /// Current book first, then the most recently opened. From the saved place forward.
+    /// A book that has never been opened, or one already finished, waits.
+    static func work(books: [CloudBookPlan], current: UUID?) -> [(book: UUID, passage: CloudPassage)] {
+        let open = books.filter { $0.openedAt != nil && !$0.finished }
+        let ordered = open.sorted { a, b in
+            if a.id == current { return true }
+            if b.id == current { return false }
+            return (a.openedAt ?? .distantPast) > (b.openedAt ?? .distantPast)
+        }
+        var jobs: [(book: UUID, passage: CloudPassage)] = []
+        for book in ordered {
+            for passage in book.passages where passage.isAtOrAfter(book.position) {
+                jobs.append((book.id, passage))
+            }
+        }
+        return jobs
+    }
+
+    /// Share of the passages still ahead that are already saved. 1 when there is nothing left to voice.
+    static func preparedFraction(ahead: Int, cached: Int) -> Double {
+        guard ahead > 0 else { return 1 }
+        return Double(min(max(cached, 0), ahead)) / Double(ahead)
+    }
+}
+
+struct CloudFile: Equatable {
+    var bookID: UUID
+    var page: Int
+    var chunk: Int
+    var bytes: Int
+}
+
+enum CloudCachePolicy {
+    /// Gone books, finished books (except the one open now), and passages already heard,
+    /// keeping the passage just behind the place so a step back is still there.
+    static func filesToRemove(
+        files: [CloudFile],
+        live: Set<UUID>,
+        positions: [UUID: ReadingPosition],
+        finished: Set<UUID>,
+        current: UUID?
+    ) -> [CloudFile] {
+        files.filter { file in
+            if !live.contains(file.bookID) { return true }
+            if finished.contains(file.bookID), file.bookID != current { return true }
+            guard let position = positions[file.bookID] else { return false }
+            let heard = file.page < position.page || (file.page == position.page && file.chunk < position.chunk)
+            let keepBehind = file.page == position.page && file.chunk == position.chunk - 1
+            return heard && !keepBehind
+        }
+    }
+}
+
+/// Saved Cloud voice audio. One file per book, passage and voice, named with the text, so a changed page is voiced again
+/// and an unchanged one never is.
+enum CloudSpeechCache {
+    static func digest(_ text: String) -> String {
+        let hash = SHA256.hash(data: Data(text.utf8))
+        return hash.prefix(6).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func fileURL(bookID: UUID, voice: String, page: Int, chunk: Int, text: String) -> URL {
+        folder(bookID: bookID, voice: voice)
+            .appendingPathComponent("\(page)-\(chunk)-\(digest(text)).mp3")
+    }
+
+    static func isCached(bookID: UUID, voice: String, page: Int, chunk: Int, text: String) -> Bool {
+        FileManager.default.fileExists(atPath: fileURL(bookID: bookID, voice: voice, page: page, chunk: chunk, text: text).path)
+    }
+
+    static func save(_ data: Data, bookID: UUID, voice: String, page: Int, chunk: Int, text: String) throws {
+        let folder = folder(bookID: bookID, voice: voice)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var root = folder
+        try? root.setResourceValues(values)
+        try data.write(to: fileURL(bookID: bookID, voice: voice, page: page, chunk: chunk, text: text), options: .atomic)
+    }
+
+    static func storedFiles(voice: String) -> [(file: CloudFile, url: URL)] {
+        let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("CloudSpeech", isDirectory: true)
+        guard let books = try? FileManager.default.contentsOfDirectory(
+            at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+        ) else { return [] }
+        let safeVoice = voice.replacingOccurrences(of: "/", with: "-")
+        var out: [(file: CloudFile, url: URL)] = []
+        for bookURL in books {
+            guard let id = UUID(uuidString: bookURL.lastPathComponent) else { continue }
+            let voiceURL = bookURL.appendingPathComponent(safeVoice, isDirectory: true)
+            guard let files = try? FileManager.default.contentsOfDirectory(
+                at: voiceURL, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]
+            ) else { continue }
+            for file in files where file.pathExtension == "mp3" {
+                let parts = file.deletingPathExtension().lastPathComponent.split(separator: "-")
+                guard parts.count >= 3, let page = Int(parts[0]), let chunk = Int(parts[1]) else { continue }
+                let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+                out.append((CloudFile(bookID: id, page: page, chunk: chunk, bytes: bytes), file))
+            }
+        }
+        return out
+    }
+
+    /// How many of the passages still ahead already have a file.
+    static func cachedCount(bookID: UUID, voice: String, passages: [CloudPassage]) -> Int {
+        passages.filter { isCached(bookID: bookID, voice: voice, page: $0.page, chunk: $0.chunk, text: $0.text) }.count
+    }
+
+    private static func folder(bookID: UUID, voice: String) -> URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let safeVoice = voice.replacingOccurrences(of: "/", with: "-")
+        return support.appendingPathComponent("CloudSpeech/\(bookID.uuidString)/\(safeVoice)", isDirectory: true)
+    }
+}
+
+/// Makes Cloud voice audio ahead of the reader, and again while the phone is plugged in.
+@MainActor
+final class CloudSpeechWorker {
+    static let shared = CloudSpeechWorker()
+    static let taskID = "com.grahamdeno.tolstoy.cloud-speech"
+
+    private var task: Task<Void, Never>?
+    private var library: Library?
+    private var settings: AppSettings?
+    private var registered = false
+
+    func bind(library: Library, settings: AppSettings) {
+        self.library = library
+        self.settings = settings
+    }
+
+    func register() {
+        guard !registered else { return }
+        registered = true
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.taskID, using: nil) { task in
+            guard let processing = task as? BGProcessingTask else { return }
+            Task { @MainActor in
+                await CloudSpeechWorker.shared.runBackground(processing)
+            }
+        }
+    }
+
+    /// Any network is enough, including cellular. Power is required; a sleeping Wi-Fi network is not.
+    func schedule() {
+        let request = BGProcessingTaskRequest(identifier: Self.taskID)
+        request.requiresNetworkConnectivity = true
+        request.requiresExternalPower = true
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    /// Start (or keep) making audio for the book being read, then the others recently opened.
+    func kick() {
+        guard task == nil else { return }
+        task = Task { [weak self] in
+            await self?.run()
+            self?.task = nil
+            self?.schedule()
+        }
+    }
+
+    func cancel() { task?.cancel() }
+
+    private func runBackground(_ processing: BGProcessingTask) async {
+        let box = TaskBox()
+        processing.expirationHandler = {
+            Task { @MainActor in box.task?.cancel() }
+        }
+        let work = Task { await self.run() }
+        box.task = work
+        await work.value
+        processing.setTaskCompleted(success: true)
+        schedule()
+    }
+
+    private func run() async {
+        guard let library, let settings, let voice = settings.cloudVoice else { return }
+        guard Keychain.readGoogleKey() != nil else { return }
+        evict(library: library, voice: voice.name)
+        let plans = plans(library: library, voice: voice.name, readsCaptions: settings.readsCaptions)
+        let jobs = CloudSpeechPlan.work(books: plans, current: PlayerHub.player?.bookID)
+        for job in jobs {
+            if Task.isCancelled { return }
+            if CloudSpeechCache.isCached(bookID: job.book, voice: voice.name, page: job.passage.page, chunk: job.passage.chunk, text: job.passage.text) {
+                continue
+            }
+            do {
+                var data = Data()
+                for piece in GoogleVoice.pieces(job.passage.text) {
+                    if Task.isCancelled { return }
+                    data.append(try await GoogleVoice.speakPiece(piece, voice: voice))
+                }
+                try CloudSpeechCache.save(data, bookID: job.book, voice: voice.name, page: job.passage.page, chunk: job.passage.chunk, text: job.passage.text)
+            } catch GoogleVoice.Failure.overLimit {
+                return
+            } catch GoogleVoice.Failure.network {
+                return
+            } catch is CancellationError {
+                return
+            } catch {
+                return
+            }
+        }
+    }
+
+    private func evict(library: Library, voice: String) {
+        let stored = CloudSpeechCache.storedFiles(voice: voice)
+        let live = Set(library.books.map(\.id))
+        var positions: [UUID: ReadingPosition] = [:]
+        var finished = Set<UUID>()
+        for book in library.books {
+            positions[book.id] = book.position
+            if library.isFinished(book.id) { finished.insert(book.id) }
+        }
+        let drop = CloudCachePolicy.filesToRemove(
+            files: stored.map(\.file),
+            live: live,
+            positions: positions,
+            finished: finished,
+            current: PlayerHub.player?.bookID
+        )
+        for file in drop {
+            for match in stored where match.file == file {
+                try? FileManager.default.removeItem(at: match.url)
+            }
+        }
+    }
+
+    private func plans(library: Library, voice: String, readsCaptions: Bool) -> [CloudBookPlan] {
+        library.books.map { book in
+            CloudBookPlan(
+                id: book.id,
+                openedAt: library.lastOpened[book.id],
+                position: book.position,
+                finished: library.isFinished(book.id),
+                passages: Self.passages(of: book, readsCaptions: readsCaptions)
+            )
+        }
+    }
+
+    static func passages(of book: Book, readsCaptions: Bool) -> [CloudPassage] {
+        var out: [CloudPassage] = []
+        for page in book.pages {
+            guard let text = page.text else { continue }
+            for (index, chunk) in TextChunker.chunks(from: text).enumerated() {
+                guard let spoken = SpeechPlayer.spokenText(for: chunk, readsCaptions: readsCaptions) else { continue }
+                out.append(CloudPassage(page: page.index, chunk: index, text: spoken))
+            }
+        }
+        return out
+    }
+}
+
+/// Lets a background-task expiry cancel the work without crossing actors in the handler itself.
+private final class TaskBox: @unchecked Sendable {
+    var task: Task<Void, Never>?
+}

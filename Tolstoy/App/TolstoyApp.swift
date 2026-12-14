@@ -33,6 +33,8 @@ struct TolstoyApp: App {
         ListeningHooks.settings = settings
         ListeningHooks.conversion = conversion
         ListeningHooks.start()
+        CloudSpeechWorker.shared.bind(library: library, settings: settings)
+        CloudSpeechWorker.shared.register()
         _shelfSuggestions = State(initialValue: ShelfSuggestionQueue(library: library, settings: settings))
         let onDevice = OnDeviceQueue(library: library)
         _onDevice = State(initialValue: onDevice)
@@ -53,6 +55,7 @@ struct TolstoyApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     // If iOS ran out of background time mid-page, carry on converting now the app is back.
                     if phase == .active {
+                        CloudSpeechWorker.shared.schedule()
                         VoiceList.refresh()
                         VoiceList.tidy(settings)
                         conversion.resumeIfPaused()

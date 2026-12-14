@@ -564,7 +564,7 @@ extension SettingsView {
                 } header: {
                     Text("Listening")
                 } footer: {
-                    Text("Voices run on your iPhone; nothing you listen to leaves it. For the most natural sound, download a Premium or Enhanced voice in your iPhone's Settings: Accessibility, then Spoken Content (Read & Speak on newer iPhones), then Voices.")
+                    Text("These voices run on your iPhone; nothing you listen to with them leaves it. A Cloud voice, under Google voices, sends the words it reads to Google. For the most natural on-iPhone sound, download a Premium or Enhanced voice in your iPhone's Settings: Accessibility, then Spoken Content (Read & Speak on newer iPhones), then Voices.")
                 }
             Section {
                 NavigationLink {
@@ -581,7 +581,7 @@ extension SettingsView {
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Google voices").foregroundStyle(Theme.ink)
-                        Text("Narrator-quality voices for making audiobooks; the first million characters a month are free")
+                        Text("Cloud voice for listening, and for making audiobooks. The free month stops at 950,000 characters.")
                             .font(.subheadline).foregroundStyle(Theme.secondary)
                     }
                     .frame(minHeight: 44)
@@ -703,7 +703,7 @@ enum PrivacyPoints {
         "Your reader profile, only when you ask, sends time totals and your books' titles and shelves, never their text or your notes.",
         "Finding a free edition sends only the words in the search box to Project Gutenberg and LibriVox.",
         "Finding a cover, when you ask, sends only the book's title and author to Open Library and Apple Books.",
-        "Google voices: when you make an audiobook with a Google voice, or play a sample, that text goes to Google's Text-to-Speech with your own key. The audio is kept on your iPhone. Nothing else is sent to Google.",
+        "Google voices: when a Cloud voice reads or prepares ahead (including in the background while charging), or you make an audiobook or play a sample, that text goes to Google's Text-to-Speech with your own key. The audio is kept on your iPhone. Nothing else is sent to Google.",
         "Books on paper: barcodes, page numbers and passages are read from your photos on your iPhone, and photos aren't kept. A scanned or typed ISBN is sent to Open Library to fill in the book's details and cover.",
         "What to read next, when you ask, sends your reading summary, up to 30 titles from your imported Audible history, and your recent conversations and shadow studies, both sides, with any book passages quoted in them.",
         "Talk about your library, when you send a message, sends each book's title, author, formats, shelf, place in your reading order and progress to Anthropic. Never book text, notes or conversations.",
