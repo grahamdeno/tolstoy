@@ -24,13 +24,15 @@ struct HomeView: View {
     @State private var lastChat: LastChat?
     @State private var chatOpen: LastChat?
     @State private var goTalk = false
+    @State private var goLibraryChat = false
     @State private var goShort = false
     @State private var goEditions = false
     @State private var tidying = false
 
     struct LastChat: Identifiable {
-        var id: UUID { bookID }
-        let bookID: UUID
+        let id = UUID()
+        /// Nil for the conversation about the whole library.
+        let bookID: UUID?
         let persona: ChatPersona
         let who: String
         let title: String
@@ -80,8 +82,12 @@ struct HomeView: View {
             .navigationDestination(isPresented: $goEditions) { EditionsView().claudeAccessGate() }
             .sheet(isPresented: $tidying) { TidyTitlesSheet() }
             .sheet(item: $chatOpen, onDismiss: { loadChat() }) { c in
-                ChatView(bookID: c.bookID, position: nil, quotedPassage: nil, initialPersona: c.persona).claudeAccessGate()
+                if let id = c.bookID {
+                    ChatView(bookID: id, position: nil, quotedPassage: nil, initialPersona: c.persona).claudeAccessGate()
+                }
             }
+            .navigationDestination(isPresented: $goLibraryChat) { LibraryChatView().claudeAccessGate() }
+            .onChange(of: goLibraryChat) { _, open in if !open { loadChat() } }
             .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
                 route = AudioRoute.current()
             }
@@ -258,7 +264,7 @@ struct HomeView: View {
             .accessibilityLabel("Talk")
             .accessibilityHint("Pick a book, your library or your notes to talk about")
             if let c = lastChat {
-                Button { chatOpen = c } label: {
+                Button { if c.bookID == nil { goLibraryChat = true } else { chatOpen = c } } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "bubble.left").foregroundStyle(Theme.secondary).frame(width: 28).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
@@ -279,13 +285,23 @@ struct HomeView: View {
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
+    /// The most recent conversation: about the book you're in, or about your whole library, whichever is newer.
     private func loadChat() {
-        guard let book = current else { lastChat = nil; return }
-        let chat = library.store.loadChat(for: book.id)
-        guard let last = chat.messages.last(where: { $0.speaker == .persona }) else { lastChat = nil; return }
-        let persona = last.persona ?? .author
-        lastChat = LastChat(bookID: book.id, persona: persona, who: persona.displayName(authorName: chat.authorName ?? library.author(of: book.id)),
-                            title: book.title, text: last.text.replacingOccurrences(of: "\n", with: " "), date: last.date)
+        var best: LastChat?
+        if let book = current {
+            let chat = library.store.loadChat(for: book.id)
+            if let last = chat.messages.last(where: { $0.speaker == .persona }) {
+                let persona = last.persona ?? .author
+                best = LastChat(bookID: book.id, persona: persona,
+                                who: persona.displayName(authorName: chat.authorName ?? library.author(of: book.id)),
+                                title: book.title, text: last.text.replacingOccurrences(of: "\n", with: " "), date: last.date)
+            }
+        }
+        if let last = library.store.loadLibraryChat().last(where: { !$0.fromReader }), last.date > (best?.date ?? .distantPast) {
+            best = LastChat(bookID: nil, persona: .author, who: "Claude", title: "your library",
+                            text: last.text.replacingOccurrences(of: "\n", with: " "), date: last.date)
+        }
+        lastChat = best
     }
 
     // MARK: I have…

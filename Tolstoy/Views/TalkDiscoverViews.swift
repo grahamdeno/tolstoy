@@ -40,6 +40,8 @@ struct TalkView: View {
     @State private var picked: UUID?
     @State private var startChat: Conversation?
     @State private var goLibrary = false
+    /// The conversation about the whole library (Books/library-chat.json), listed with the others.
+    @State private var libraryChat: [LibraryChatMessage] = []
     @State private var goNotes = false
 
     var body: some View {
@@ -121,11 +123,33 @@ struct TalkView: View {
     private var content: some View {
             List {
                 startSection
-                if loaded && conversations.isEmpty && studies.isEmpty {
+                if loaded && conversations.isEmpty && studies.isEmpty && libraryChat.isEmpty {
                     ContentUnavailableView {
                         Label("No conversations yet", systemImage: "bubble.left.and.bubble.right")
                     } description: {
-                        Text("Open a book and choose Talk to the author or Talk to Jung. Your conversations gather here.")
+                        Text("Pick a book, your library or your notes above to start one. Your conversations gather here.")
+                    }
+                }
+                if let last = libraryChat.last {
+                    Section("Your library") {
+                        Button { goLibrary = true } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "books.vertical")
+                                    .font(.title3).foregroundStyle(Theme.accent)
+                                    .frame(width: 34).accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Your library").font(.system(.body, design: .serif).weight(.medium)).foregroundStyle(Theme.ink)
+                                    Text(last.text.replacingOccurrences(of: "\n", with: " "))
+                                        .font(.footnote).foregroundStyle(Theme.secondary).lineLimit(2)
+                                    Text("\(libraryChat.count) \(libraryChat.count == 1 ? "message" : "messages") · \(last.date.formatted(.relative(presentation: .named)))")
+                                        .font(.caption).foregroundStyle(Theme.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Theme.secondary)
+                            }
+                            .frame(minHeight: 44)
+                            .accessibilityElement(children: .combine)
+                        }
                     }
                 }
                 if let latest = conversations.first {
@@ -175,6 +199,7 @@ struct TalkView: View {
                 ChatView(bookID: c.bookID, position: nil, quotedPassage: nil, initialPersona: c.persona).claudeAccessGate()
             }
             .navigationDestination(isPresented: $goLibrary) { LibraryChatView().claudeAccessGate() }
+            .onChange(of: goLibrary) { _, open in if !open { Task { await load() } } }
             .navigationDestination(isPresented: $goNotes) { NotesChatView().claudeAccessGate() }
     }
 
@@ -234,6 +259,7 @@ struct TalkView: View {
         }.value
         conversations = found.0
         studies = found.1
+        libraryChat = await Task.detached(priority: .userInitiated) { store.loadLibraryChat() }.value
         loaded = true
     }
 }
