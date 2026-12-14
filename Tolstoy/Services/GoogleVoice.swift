@@ -39,85 +39,120 @@ enum GoogleVoice {
     }
 
     // MARK: Monthly count (on the phone)
+    //
+    // Tolstoy's own count, on this phone. It stops work at the reader's limit; Google's budget alert on the project
+    // is the backstop (a reinstall, another phone or another use of the key isn't counted here).
 
     private static let usageKey = "googleVoiceUsage"
     private static let limitKey = "googleVoiceLimit"
 
     private static var month: String {
-        let c = Calendar(identifier: .gregorian).dateComponents(in: TimeZone(identifier: "America/Los_Angeles")!, from: Date())
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles") ?? .current
+        let c = calendar.dateComponents([.year, .month], from: Date())
         return "\(c.year ?? 0)-\(c.month ?? 0)"
     }
 
-    /// Characters sent this month (Google counts by its own month, in Pacific time).
-    static var usedThisMonth: Int {
+    /// Characters sent this month (Google's month runs on Pacific time).
+    @MainActor static var usedThisMonth: Int {
         guard let saved = UserDefaults.standard.dictionary(forKey: usageKey), saved["month"] as? String == month else { return 0 }
         return saved["chars"] as? Int ?? 0
     }
 
-    private static func addUsage(_ n: Int) {
-        UserDefaults.standard.set(["month": month, "chars": usedThisMonth + n], forKey: usageKey)
+    @MainActor private static func addUsage(_ n: Int) {
+        let total: Int = usedThisMonth + n
+        UserDefaults.standard.set(["month": month, "chars": total], forKey: usageKey)
     }
 
     /// The most to send in a month. The free million unless the reader raises it.
-    static var monthlyLimit: Int {
+    @MainActor static var monthlyLimit: Int {
         get { let v = UserDefaults.standard.integer(forKey: limitKey); return v > 0 ? v : freeCharacters }
         set { UserDefaults.standard.set(max(10_000, newValue), forKey: limitKey) }
     }
 
-    static var remaining: Int { max(0, monthlyLimit - usedThisMonth) }
+    @MainActor static var remaining: Int { max(0, monthlyLimit - usedThisMonth) }
+
+    /// Counted the way Google counts: every character sent, spaces and line breaks included.
+    static func size(_ text: String) -> Int { text.unicodeScalars.count }
 
     // MARK: Speaking
 
-    /// Pieces of at most about 4,000 bytes, split at sentence ends (Google takes up to 5,000 per request).
+    /// Pieces of at most `maxBytes` UTF-8 bytes, split at sentence ends, then at spaces, then anywhere
+    /// (Google takes up to 5,000 bytes a request). Always moves forward.
     static func pieces(_ text: String, maxBytes: Int = 4_000) -> [String] {
         var out: [String] = []
         var current = ""
-        text.enumerateSubstrings(in: text.startIndex..., options: [.bySentences]) { sentence, _, _, _ in
-            guard let sentence else { return }
-            if current.utf8.count + sentence.utf8.count > maxBytes, !current.isEmpty {
-                out.append(current)
-                current = ""
+        func flush() { if !current.isEmpty { out.append(current); current = "" } }
+        // The enclosing range takes the spaces between sentences too, so nothing is dropped.
+        text.enumerateSubstrings(in: text.startIndex..., options: [.bySentences, .substringNotRequired]) { _, _, range, _ in
+            let sentence = String(text[range])
+            if current.utf8.count + sentence.utf8.count > maxBytes { flush() }
+            if sentence.utf8.count <= maxBytes { current += sentence; return }
+            var rest = Substring(sentence)
+            while rest.utf8.count > maxBytes {
+                let cut = cutIndex(in: rest, maxBytes: maxBytes)
+                out.append(String(rest[..<cut]))
+                rest = rest[cut...]
             }
-            if sentence.utf8.count > maxBytes {
-                // A very long "sentence" (a list, a table): cut at spaces.
-                var rest = Substring(sentence)
-                while rest.utf8.count > maxBytes {
-                    var cut = rest.index(rest.startIndex, offsetBy: min(rest.count, maxBytes / 2))
-                    if let space = rest[..<cut].lastIndex(of: " ") { cut = space }
-                    out.append(String(rest[..<cut]))
-                    rest = rest[cut...]
-                }
-                current = String(rest)
-            } else {
-                current += sentence
-            }
+            current = String(rest)
         }
-        let tail = current.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !tail.isEmpty { out.append(current) }
+        flush()
+        // Text with no sentence ends at all still gets cut.
+        if out.isEmpty, !text.isEmpty, text.utf8.count <= maxBytes { return [text] }
         return out
     }
 
-    /// MP3 audio for the text in one voice. Checks the monthly limit first and counts what was sent.
-    static func speak(_ text: String, voice: Voice) async throws -> Data {
-        guard let key = Keychain.readGoogleKey() else { throw Failure.noKey }
-        let parts = pieces(text)
-        let total = parts.reduce(0) { $0 + $1.count }
-        guard total <= remaining else { throw Failure.overLimit }
-        var audio = Data()
-        for part in parts {
-            audio.append(try await request(part, voice: voice, key: key))
-            addUsage(part.count)
+    /// Where to cut so the piece is at most `maxBytes`: the last space within it, or the last character that fits.
+    private static func cutIndex(in rest: Substring, maxBytes: Int) -> Substring.Index {
+        var bytes = 0
+        var limit = rest.startIndex
+        for i in rest.indices {
+            let size = rest[i].utf8.count
+            if bytes + size > maxBytes { break }
+            bytes += size
+            limit = rest.index(after: i)
         }
+        if limit == rest.startIndex { return rest.index(after: rest.startIndex) }
+        if let space = rest[..<limit].lastIndex(of: " "), space > rest.startIndex { return rest.index(after: space) }
+        return limit
+    }
+
+    /// MP3 audio for one piece (at most about 4,000 bytes). Checks and counts on the main actor before sending, so
+    /// two requests can't both slip under the limit, and a reply lost in transit is still counted.
+    @MainActor
+    static func speakPiece(_ text: String, voice: Voice) async throws -> Data {
+        guard let key = Keychain.readGoogleKey() else { throw Failure.noKey }
+        let n = size(text)
+        guard n <= remaining else { throw Failure.overLimit }
+        addUsage(n)
+        return try await request(text, voice: voice, key: key)
+    }
+
+    /// A short text in one go (samples).
+    @MainActor
+    static func speak(_ text: String, voice: Voice) async throws -> Data {
+        var audio = Data()
+        for piece in pieces(text) { audio.append(try await speakPiece(piece, voice: voice)) }
         return audio
     }
 
     private struct Reply: Decodable { var audioContent: String }
     private struct Problem: Decodable { struct Inner: Decodable { var message: String? }; var error: Inner? }
 
+    /// Its own session: nothing cached or stored, and no redirect anywhere else (the key rides in a header).
+    private static let session: URLSession = URLSession(configuration: .ephemeral, delegate: StayOnHost(), delegateQueue: nil)
+
+    private final class StayOnHost: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest) async -> URLRequest? {
+            request.url?.host == "texttospeech.googleapis.com" && request.url?.scheme == "https" ? request : nil
+        }
+    }
+
     private static func request(_ text: String, voice: Voice, key: String) async throws -> Data {
         var request = URLRequest(url: URL(string: "https://texttospeech.googleapis.com/v1/text:synthesize")!)
         request.httpMethod = "POST"
-        request.timeoutInterval = 60
+        request.timeoutInterval = 90
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(key, forHTTPHeaderField: "X-Goog-Api-Key")
         // Lets a key restricted to this app be used from it.
@@ -128,11 +163,13 @@ enum GoogleVoice {
             "audioConfig": ["audioEncoding": "MP3"],
         ]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let data: Data, response: URLResponse
-        do { (data, response) = try await URLSession.shared.data(for: request) } catch { throw Failure.network }
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-            let why = (try? JSONDecoder().decode(Problem.self, from: data))?.error?.message ?? "error \((response as? HTTPURLResponse)?.statusCode ?? 0)"
-            throw Failure.refused(why)
+        let data: Data
+        let response: URLResponse
+        do { (data, response) = try await session.data(for: request) } catch { throw Failure.network }
+        let status: Int = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else {
+            let message: String? = (try? JSONDecoder().decode(Problem.self, from: data))?.error?.message
+            throw Failure.refused(message ?? "error \(status)")
         }
         guard let reply = try? JSONDecoder().decode(Reply.self, from: data), let audio = Data(base64Encoded: reply.audioContent) else {
             throw Failure.refused("no audio came back")

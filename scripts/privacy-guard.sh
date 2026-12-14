@@ -86,8 +86,9 @@ EOF
   if ! check "$tmp/voice" >/dev/null; then echo "SELF-TEST FAIL: Google voice host rejected in GoogleVoice.swift"; return 1; fi
   echo 'let u = URL(string: "https://www.googleapis.com/collect")!' > "$tmp/voicehost/GoogleVoice.swift"
   if check "$tmp/voicehost" >/dev/null; then echo "SELF-TEST FAIL: other Google host allowed in GoogleVoice.swift"; return 1; fi
-  echo 'let u = URL(string: "https://texttospeech.googleapis.com/v1")!' > "$tmp/voicehost/Other.swift"
-  if check "$tmp/voicehost" >/dev/null; then echo "SELF-TEST FAIL: Google voice host allowed outside GoogleVoice.swift"; return 1; fi
+  mkdir -p "$tmp/voiceelsewhere"
+  echo 'let u = URL(string: "https://texttospeech.googleapis.com/v1")!' > "$tmp/voiceelsewhere/Other.swift"
+  if check "$tmp/voiceelsewhere" >/dev/null; then echo "SELF-TEST FAIL: Google voice host allowed outside GoogleVoice.swift"; return 1; fi
 
   # A tracking SDK must fail.
   mkdir -p "$tmp/sdk"

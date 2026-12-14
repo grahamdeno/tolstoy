@@ -127,5 +127,13 @@ final class GoogleVoiceTests: XCTestCase {
         XCTAssertEqual(parts.joined().count, text.count)
         let long = String(repeating: "word ", count: 2_000)
         XCTAssertTrue(GoogleVoice.pieces(long, maxBytes: 4_000).allSatisfy { $0.utf8.count <= 4_000 })
+        // A long run with no spaces after the first one: must end, and keep every character.
+        let run = "a " + String(repeating: "x", count: 5_000)
+        let cut = GoogleVoice.pieces(run, maxBytes: 4_000)
+        XCTAssertTrue(cut.allSatisfy { !$0.isEmpty && $0.utf8.count <= 4_000 })
+        XCTAssertEqual(cut.joined(), run)
+        // Three-byte characters are cut by bytes, not by count.
+        let wide = String(repeating: "語", count: 3_000)
+        XCTAssertTrue(GoogleVoice.pieces(wide, maxBytes: 4_000).allSatisfy { $0.utf8.count <= 4_000 })
     }
 }

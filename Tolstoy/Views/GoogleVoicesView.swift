@@ -42,8 +42,8 @@ struct GoogleVoicesView: View {
                 .onChange(of: limit) { _, v in GoogleVoice.monthlyLimit = v }
             } header: { Text("This month") } footer: {
                 Text(limit <= GoogleVoice.freeCharacters
-                     ? "The first million characters a month are free, about one or two books. Tolstoy stops at your limit, so nothing is charged."
-                     : "Past the free million, Google charges about $30 per million characters. Tolstoy stops at your limit.")
+                     ? "The first million characters a month are free, about one or two books. Tolstoy stops at its own count of your limit; your Google budget alert is the backstop."
+                     : "Past the free million, Google charges about $30 per million characters. Tolstoy stops at its own count of your limit.")
             }
 
             Section {
@@ -99,12 +99,17 @@ struct MakeAudiobookSheet: View {
         NavigationStack {
             Form {
                 if let book = library.book(id: bookID) {
-                    let parts = AudiobookMaker.parts(of: book, sections: library.sections(for: bookID))
+                    let made = AudiobookMaker.parts(of: book, sections: library.sections(for: bookID))
+                    let parts = made.parts
                     let needed = AudiobookMaker.characters(in: parts)
                     Section {
                         LabeledContent("Chapters", value: "\(parts.count)")
                         LabeledContent("Characters", value: needed.formatted())
                         LabeledContent("Left this month", value: GoogleVoice.remaining.formatted())
+                        if made.missingPages > 0 {
+                            Text("\(made.missingPages) \(made.missingPages == 1 ? "page isn't" : "pages aren't") converted yet and will be left out.")
+                                .font(.footnote).foregroundStyle(Theme.secondary)
+                        }
                     } footer: {
                         Text(needed > GoogleVoice.remaining
                              ? "This book needs more than is left this month. Chapters are made in order and kept, so you can start now and finish next month, or raise your limit in Google voices."

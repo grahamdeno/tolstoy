@@ -76,6 +76,7 @@ struct TolstoyApp: App {
                     VoiceList.refresh()
                 }
                 .task { await library.fingerprintMissingBooks() }
+                .task { AudiobookMaker.removeOldChatterbox() }
                 .tint(Theme.accent)
         }
     }
