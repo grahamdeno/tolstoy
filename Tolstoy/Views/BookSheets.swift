@@ -146,6 +146,14 @@ struct BookActionAlerts: ViewModifier {
         return "Delete this book?"
     }
 
+    /// Names the linked copies that stay, so deleting one copy never looks like deleting the book.
+    private var deleteMessage: String {
+        let title: String = library.book(id: bookID)?.title ?? ""
+        var text = "“\(title)” will be deleted from this iPhone, including its file, converted text, notes and conversations."
+        if let others = library.otherCopiesLine(deleting: bookID) { text += " " + others }
+        return text
+    }
+
     func body(content: Content) -> some View {
         content
             .onChange(of: confirmReconvert) { _, asked in
@@ -167,7 +175,7 @@ struct BookActionAlerts: ViewModifier {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("“\(library.book(id: bookID)?.title ?? "")” will be deleted from this iPhone, including its file, converted text, notes and conversations.")
+                Text(deleteMessage)
             }
     }
 }

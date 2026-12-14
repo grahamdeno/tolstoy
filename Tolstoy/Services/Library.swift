@@ -1478,7 +1478,11 @@ final class Library {
             try? store.saveReconvert(reconvertProgress)
         }
         unsavedPositions.remove(bookID)
-        if prints[bookID] != nil { setPrint(nil, for: bookID) }
+        if let paper = prints[bookID] {
+            // A paper copy marked on one half of a pair stays with the other half.
+            if !paper.paperOnly, let other = partner(of: bookID), prints[other] == nil { setPrint(paper, for: other) }
+            setPrint(nil, for: bookID)
+        }
         if declinedShelfSuggestions.remove(bookID) != nil {
             try? store.saveDeclinedSuggestions(declinedShelfSuggestions)
         }

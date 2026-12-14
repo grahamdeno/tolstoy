@@ -195,6 +195,21 @@ struct CoverTile: View {
                             .padding(5)
                     }
                 }
+                .overlay(alignment: .topTrailing) {
+                    // Small marks for each linked copy, so the copies of one book read as one.
+                    let copies = library.linkedCopies(of: book.id)
+                    if copies.count > 1 {
+                        HStack(spacing: 3) {
+                            ForEach(copies) { Image(systemName: $0.symbol) }
+                        }
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 5).padding(.vertical, 3)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .padding(5)
+                        .accessibilityLabel("\(copies.count) linked copies: " + copies.map(\.name).joined(separator: ", "))
+                    }
+                }
                 .overlay(alignment: .bottomTrailing) {
                     if playing || converting || waiting {
                         Image(systemName: playing ? "speaker.wave.2.fill" : (converting ? "arrow.triangle.2.circlepath" : "clock"))

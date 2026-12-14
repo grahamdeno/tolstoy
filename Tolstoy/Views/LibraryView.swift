@@ -609,6 +609,29 @@ struct ConvertingLine: View {
     }
 }
 
+/// An audiobook and an ebook with the same title that aren't linked yet.
+private struct LinkPrompt: View {
+    let bookID: UUID
+    let other: UUID
+    let otherIsAudio: Bool
+    let title: String
+    @Environment(Library.self) private var library
+    @State private var asking = false
+
+    var body: some View {
+        Button { asking = true } label: {
+            Label("You also have the \(otherIsAudio ? "audiobook" : "ebook"). Link them as copies?", systemImage: "link.badge.plus")
+                .font(.footnote).foregroundStyle(Theme.accent).frame(minHeight: 44).padding(.leading, 48)
+        }
+        .confirmationDialog("Link these as copies of one book?", isPresented: $asking, titleVisibility: .visible) {
+            Button("Link them") { library.link(bookID, other) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The audiobook and ebook of \(title) will be shown together and follow each other's place.")
+        }
+    }
+}
+
 /// Search across titles and chapter titles.
 struct LibrarySearchResults: View {
     let query: String
@@ -629,22 +652,56 @@ struct LibrarySearchResults: View {
                     .foregroundStyle(Theme.secondary)
             }
             ForEach(hits) { hit in
+                let copies = hit.detail == nil || hit.id.hasPrefix("t-") ? library.linkedCopies(of: hit.bookID) : []
                 NavigationLink(value: LibraryRoute.book(hit.bookID)) {
                     HStack(spacing: 12) {
                         BookCover(title: hit.title, pdfURL: library.pdfURL(for: hit.bookID), width: 36)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(hit.title).foregroundStyle(Theme.ink)
-                            if let detail = hit.detail {
+                            if let author = library.author(of: hit.bookID) {
+                                Text(author).font(.footnote).foregroundStyle(Theme.secondary)
+                            }
+                            if copies.count > 1 {
+                                Label("\(copies.count) linked copies", systemImage: "link")
+                                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                            } else if let detail = hit.detail {
                                 Text(detail).font(.footnote).foregroundStyle(Theme.secondary)
                             }
                         }
                     }
                     .frame(minHeight: 44)
                 }
+                // Each linked copy on its own line, so an audiobook and its ebook never look like duplicates.
+                if copies.count > 1 {
+                    ForEach(copies) { copy in
+                        NavigationLink(value: LibraryRoute.book(copy.bookID)) {
+                            HStack(spacing: 10) {
+                                Image(systemName: copy.symbol).frame(width: 24).foregroundStyle(Theme.accent)
+                                Text(copy.name).foregroundStyle(Theme.ink)
+                                Spacer()
+                                Text(Self.place(of: copy, library: library)).font(.footnote).foregroundStyle(Theme.secondary)
+                            }
+                            .frame(minHeight: 44)
+                            .padding(.leading, 48)
+                        }
+                        .accessibilityLabel("\(copy.name) of \(hit.title)")
+                    }
+                } else if hit.id.hasPrefix("t-"), let other = library.linkCandidate(for: hit.bookID), let otherBook = library.book(id: other) {
+                    LinkPrompt(bookID: hit.bookID, other: other, otherIsAudio: library.isAudio(other), title: otherBook.title)
+                }
             }
         }
         .scrollContentBackground(.hidden)
+    }
+
+    /// Where the reader is in one copy: a chapter, a share of the book, or a printed page.
+    @MainActor
+    static func place(of copy: LinkedCopy, library: Library) -> String {
+        if case .paper = copy.kind { return library.printCopy(copy.bookID)?.page.map { "p. \($0)" } ?? "" }
+        guard let book = library.book(id: copy.bookID), book.pageCount > 0, book.position.page > 0 || book.position.chunk > 0 else { return "" }
+        if copy.kind == .audiobook { return "ch. \(book.position.page + 1)" }
+        return "\(Int(Double(book.position.page) / Double(book.pageCount) * 100))%"
     }
 
     @MainActor

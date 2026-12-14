@@ -106,3 +106,14 @@ final class PrintReadingTests: XCTestCase {
         XCTAssertNil(Library(store: BookStore(root: root)).printCopy(book.id))
     }
 }
+
+final class LinkedCopiesTests: XCTestCase {
+    func testPaperMarkMovesToThePartnerWhenOneCopyIsDeleted() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = Library(store: BookStore(root: root))
+        let text = try library.addPaperBook(title: "Placeholder", author: nil, copy: PrintCopy())
+        XCTAssertEqual(library.linkedCopies(of: text.id).count, 1)
+        XCTAssertNil(library.otherCopiesLine(deleting: text.id))
+    }
+}
