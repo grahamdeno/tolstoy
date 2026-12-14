@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// The app's places, named and always in the same spot at the bottom: Library, Notes, Profile (Your reading,
+/// The app's places, named and always in the same spot at the bottom: Library, Talk, Discover, Notes, Profile (Your reading,
 /// with Settings at its top right).
 /// Replaces the row of unlabeled icons that used to sit at the top of the home screen.
 struct RootTabs: View {
-    enum Place: Hashable { case library, notes, profile }
+    enum Place: Hashable { case library, talk, discover, notes, profile }
 
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
@@ -20,6 +20,12 @@ struct RootTabs: View {
         TabView(selection: $place) {
             Tab("Library", systemImage: "books.vertical", value: Place.library) {
                 LibraryView(opening: $opening)
+            }
+            Tab("Talk", systemImage: "bubble.left.and.bubble.right", value: Place.talk) {
+                TalkView().safeAreaInset(edge: .bottom) { miniPlayer }
+            }
+            Tab("Discover", systemImage: "safari", value: Place.discover) {
+                DiscoverView().safeAreaInset(edge: .bottom) { miniPlayer }.claudeAccessGate()
             }
             Tab("Notes", systemImage: "highlighter", value: Place.notes) {
                 AllNotesView().safeAreaInset(edge: .bottom) { miniPlayer }
