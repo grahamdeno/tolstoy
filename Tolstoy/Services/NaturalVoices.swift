@@ -1,7 +1,6 @@
 import AVFoundation
 import CoreML
 import Foundation
-import ChatterboxTTS
 import KokoroTTS
 
 /// A test of natural-sounding voices that run on the iPhone (Kokoro-82M, Apache 2.0, through the speech-swift
@@ -34,19 +33,12 @@ final class NaturalVoices {
     private static let loadingKey = "kokoroLoading"
 
     private(set) var state: State = .notDownloaded
-    /// Chatterbox: bigger and slower, better emphasis. It speaks in the voice of a short reference clip, made here
-    /// by a Kokoro voice, so no real person's voice is copied.
-    private(set) var chatterboxState: State = .notDownloaded
     private(set) var speaking: String?
     private(set) var rendering: String?
     private var model: KokoroTTSModel?
-    private var chatterbox: ChatterboxTTSModel?
     /// Set while a voice is being made; cleared only when that work returns, so two never run at once.
     private(set) var busy = false
 
-    /// Chatterbox needs a phone with 8 GB of memory or more (the iPhone 15 Pro and later); on smaller phones iOS
-    /// would close the app while it loads.
-    static var chatterboxFits: Bool { ProcessInfo.processInfo.physicalMemory >= 7_000_000_000 }
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
     private var attached = false
@@ -78,26 +70,6 @@ final class NaturalVoices {
         }
     }
 
-    var chatterboxDownloadedBefore: Bool { UserDefaults.standard.bool(forKey: "chatterboxDownloaded") }
-
-    /// Downloads (first time, about 1.3 GB) and loads Chatterbox.
-    func prepareChatterbox() async {
-        guard Self.chatterboxFits, chatterbox == nil, chatterboxState != .downloading else { return }
-        chatterboxState = .downloading
-        do {
-            chatterbox = try await ChatterboxTTSModel.fromPretrained(offlineMode: chatterboxDownloadedBefore)
-            UserDefaults.standard.set(true, forKey: "chatterboxDownloaded")
-            chatterboxState = .ready
-        } catch {
-            if chatterboxDownloadedBefore {
-                UserDefaults.standard.set(false, forKey: "chatterboxDownloaded")
-                chatterboxState = .notDownloaded
-            } else {
-                chatterboxState = .failed("Chatterbox couldn't be downloaded. Check your connection and try again.")
-            }
-        }
-    }
-
     /// Reads the text in one Kokoro voice, replacing anything already playing.
     func play(_ text: String, voice: Voice) async {
         guard let model, !busy else { return }
@@ -113,29 +85,6 @@ final class NaturalVoices {
         rendering = nil
         speaking = voice.id
         await playSamples(samples, id: voice.id)
-    }
-
-    /// Reads the text with Chatterbox in the given Kokoro voice's character (that voice reads a reference line,
-    /// and Chatterbox takes on its voice with its own, more expressive delivery).
-    func playChatterbox(_ text: String, like voice: Voice) async {
-        guard let model, let chatterbox, !busy else { return }
-        stop()
-        let key = "chatterbox:" + voice.id
-        rendering = key
-        busy = true
-        let id = voice.id
-        let samples = await Task.detached(priority: .userInitiated) { () -> [Float] in
-            let reference = (try? model.synthesize(
-                text: "It was a quiet evening, and the house was full of books, letters and old photographs.", voice: id)) ?? []
-            guard !reference.isEmpty else { return [] }
-            return (try? chatterbox.clone(referenceSamples: reference, sampleRate: 24_000, text: text,
-                                          languageId: "en", exaggeration: 0.6)) ?? []
-        }.value
-        busy = false
-        guard rendering == key else { return }
-        rendering = nil
-        speaking = key
-        await playSamples(samples, id: key)
     }
 
     private func playSamples(_ samples: [Float], id: String) async {

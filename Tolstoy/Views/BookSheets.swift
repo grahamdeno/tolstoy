@@ -37,6 +37,7 @@ extension PlayerSheet {
         case .cover: CoverPickerSheet(bookIDs: [bookID])
         case .copies: CheapCopySheet(bookID: bookID)
         case .print: PrintSheet(bookID: bookID)
+        case .google: MakeAudiobookSheet(bookID: bookID)
         }
     }
 }
@@ -83,6 +84,9 @@ struct BookMoreItems: View {
             if library.kind(of: book) == .book {
                 Button(library.isAudio(bookID) || library.pairedAudio(forText: bookID) != nil ? "Find a cheap copy" : "Find the audiobook",
                        systemImage: "tag") { open(.copies) }
+            }
+            if !library.isAudio(bookID), library.pairedAudio(forText: bookID) == nil, book.convertedCount > 0 {
+                Button("Make an audiobook with a Google voice", systemImage: "waveform") { open(.google) }
             }
             if library.kind(of: book) == .book {
                 Button(library.printCopy(bookID) == nil ? "I have it in print" : "In print", systemImage: "book.closed") { open(.print) }

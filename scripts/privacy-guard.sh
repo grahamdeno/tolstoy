@@ -5,14 +5,18 @@
 #   1. The only network host in app code is api.anthropic.com (console.anthropic.com is allowed as a plain link),
 #      except BookFinder.swift, which may also use www.gutenberg.org and librivox.org (free editions) and
 #      openlibrary.org, covers.openlibrary.org and itunes.apple.com (covers), all reader-initiated.
-#   2. Only ClaudeTranscriber.swift and BookFinder.swift may use a network API (URLSession, web views, sockets...).
+#      GoogleVoice.swift may use only texttospeech.googleapis.com (Google voices, with the reader's own key, from 0.41.0).
+#   2. Only ClaudeTranscriber.swift, BookFinder.swift and GoogleVoice.swift may use a network API (URLSession, web
+#      views, sockets...).
 #   3. No analytics or tracking SDK names appear anywhere in app code.
 # Usage: scripts/privacy-guard.sh [source-dir]   (default: Tolstoy)
 #        scripts/privacy-guard.sh --self-test
 set -euo pipefail
 
 ALLOWED_HOSTS='^(api\.anthropic\.com|console\.anthropic\.com)$'
-NETWORK_FILES='^(ClaudeTranscriber\.swift|BookFinder\.swift)$'
+NETWORK_FILES='^(ClaudeTranscriber\.swift|BookFinder\.swift|GoogleVoice\.swift)$'
+VOICE_FILE='GoogleVoice.swift'
+VOICE_HOSTS='^texttospeech\.googleapis\.com$'
 FINDER_FILE='BookFinder.swift'
 FINDER_HOSTS='^(www\.gutenberg\.org|librivox\.org|openlibrary\.org|covers\.openlibrary\.org|itunes\.apple\.com)$'
 # Other ways to reach the network. None may appear outside the transcriber.
@@ -28,6 +32,7 @@ check() {
     host=$(echo "$line" | grep -oE '(https?|wss?)://[^/"[:space:])]+' | sed -E 's#(https?|wss?)://##')
     for h in $host; do
       if [[ "$(basename "$file")" == "$FINDER_FILE" && "$h" =~ $FINDER_HOSTS ]]; then continue; fi
+      if [[ "$(basename "$file")" == "$VOICE_FILE" && "$h" =~ $VOICE_HOSTS ]]; then continue; fi
       if ! [[ "$h" =~ $ALLOWED_HOSTS ]]; then
         echo "FAIL: $file uses host $h (not on the allowed list)"
         fail=1
@@ -38,7 +43,7 @@ check() {
   # 2. URLSession only in the transcriber
   while IFS= read -r file; do
     if ! [[ "$(basename "$file")" =~ $NETWORK_FILES ]]; then
-      echo "FAIL: $file uses a network API (only ClaudeTranscriber.swift and BookFinder.swift may)"
+      echo "FAIL: $file uses a network API (only ClaudeTranscriber.swift, BookFinder.swift and GoogleVoice.swift may)"
       fail=1
     fi
   done < <(grep -rlE "$NETWORK_APIS" "$dir" --include='*.swift' || true)
@@ -75,6 +80,15 @@ EOF
   echo 'let s = URLSession.shared' > "$tmp/session/Other.swift"
   if check "$tmp/session" >/dev/null; then echo "SELF-TEST FAIL: stray URLSession not caught"; return 1; fi
 
+  # The voice file may reach only Google's Text-to-Speech, and Google's host is not allowed anywhere else.
+  mkdir -p "$tmp/voice" "$tmp/voicehost"
+  echo 'let u = URL(string: "https://texttospeech.googleapis.com/v1/text:synthesize")!' > "$tmp/voice/GoogleVoice.swift"
+  if ! check "$tmp/voice" >/dev/null; then echo "SELF-TEST FAIL: Google voice host rejected in GoogleVoice.swift"; return 1; fi
+  echo 'let u = URL(string: "https://www.googleapis.com/collect")!' > "$tmp/voicehost/GoogleVoice.swift"
+  if check "$tmp/voicehost" >/dev/null; then echo "SELF-TEST FAIL: other Google host allowed in GoogleVoice.swift"; return 1; fi
+  echo 'let u = URL(string: "https://texttospeech.googleapis.com/v1")!' > "$tmp/voicehost/Other.swift"
+  if check "$tmp/voicehost" >/dev/null; then echo "SELF-TEST FAIL: Google voice host allowed outside GoogleVoice.swift"; return 1; fi
+
   # A tracking SDK must fail.
   mkdir -p "$tmp/sdk"
   echo 'import Firebase' > "$tmp/sdk/App.swift"
@@ -102,7 +116,7 @@ EOF
   echo 'let u = URL(string: "https://librivox.org/api/feed/audiobooks")!' > "$tmp/elsewhere/Library.swift"
   if check "$tmp/elsewhere" >/dev/null; then echo "SELF-TEST FAIL: finder host outside the finder not caught"; return 1; fi
 
-  echo "Privacy guard self-test passed (9 cases)."
+  echo "Privacy guard self-test passed (12 cases)."
 }
 
 if [[ "${1:-}" == "--self-test" ]]; then

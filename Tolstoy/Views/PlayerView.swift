@@ -129,7 +129,7 @@ struct MiniPlayer: View {
 
 /// Which sheet the player has open.
 enum PlayerSheet: String, Identifiable {
-    case contents, notes, story, timer, speed, voice, shadow, reading, details, log, find, rank, pair, cover, copies, print
+    case contents, notes, story, timer, speed, voice, shadow, reading, details, log, find, rank, pair, cover, copies, print, google
     var id: String { rawValue }
 }
 

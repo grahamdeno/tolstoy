@@ -117,3 +117,15 @@ final class LinkedCopiesTests: XCTestCase {
         XCTAssertNil(library.otherCopiesLine(deleting: text.id))
     }
 }
+
+final class GoogleVoiceTests: XCTestCase {
+    func testPiecesStayUnderTheRequestLimitAndKeepEveryWord() {
+        let sentence = "The river ran high under the old stone bridge by the mill. "
+        let text = String(repeating: sentence, count: 300)
+        let parts = GoogleVoice.pieces(text, maxBytes: 4_000)
+        XCTAssertTrue(parts.allSatisfy { $0.utf8.count <= 4_000 })
+        XCTAssertEqual(parts.joined().count, text.count)
+        let long = String(repeating: "word ", count: 2_000)
+        XCTAssertTrue(GoogleVoice.pieces(long, maxBytes: 4_000).allSatisfy { $0.utf8.count <= 4_000 })
+    }
+}
