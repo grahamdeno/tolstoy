@@ -1,0 +1,159 @@
+import Foundation
+
+/// Are a book's audiobook, ebook and paper copy the same edition? (from 0.49.0) Worked out on the phone from what
+/// Tolstoy already has: ISBNs, printed and scanned page counts, the text's length and the recording's length.
+/// Nothing is sent. Each linked book gets Same edition, Different edition (with why) or Can't tell.
+enum EditionCheck {
+    struct Facts: Sendable, Equatable {
+        var paperISBN: String?
+        var paperPages: Int?
+        var textISBNs: [String] = []
+        /// Pages in a scanned PDF (nil for an EPUB).
+        var scanPages: Int?
+        /// The text read aloud at 1x, when all of it is there to count.
+        var textSeconds: Double?
+        var textChapters: Int?
+        var audioSeconds: Double?
+        var audioChapters: Int?
+        var hasPaper: Bool { paperISBN != nil || paperPages != nil }
+    }
+
+    enum Verdict: Equatable {
+        case same
+        case different([String])
+        case unknown(String)
+
+        var title: String {
+            switch self {
+            case .same: return "Same edition"
+            case .different: return "Different edition"
+            case .unknown: return "Can't tell"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .same: return "checkmark.seal"
+            case .different: return "exclamationmark.triangle"
+            case .unknown: return "questionmark.circle"
+            }
+        }
+    }
+
+    /// Paper against the ebook or scan.
+    static func paperVersusText(_ f: Facts) -> Verdict? {
+        guard f.hasPaper, f.scanPages != nil || !f.textISBNs.isEmpty else { return nil }
+        if let isbn = f.paperISBN, f.textISBNs.contains(isbn) { return .same }
+        if let scan = f.scanPages, let printed = f.paperPages, printed > 0, scan > 0 {
+            let ratio = Double(scan) / Double(printed)
+            if (0.9...1.1).contains(ratio) { return .same }
+            if ratio < 0.75 || ratio > 1.33 {
+                return .different(["The printed book has \(printed) pages; the scan has \(scan)."])
+            }
+        }
+        return .unknown("No matching ISBN or page count to compare the paper copy with.")
+    }
+
+    /// The recording against the text: narrators read at about the same pace as Tolstoy's estimate, so a much
+    /// shorter recording is usually abridged, and a much longer one holds more than this book.
+    static func audioVersusText(_ f: Facts) -> Verdict? {
+        guard let audio = f.audioSeconds, audio > 0 else { return nil }
+        guard let text = f.textSeconds, text > 60 else {
+            return .unknown("The text isn't all here yet to compare with the recording.")
+        }
+        let ratio = audio / text
+        var chapters: String {
+            guard let a = f.audioChapters, let t = f.textChapters, a > 1, t > 1, a != t else { return "" }
+            return " The recording has \(a) chapters; the text has \(t)."
+        }
+        if (0.75...1.5).contains(ratio) { return .same }
+        if ratio < 0.6 {
+            return .different(["The recording (\(ListeningTime.short(audio))) is much shorter than the text (\(ListeningTime.short(text))), so it's probably abridged." + chapters])
+        }
+        if ratio > 1.8 {
+            return .different(["The recording (\(ListeningTime.short(audio))) is much longer than the text (\(ListeningTime.short(text))); it may be another edition or include more than this book." + chapters])
+        }
+        return .unknown("The lengths are a little far apart (\(ListeningTime.short(audio)) and \(ListeningTime.short(text))).")
+    }
+
+    static func verdict(_ f: Facts) -> Verdict {
+        let parts = [paperVersusText(f), audioVersusText(f)].compactMap { $0 }
+        let reasons = parts.flatMap { part -> [String] in if case .different(let r) = part { return r } else { return [] } }
+        if !reasons.isEmpty { return .different(reasons) }
+        if !parts.isEmpty, parts.allSatisfy({ $0 == .same }) { return .same }
+        let why = parts.compactMap { part -> String? in if case .unknown(let w) = part { return w } else { return nil } }
+        return .unknown(why.first ?? "Not enough to compare.")
+    }
+}
+
+extension Library {
+    /// One row of the edition check: the linked book (its ebook or scan when there is one) and its verdict.
+    struct EditionRow: Identifiable {
+        let id: UUID
+        let title: String
+        let copies: [LinkedCopy]
+        let verdict: EditionCheck.Verdict
+        let markedFine: Bool
+        /// Which kind to look for when fixing: the copy that doesn't match.
+        let lookFor: FindEditionSheet.Show
+    }
+
+    /// Every linked book with more than one copy, checked. Counting the text's length runs off the main actor.
+    func editionRows() async -> [EditionRow] {
+        struct Input: Sendable { let id: UUID; let title: String; let text: Book?; let epub: URL?; var facts: EditionCheck.Facts }
+        var inputs: [Input] = []
+        var copiesByID: [UUID: [LinkedCopy]] = [:]
+        var seen = Set<UUID>()
+        for book in books where kind(of: book) == .book {
+            let copies = linkedCopies(of: book.id)
+            guard copies.count > 1 else { continue }
+            let textID = copies.first { !$0.kind.isPaper && $0.kind != .audiobook }?.bookID
+            let audioID = copies.first { $0.kind == .audiobook }?.bookID
+            let key = textID ?? audioID ?? book.id
+            guard seen.insert(key).inserted else { continue }
+            var facts = EditionCheck.Facts()
+            if let paperCopy = copies.first(where: { $0.kind.isPaper }), let paper = printCopy(paperCopy.bookID) {
+                facts.paperISBN = paper.isbn
+                facts.paperPages = paper.pages
+            }
+            var text: Book?
+            if let textID, let t = book(id: textID) {
+                text = t
+                facts.scanPages = isEPUB(textID) ? nil : t.pageCount
+                facts.textChapters = sections(for: textID).count
+            }
+            if let audioID, let info = audioInfo(for: audioID) {
+                facts.audioSeconds = info.duration
+                facts.audioChapters = info.chapters.count
+            }
+            copiesByID[key] = copies
+            inputs.append(Input(id: key, title: (text ?? book).title, text: text,
+                                epub: textID.flatMap { isEPUB($0) ? store.epubURL(for: $0) : nil }, facts: facts))
+        }
+        let counted: [Input] = await Task.detached(priority: .userInitiated) {
+            inputs.map { input in
+                var input = input
+                if let text = input.text {
+                    if text.isFullyConverted {
+                        input.facts.textSeconds = ListeningTime.estimate(book: text, at: .start, speed: 1).bookLeft
+                    }
+                    input.facts.textISBNs = input.epub.flatMap(ISBNFinder.epubISBN).map { [$0] }
+                        ?? ISBNFinder.inText(text.pages.prefix(12).compactMap(\.text))
+                }
+                return input
+            }
+        }.value
+        return counted.map { input in
+            let verdict = EditionCheck.verdict(input.facts)
+            let audioOff: Bool = EditionCheck.audioVersusText(input.facts).map { if case .different = $0 { return true } else { return false } } ?? false
+            return EditionRow(id: input.id, title: input.title, copies: copiesByID[input.id] ?? [], verdict: verdict,
+                              markedFine: editionOK.contains(input.id), lookFor: audioOff ? .audiobooks : .ebooks)
+        }
+        .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    func setEditionOK(_ id: UUID, _ ok: Bool) {
+        if ok { editionOK.insert(id) } else { editionOK.remove(id) }
+        try? store.saveEditionOK(editionOK)
+    }
+}

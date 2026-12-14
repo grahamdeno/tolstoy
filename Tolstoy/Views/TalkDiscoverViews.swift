@@ -181,6 +181,11 @@ struct DiscoverView: View {
                         tool("Find a free edition", "Project Gutenberg and LibriVox", systemImage: "arrow.down.circle")
                     }
                     NavigationLink {
+                        EditionsView()
+                    } label: {
+                        tool("Check editions", "Are your audiobook, ebook and paper copy the same edition?", systemImage: "checkmark.seal")
+                    }
+                    NavigationLink {
                         MissingAudiobooksView()
                     } label: {
                         tool("Audiobooks you're missing", missingLine, systemImage: "headphones")

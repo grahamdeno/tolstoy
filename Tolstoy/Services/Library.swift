@@ -58,6 +58,8 @@ final class Library {
     private(set) var notNow: Set<UUID> = []
     /// Audiobooks made here with a Google voice (not a narrator's recording).
     private(set) var madeAudio: Set<UUID> = []
+    /// Linked books whose different editions the reader marked as fine (edition check, from 0.49.0).
+    var editionOK: Set<UUID> = []
     /// Listening and reading time per day, and finished books. Only on the phone; no streaks.
     private(set) var activity = ReadingActivity()
     /// Highlights and saved moments, loaded per book when first asked for. Loading doesn't count as a change;
@@ -107,6 +109,7 @@ final class Library {
         lastOpened = store.loadRecents()
         notNow = store.loadNotNow()
         madeAudio = store.loadMadeAudio()
+        editionOK = store.loadEditionOK()
         wantOrder = store.loadWantOrder() ?? WantList.seed(fromCounts: store.loadWants(), books: books)
         declinedShelfSuggestions = store.loadDeclinedSuggestions()
         activity = store.loadActivity()

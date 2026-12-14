@@ -115,3 +115,24 @@ final class JourneyTests: XCTestCase {
         XCTAssertNil(library.audiobookYouHave(for: text.id), "no audiobook in the library")
     }
 }
+
+final class EditionCheckTests: XCTestCase {
+    func testMatchingISBNOrPageCountIsTheSameEdition() {
+        var f = EditionCheck.Facts(paperISBN: "9780140449266", paperPages: 300, textISBNs: ["9780140449266"])
+        XCTAssertEqual(EditionCheck.verdict(f), .same)
+        f.textISBNs = []; f.scanPages = 304
+        XCTAssertEqual(EditionCheck.verdict(f), .same)
+        f.scanPages = 180
+        if case .different = EditionCheck.verdict(f) {} else { XCTFail("page counts far apart") }
+    }
+
+    func testAMuchShorterRecordingIsProbablyAbridged() {
+        var f = EditionCheck.Facts(textSeconds: 10 * 3600, audioSeconds: 11 * 3600)
+        XCTAssertEqual(EditionCheck.verdict(f), .same)
+        f.audioSeconds = 3 * 3600
+        guard case .different(let why) = EditionCheck.verdict(f) else { return XCTFail("abridged") }
+        XCTAssertTrue(why[0].contains("abridged"))
+        f.textSeconds = nil
+        if case .unknown = EditionCheck.verdict(f) {} else { XCTFail("no text to compare") }
+    }
+}

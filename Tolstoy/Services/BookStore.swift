@@ -683,6 +683,23 @@ struct BookStore {
         try encoder.encode(ids.map(\.uuidString).sorted()).write(to: madeAudioURL, options: [.atomic])
     }
 
+    /// Linked books whose differing editions the reader marked as fine (from 0.49.0).
+    var editionOKURL: URL { root.appendingPathComponent("edition-ok.json") }
+
+    func loadEditionOK() -> Set<UUID> {
+        guard let data = try? Data(contentsOf: editionOKURL) else { return [] }
+        guard let raw = try? decoder.decode([String].self, from: data) else {
+            setAside(editionOKURL)
+            return []
+        }
+        return Set(raw.compactMap(UUID.init(uuidString:)))
+    }
+
+    func saveEditionOK(_ ids: Set<UUID>) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(ids.map(\.uuidString).sorted()).write(to: editionOKURL, options: [.atomic])
+    }
+
     var recentsURL: URL { root.appendingPathComponent("recents.json") }
 
     func loadRecents() -> [UUID: Date] {
