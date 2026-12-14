@@ -19,7 +19,7 @@ enum SuggestNext {
             summary += "\nAudible library (\(real.count) titles; they own these, don't suggest them), most listened: \(most.joined(separator: "; "))."
         }
         let words = ReaderProfile.conversations(library: library)
-        let text = try await ClaudeChat(apiKey: key, model: .economical).suggestNext(summary: summary, conversations: words)
+        let text = try await ClaudeChat(apiKey: key, model: .accurate).suggestNext(summary: summary, conversations: words)
         let value = ReaderProfile(text: text, written: Date())
         try? library.store.saveSuggestions(value)
         return value

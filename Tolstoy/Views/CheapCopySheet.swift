@@ -88,7 +88,7 @@ struct CheapCopySheet: View {
         Task {
             defer { searching = false; searched = true }
             do {
-                let reply = try await ClaudeChat(apiKey: key, model: .economical).findCopies(title: book.title, author: author, want: wanted)
+                let reply = try await ClaudeChat(apiKey: key, model: .accurate).findCopies(title: book.title, author: author, want: wanted)
                 offers = CopyFinder.parse(reply)
                 if offers.isEmpty, !reply.isEmpty { problem = "Claude couldn't put the results together. Try again." }
             } catch is CancellationError {

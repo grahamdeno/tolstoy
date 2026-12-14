@@ -98,7 +98,7 @@ enum LibraryChat {
         let (list, codes) = summary(library: library)
         // The last 30 messages are plenty of context and keep each request small.
         let recent = Array(all.suffix(30)).drop { !$0.fromReader }
-        let reply = try await ClaudeChat(apiKey: key, model: .economical)
+        let reply = try await ClaudeChat(apiKey: key, model: .accurate)
             .libraryChat(library: list, messages: recent.map { (fromReader: $0.fromReader, text: $0.text) })
         let parsed = parse(reply, codes: codes)
         var answer = LibraryChatMessage(fromReader: false, text: parsed.text)

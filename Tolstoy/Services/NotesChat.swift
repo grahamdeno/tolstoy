@@ -37,7 +37,7 @@ enum NotesChat {
         var all = messages
         all.append(LibraryChatMessage(fromReader: true, text: text))
         let recent = Array(all.suffix(30)).drop { !$0.fromReader }
-        let reply = try await ClaudeChat(apiKey: key, model: .economical)
+        let reply = try await ClaudeChat(apiKey: key, model: .accurate)
             .libraryChat(library: summary(library: library), messages: recent.map { (fromReader: $0.fromReader, text: $0.text) },
                          system: system, preface: "My notes")
         all.append(LibraryChatMessage(fromReader: false, text: reply))

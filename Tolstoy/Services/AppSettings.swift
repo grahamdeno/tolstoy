@@ -205,6 +205,13 @@ final class AppSettings {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         model = TranscriptionModel(rawValue: defaults.string(forKey: Keys.model) ?? "") ?? .accurate
+        // 0.52.0: with Max's monthly API credit, the more accurate model is the default; switched once, then the
+        // reader's own choice in Settings stands.
+        if !defaults.bool(forKey: "accurateDefault052") {
+            defaults.set(true, forKey: "accurateDefault052")
+            model = .accurate
+            defaults.set(TranscriptionModel.accurate.rawValue, forKey: Keys.model)
+        }
         let storedRate = defaults.object(forKey: Keys.rate) as? Float
         speechRate = storedRate ?? AVSpeechUtteranceDefaultSpeechRate
         voiceIdentifier = defaults.string(forKey: Keys.voice)

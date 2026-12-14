@@ -376,7 +376,7 @@ private struct ReaderProfileCard: View {
         Task {
             defer { writing = false }
             do {
-                let text = try await ClaudeChat(apiKey: key, model: .economical).readerProfile(summary: summary)
+                let text = try await ClaudeChat(apiKey: key, model: .accurate).readerProfile(summary: summary)
                 library.saveProfile(ReaderProfile(text: text, written: Date()))
             } catch is CancellationError {
             } catch {
