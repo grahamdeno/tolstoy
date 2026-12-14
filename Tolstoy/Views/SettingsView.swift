@@ -712,7 +712,7 @@ enum PrivacyPoints {
         "Finding a free edition sends only the words in the search box to Project Gutenberg and LibriVox.",
         "Finding a cover, when you ask, sends only the book's title and author to Open Library and Apple Books.",
         "Google voices: when a Cloud voice reads or prepares ahead (including in the background while charging), or you make an audiobook or play a sample, that text goes to Google's Text-to-Speech with your own key. The audio is kept on your iPhone. Nothing else is sent to Google.",
-        "Books on paper: barcodes, page numbers and passages are read from your photos on your iPhone, and photos aren't kept. A scanned or typed ISBN is sent to Open Library to fill in the book's details and cover.",
+        "Books on paper: barcodes, page numbers and passages are read from your photos on your iPhone, and photos aren't kept. A scanned or typed ISBN is sent to Open Library (or, if it doesn't know it, Google Books and then Apple Books) to fill in the book's details and cover.",
         "Talk about your notes, only when you send a message, sends your highlights and saved moments, with your own words on them, to Anthropic. Sharing a note sends it only where you choose.",
         "Check editions compares your copies on your iPhone, and sends the ISBNs of your paper copies and their linked ebooks to Open Library to see if they're the same edition.",
         "Free books keep downloading in the background from Project Gutenberg and the Internet Archive. Finding a free recording for a book searches its title straight away.",

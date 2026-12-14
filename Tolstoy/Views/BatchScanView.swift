@@ -50,7 +50,7 @@ struct BatchScanView: View {
 
                 List {
                     if items.isEmpty {
-                        Text("Books you scan appear here. Only each ISBN is sent, to Open Library.")
+                        Text("Books you scan appear here. Only each ISBN is sent, to Open Library, or Google Books and Apple Books when Open Library doesn't know it.")
                             .font(.footnote)
                             .foregroundStyle(Theme.secondary)
                     }
@@ -179,7 +179,7 @@ struct ScannedBook: Identifiable {
 
     var detail: String {
         if looking { return isbn }
-        guard let found else { return "Open Library doesn't know \(isbn). Use Type one." }
+        guard let found else { return "No one knows \(isbn): Open Library, Google Books and Apple Books. Use Type one." }
         let author = found.author.map { "\($0) · " } ?? ""
         return author + plan.words
     }

@@ -168,8 +168,17 @@ enum ISBNLookup {
         var cover: Cover?
     }
 
+    /// Open Library first; when it doesn't know the ISBN, its search, then Google Books, then Apple's book store
+    /// (from 0.51.2). Only the ISBN is sent to each, and only until one answers.
     static func find(isbn: String) async -> Found? {
         guard let clean = ISBNFinder.normalized(isbn) else { return nil }
+        if let found = await openLibrary(clean) { return found }
+        if let found = await openLibrarySearch(clean) { return found }
+        if let found = await googleBooks(clean) { return found }
+        return await apple(clean)
+    }
+
+    private static func openLibrary(_ clean: String) async -> Found? {
         var parts = URLComponents(string: "https://openlibrary.org/api/books")!
         parts.queryItems = [URLQueryItem(name: "bibkeys", value: "ISBN:" + clean), URLQueryItem(name: "format", value: "json"),
                             URLQueryItem(name: "jscmd", value: "data")]
@@ -178,6 +187,72 @@ enum ISBNLookup {
         let picture = (reply.cover?.large ?? reply.cover?.medium).flatMap(URL.init(string:)).flatMap { CoverFinder.isAllowedImage($0) ? $0 : nil }
         return Found(title: reply.title, author: reply.authors?.first?.name, pages: reply.number_of_pages,
                      cover: picture.map { CoverFinder.Candidate(image: $0, source: "Open Library") })
+    }
+
+    private struct SearchReply: Decodable {
+        struct Doc: Decodable { var title: String?; var author_name: [String]?; var number_of_pages_median: Int?; var cover_i: Int? }
+        var docs: [Doc]
+    }
+
+    private static func openLibrarySearch(_ clean: String) async -> Found? {
+        var parts = URLComponents(string: "https://openlibrary.org/search.json")!
+        parts.queryItems = [URLQueryItem(name: "isbn", value: clean), URLQueryItem(name: "limit", value: "1"),
+                            URLQueryItem(name: "fields", value: "title,author_name,number_of_pages_median,cover_i")]
+        guard let data = await CoverFinder.fetch(parts.url!),
+              let doc = (try? JSONDecoder().decode(SearchReply.self, from: data))?.docs.first,
+              let title = doc.title, !title.isEmpty else { return nil }
+        let picture = doc.cover_i.flatMap { URL(string: "https://covers.openlibrary.org/b/id/\($0)-L.jpg") }
+        return Found(title: title, author: doc.author_name?.first, pages: doc.number_of_pages_median,
+                     cover: picture.map { CoverFinder.Candidate(image: $0, source: "Open Library") })
+    }
+
+    private struct GoogleReply: Decodable {
+        struct Item: Decodable {
+            struct Info: Decodable {
+                struct Links: Decodable { var thumbnail: String? }
+                var title: String?
+                var subtitle: String?
+                var authors: [String]?
+                var pageCount: Int?
+                var imageLinks: Links?
+            }
+            var volumeInfo: Info
+        }
+        var items: [Item]?
+    }
+
+    private static func googleBooks(_ clean: String) async -> Found? {
+        var parts = URLComponents(string: "https://www.googleapis.com/books/v1/volumes")!
+        parts.queryItems = [URLQueryItem(name: "q", value: "isbn:" + clean), URLQueryItem(name: "maxResults", value: "1")]
+        guard let data = await CoverFinder.fetch(parts.url!),
+              let info = (try? JSONDecoder().decode(GoogleReply.self, from: data))?.items?.first?.volumeInfo,
+              let title = info.title, !title.isEmpty else { return nil }
+        // Google gives its thumbnails over http; the same address works over https.
+        let picture = info.imageLinks?.thumbnail
+            .map { $0.replacingOccurrences(of: "http://", with: "https://") }
+            .flatMap(URL.init(string:))
+            .flatMap { CoverFinder.isAllowedImage($0) ? $0 : nil }
+        return Found(title: title, author: info.authors?.first, pages: info.pageCount,
+                     cover: picture.map { CoverFinder.Candidate(image: $0, source: "Google Books") })
+    }
+
+    private struct AppleReply: Decodable {
+        struct Result: Decodable { var trackName: String?; var artistName: String?; var artworkUrl100: String? }
+        var results: [Result]
+    }
+
+    private static func apple(_ clean: String) async -> Found? {
+        var parts = URLComponents(string: "https://itunes.apple.com/lookup")!
+        parts.queryItems = [URLQueryItem(name: "isbn", value: clean)]
+        guard let data = await CoverFinder.fetch(parts.url!),
+              let result = (try? JSONDecoder().decode(AppleReply.self, from: data))?.results.first,
+              let title = result.trackName, !title.isEmpty else { return nil }
+        let picture = result.artworkUrl100
+            .map { $0.replacingOccurrences(of: "100x100", with: "600x600") }
+            .flatMap(URL.init(string:))
+            .flatMap { CoverFinder.isAllowedImage($0) ? $0 : nil }
+        return Found(title: title, author: result.artistName, pages: nil,
+                     cover: picture.map { CoverFinder.Candidate(image: $0, source: "Apple Books") })
     }
 }
 
@@ -238,7 +313,7 @@ enum CoverFinder {
     /// Archive; Apple's at mzstatic.com), over https, including after a redirect.
     static func isAllowedImage(_ url: URL?) -> Bool {
         guard let url, url.scheme == "https", let host = url.host?.lowercased() else { return false }
-        return ["openlibrary.org", "archive.org", "mzstatic.com"].contains { host == $0 || host.hasSuffix("." + $0) }
+        return ["openlibrary.org", "archive.org", "mzstatic.com", "books.google.com"].contains { host == $0 || host.hasSuffix("." + $0) }
     }
 
     private static let session = URLSession(configuration: .ephemeral)
@@ -324,7 +399,7 @@ enum CoverFinder {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest) async -> URLRequest? {
             guard let host = request.url?.host?.lowercased(), request.url?.scheme == "https" else { return nil }
-            let api = ["openlibrary.org", "itunes.apple.com"].contains { host == $0 || host.hasSuffix("." + $0) }
+            let api = ["openlibrary.org", "itunes.apple.com", "googleapis.com"].contains { host == $0 || host.hasSuffix("." + $0) }
             return api || CoverFinder.isAllowedImage(request.url) ? request : nil
         }
     }

@@ -18,7 +18,7 @@ NETWORK_FILES='^(ClaudeTranscriber\.swift|BookFinder\.swift|GoogleVoice\.swift)$
 VOICE_FILE='GoogleVoice.swift'
 VOICE_HOSTS='^texttospeech\.googleapis\.com$'
 FINDER_FILE='BookFinder.swift'
-FINDER_HOSTS='^(www\.gutenberg\.org|librivox\.org|openlibrary\.org|covers\.openlibrary\.org|itunes\.apple\.com)$'
+FINDER_HOSTS='^(www\.gutenberg\.org|librivox\.org|openlibrary\.org|covers\.openlibrary\.org|itunes\.apple\.com|www\.googleapis\.com)$'
 # Other ways to reach the network. None may appear outside the transcriber.
 NETWORK_APIS='URLSession|NWConnection|CFNetwork|NSURLConnection|AsyncImage|WKWebView|SFSafariViewController|import Network|import WebKit|NSStream|CFStream'
 BANNED='Firebase|Amplitude|Mixpanel|Segment|Sentry|Crashlytics|AppsFlyer|Adjust|FacebookSDK|GoogleAnalytics|TelemetryDeck'

@@ -72,7 +72,7 @@ struct AddPaperBookSheet: View {
                     if looking { HStack(spacing: 8) { ProgressView(); Text("Looking it up…") }.foregroundStyle(Theme.secondary) }
                     if let note { Text(note).font(.footnote).foregroundStyle(Theme.secondary) }
                 } footer: {
-                    Text("Read on your iPhone. Only the ISBN is sent, to Open Library, to fill in the title, author, pages and cover.")
+                    Text("Read on your iPhone. Only the ISBN is sent, to Open Library (and, if it doesn't know it, Google Books, then Apple Books), to fill in the title, author, pages and cover.")
                 }
                 Section {
                     TextField("Title", text: $title)
@@ -133,7 +133,7 @@ struct AddPaperBookSheet: View {
         guard ISBNFinder.normalized(raw) != nil else { note = "That isn't a valid ISBN."; return }
         looking = true
         defer { looking = false }
-        guard let found = await ISBNLookup.find(isbn: raw) else { note = "Open Library doesn't know that ISBN. Type the title instead."; return }
+        guard let found = await ISBNLookup.find(isbn: raw) else { note = "Open Library, Google Books and Apple Books don't know that ISBN. Type the title instead."; return }
         title = found.title
         author = found.author ?? author
         if let p = found.pages { pages = String(p) }
