@@ -51,15 +51,6 @@ struct EditDetailsSheet: View {
                         Text("Your place, notes, shelves and links stay as they are. Only the name changes.")
                     }
                 }
-                if let undo {
-                    Section {
-                        Button("Undo") {
-                            library.undoRenames(undo)
-                            title = original
-                            self.undo = nil
-                        }
-                    }
-                }
             }
             .navigationTitle("Edit details")
             .navigationBarTitleDisplayMode(.inline)

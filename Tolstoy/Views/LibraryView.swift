@@ -183,26 +183,7 @@ struct LibraryView: View {
                     LibraryActionBar(actions: barActions, readingNow: inProgress.filter { library.lastOpened[$0.id] != nil },
                                      sorting: shelfSuggestions.isWorking, checkingCovers: checkingCovers, open: $openPill)
                 }
-                if let note = JobQueue.shared.lastFinished {
-                    HStack(spacing: 8) {
-                        NavigationLink(value: LibraryRoute.book(note.bookID)) {
-                            Label(note.line, systemImage: "checkmark.circle")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Theme.ink)
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        }
-                        .buttonStyle(.plain)
-                        Button { JobQueue.shared.clearNote() } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
-                            .accessibilityLabel("Dismiss")
-                    }
-                    .padding(.horizontal, 16)
-                }
-                // Now reading comes next.
-                if let book = continueBook {
-                    ContinueCard(book: book)
-                        .padding(.horizontal, 16)
-                }
-
+                // Home carries Keep going, what's in progress and what just finished (0.54.0); the Library is the books.
                 if !settings.hasAPIKey {
                     Button {
                         claudeAccess(.use(.setup) {})
@@ -252,15 +233,8 @@ struct LibraryView: View {
                     .padding(.horizontal, 16)
                 }
 
-                ConvertingLine()
-                    .padding(.horizontal, 16)
-
                 if !library.items(.mostWanted).isEmpty {
-                    ShelfRow(title: "Up next", filter: .mostWanted, systemImage: "bookmark", dialogs: $dialogs)
-                }
-
-                if !nowReading.isEmpty {
-                    NowReadingCarousel(books: nowReading, dialogs: $dialogs)
+                    ShelfRow(title: "Reading order", filter: .mostWanted, systemImage: "list.number", dialogs: $dialogs)
                 }
 
                 if !library.items(.kind(.book)).isEmpty {
@@ -317,7 +291,11 @@ struct LibraryView: View {
             },
             findFree: closing { findingFree = true },
             sort: { claudeAccess(.use(.sortShelves) { shelfSuggestions.suggest(includeDeclined: true) }) },
-            tidy: closing { askTidy = true },
+            tidy: closing {
+                let found = library.findDuplicates()
+                if found.isEmpty { noDuplicates = true } else { dialogs.importDecisions = ImportDecisionList(items: found, scan: true) }
+            },
+            resortAll: { claudeAccess(.use(.sortShelves) { shelfSuggestions.suggest(includeDeclined: true, resort: true) }) },
             findCovers: {
                 // Taken once, so keeping one skips none.
                 checkingCovers = true
@@ -561,15 +539,14 @@ private struct LinkPrompt: View {
     }
 
     var body: some View {
-        Button { asking = true } label: {
+        // One tap (0.54.0): linking is undone from the book's menu (Unlink), so no confirmation.
+        Button {
+            withAnimation { _ = library.link(bookID, other) }
+            Haptics.success()
+            UIAccessibility.post(notification: .announcement, argument: "Linked")
+        } label: {
             Label(prompt, systemImage: "link.badge.plus")
                 .font(.footnote).foregroundStyle(Theme.accent).frame(minHeight: 44).padding(.leading, 48)
-        }
-        .confirmationDialog("Link these as copies of one book?", isPresented: $asking, titleVisibility: .visible) {
-            Button("Link them") { library.link(bookID, other) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("“\(library.book(id: bookID)?.title ?? "")” and “\(title)” will be shown together as one book and follow each other's place.")
         }
     }
 }

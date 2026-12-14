@@ -25,6 +25,8 @@ struct BookView: View {
     @State private var showShadowStudy = false
     @State private var showPlayer = false
     @State private var readingSince: Date?
+    @State private var pendingPlace: ReadingPosition?
+    @State private var placeTask: Task<Void, Never>?
     @State private var showPrinted = false
     @Environment(\.scenePhase) private var scenePhase
 
@@ -63,6 +65,7 @@ struct BookView: View {
                         runView(book: book, run: run)
                     }
                 }
+                .scrollTargetLayout()
                 .padding(.horizontal, 22)
                 .padding(.bottom, 28)
             }
@@ -70,6 +73,12 @@ struct BookView: View {
             .onAppear {
                 library.markOpened(bookID)
                 proxy.scrollTo(scrollTarget(book.position, book: book), anchor: .top)
+            }
+            // Reading by eye keeps your place (0.54.0): the top paragraph on screen, saved a moment after you stop.
+            .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.6) { ids in
+                guard !(player.isListening(to: bookID) && player.isPlaying),
+                      let first = ids.first, let place = Self.place(fromAnchor: first) else { return }
+                notePlace(place)
             }
             .onChange(of: player.position) { _, newValue in
                 guard player.isActive(for: bookID), player.isPlaying else { return }
@@ -130,10 +139,9 @@ struct BookView: View {
                         }
                     }
                     Button {
-                        newTitle = book.title
                         renaming = true
                     } label: {
-                        Label("Rename", systemImage: "pencil")
+                        Label("Edit details", systemImage: "pencil")
                     }
                     Button {
                         showShadowStudy = true
@@ -163,7 +171,7 @@ struct BookView: View {
         }
         .fullScreenCover(isPresented: $showPlayer) { PlayerView(bookID: narratorBook?.id ?? bookID, onDeleted: onDeleted).claudeAccessGate() }
         .onAppear { startReadingClock() }
-        .onDisappear { logReading() }
+        .onDisappear { commitPlace(); logReading() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { startReadingClock() } else { logReading() }
         }
@@ -185,11 +193,7 @@ struct BookView: View {
                 caption: item.caption
             )
         }
-        .alert("Rename book", isPresented: $renaming) {
-            TextField("Title", text: $newTitle)
-            Button("Save") { library.rename(bookID: bookID, to: newTitle) }
-            Button("Cancel", role: .cancel) {}
-        }
+        .sheet(isPresented: $renaming) { EditDetailsSheet(bookID: bookID) }
     }
 
     @ViewBuilder
@@ -392,6 +396,29 @@ struct BookView: View {
         return narrating && player.isPlaying && library.book(id: bookID)?.position == position
     }
 
+    /// "12-3" back to page 12, paragraph 3.
+    static func place(fromAnchor id: String) -> ReadingPosition? {
+        let parts = id.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 2 else { return nil }
+        return ReadingPosition(page: parts[0], chunk: parts[1])
+    }
+
+    private func notePlace(_ place: ReadingPosition) {
+        pendingPlace = place
+        placeTask?.cancel()
+        placeTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            guard !Task.isCancelled else { return }
+            commitPlace()
+        }
+    }
+
+    private func commitPlace() {
+        guard let place = pendingPlace else { return }
+        pendingPlace = nil
+        if library.book(id: bookID)?.position != place { library.setPosition(bookID: bookID, position: place) }
+    }
+
     private func anchorID(_ position: ReadingPosition) -> String {
         "\(position.page)-\(position.chunk)"
     }
@@ -482,6 +509,9 @@ private struct ParagraphRow: View {
             .sensoryFeedback(.selection, trigger: taps)
             .onTapGesture(count: 2, perform: listen)
             .onTapGesture { location in
+                // While listening, a tap moves the voice to that word. Otherwise a single tap does nothing, so
+                // scrolling never starts audio by accident (0.54.0); double tap or Listen from here starts it.
+                guard player.isPlaying else { return }
                 // Inside the text's padding: find the word under the finger and listen from it.
                 let point = CGPoint(x: location.x - 12, y: location.y - 10)
                 let offset = WordHit.characterIndex(in: text, at: point, width: width - 16,

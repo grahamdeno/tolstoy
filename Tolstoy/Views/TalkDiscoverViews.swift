@@ -32,6 +32,8 @@ struct TalkView: View {
     @State private var studyBook: Study?
     /// Shown inside another screen's navigation (Home), so no stack of its own. From 0.51.0.
     var embedded = false
+    /// The book to start with selected (Home passes the one you're in, 0.54.0).
+    var preselect: UUID? = nil
     /// Talk's subject picker (0.51.0): a book with its author, Jung or a shadow study; the library; or your notes.
     enum About: String, CaseIterable { case book = "A book", library = "Your library", notes = "Your notes" }
     enum With: String, CaseIterable { case author = "The author", jung = "Jung", study = "Shadow study" }
@@ -188,6 +190,7 @@ struct TalkView: View {
             .background(Theme.ground)
             .navigationTitle("Talk")
             .task(id: library.books.count) { await load() }
+            .onAppear { if picked == nil { picked = preselect.map { library.pairedText(forAudio: $0) ?? $0 } } }
             .refreshable { await load() }
             .sheet(item: $chatBook, onDismiss: { Task { await load() } }) { c in
                 ChatView(bookID: c.bookID, position: nil, quotedPassage: nil, initialPersona: c.persona).claudeAccessGate()
@@ -314,16 +317,24 @@ struct DiscoverView: View {
                             exporting = false
                         }
                     } label: {
-                        tool(exporting ? "Making the list…" : "Export book list", "For Grok, with ISBNs", systemImage: "list.bullet.rectangle")
+                        tool(exporting ? "Making the list…" : "Export book list", "For sharing, with ISBNs", systemImage: "list.bullet.rectangle")
                     }
                     .disabled(exporting)
                 } header: { Text("Find") } footer: {
-                    Text("To find a DRM-free copy of a book, open Audiobooks you're missing, or a book's menu, and choose Find a cheap copy.")
+                    Text("To find a copy without copy protection, open Audiobooks you're missing, or a book's menu, and choose Find a cheap copy.")
                 }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.ground)
             .navigationTitle("Discover")
+            .navigationDestination(for: LibraryRoute.self) { route in
+                switch route {
+                case .book(let id): BookPageView(bookID: id)
+                case .collection(.mostWanted): WantListView()
+                case .collection(let filter): CollectionView(filter: filter)
+                case .reader(let id): BookView(bookID: id, onDeleted: {})
+                }
+            }
             .sheet(isPresented: $findingFree) { FindEditionSheet(bookID: nil) }
             .sheet(item: $bookList) { BookListSheet(file: $0) }
         }
@@ -563,7 +574,7 @@ struct ShortReadsView: View {
                 } else {
                     Section {
                         ForEach(rows) { row in
-                            NavigationLink(value: row.id) {
+                            NavigationLink(value: LibraryRoute.book(row.id)) {
                                 HStack(spacing: 12) {
                                     BookCover(title: row.title, pdfURL: library.pdfURL(for: row.id), width: 34).accessibilityHidden(true)
                                     Text(row.title)
@@ -591,7 +602,6 @@ struct ShortReadsView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.ground)
         .navigationTitle("Short reads")
-        .navigationDestination(for: UUID.self) { BookPageView(bookID: $0) }
         .task { await load() }
     }
 

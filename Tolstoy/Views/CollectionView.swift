@@ -18,12 +18,19 @@ struct CollectionView: View {
             dialogs.importDecisions = ImportDecisionList(items: outcome.decisions)
             return
         }
-        guard !ids.isEmpty, settings.hasAPIKey, outcome.notice == nil else { return }
+        guard !ids.isEmpty, outcome.notice == nil else { return }
+        // Same as the Library's Add files (0.54.0): scans are read on the iPhone first when that's the setting.
+        if settings.readOnPhoneFirst {
+            for id in ids where !library.isEPUB(id) && library.pairedAudio(forText: id) == nil { onDevice.read(bookID: id) }
+            return
+        }
+        guard settings.hasAPIKey else { return }
         claudeAccess(.convert(ids, now: false))
     }
     @Environment(ConversionQueue.self) private var conversion
     @Environment(SpeechPlayer.self) private var player
     @Environment(ShelfSuggestionQueue.self) private var shelfSuggestions
+    @Environment(OnDeviceQueue.self) private var onDevice
     @Environment(\.dismiss) private var dismiss
 
     @State private var dialogs = LibraryDialogState()
@@ -93,7 +100,7 @@ struct CollectionView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Add PDFs or EPUBs", systemImage: "doc.badge.plus") { addBooks() }
+                    Button("Add files", systemImage: "doc.badge.plus") { addBooks() }
                     if shelfID != nil {
                         Button("Add books to this shelf", systemImage: "books.vertical") { addingToShelf = true }
                         Divider()
@@ -152,7 +159,7 @@ struct CollectionView: View {
 
     private var emptyMessage: String {
         switch filter {
-        case .all: return "Nothing here yet. Add a PDF, EPUB or audiobook with the + button."
+        case .all: return "Nothing here yet. Add a PDF, EPUB or audiobook with the Add button."
         case .mostWanted: return "Books you haven't finished appear here, in the order you choose."
         case .kind(let kind): return "No \(kind.pluralTitle.lowercased()) yet. Anything you add here is filed as a \(kind.title.lowercased())."
         case .shelf: return "Nothing on this shelf yet."
@@ -331,6 +338,7 @@ private struct CoverActions: ViewModifier {
     let book: Book
     @Binding var dialogs: LibraryDialogState
     @Environment(Library.self) private var library
+    @State private var editing = false
 
     private var otherKind: LibraryKind { library.kind(of: book) == .book ? .document : .book }
 
@@ -339,6 +347,10 @@ private struct CoverActions: ViewModifier {
             .contextMenu {
                 WantMenu(bookID: book.id) { dialogs.rankingBook = book }
                 ShelfMenu(book: book, dialogs: $dialogs)
+                Button("Edit details", systemImage: "pencil") { editing = true }
+                Button(library.isFinished(book.id) ? "Mark as not finished" : "Mark as finished", systemImage: "checkmark.circle") {
+                    library.setFinished(book.id, !library.isFinished(book.id))
+                }
                 Button("Mark as \(otherKind.title.lowercased())", systemImage: otherKind.systemImage) {
                     library.setKind(otherKind, for: book.id)
                 }
@@ -348,6 +360,8 @@ private struct CoverActions: ViewModifier {
                 Divider()
                 Button("Delete", systemImage: "trash", role: .destructive) { dialogs.pendingDelete = book }
             }
+            .sheet(isPresented: $editing) { EditDetailsSheet(bookID: book.id) }
+            .accessibilityAction(named: "Edit details") { editing = true }
             .accessibilityAction(named: "Move to shelf") { dialogs.movingBook = book }
             .accessibilityAction(named: "Move to a new shelf") {
                 dialogs.newShelfName = ""
@@ -413,7 +427,9 @@ private struct LibraryDialogs: ViewModifier {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { book in
-                Text("“\(book.title)” will be deleted from this iPhone, including its PDF and converted text.")
+                // Same words as the book's own Delete (0.54.0), naming the linked copies that stay.
+                Text("“\(book.title)” will be deleted from this iPhone, including its file, converted text, notes and conversations."
+                     + (library.otherCopiesLine(deleting: book.id).map { " " + $0 } ?? ""))
             }
             .alert("New shelf", isPresented: $state.creatingShelf) {
                 TextField("Shelf name", text: $state.newShelfName)

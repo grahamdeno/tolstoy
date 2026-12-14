@@ -82,7 +82,7 @@ struct BookMoreItems: View {
             }
             Button(library.lacksCover(bookID) ? "Find a cover" : "Find a different cover", systemImage: "photo") { open(.cover) }
             if library.kind(of: book) == .book {
-                Button(library.isAudio(bookID) || library.pairedAudio(forText: bookID) != nil ? "Find a cheap copy" : "Find the audiobook",
+                Button("Find a cheap copy",
                        systemImage: "tag") { open(.copies) }
             }
             if !library.isAudio(bookID), library.pairedAudio(forText: bookID) == nil, book.convertedCount > 0 {
@@ -97,11 +97,11 @@ struct BookMoreItems: View {
             let other: LibraryKind = library.kind(of: book) == .book ? .document : .book
             Button("Mark as \(other.title.lowercased())", systemImage: other.systemImage) { library.setKind(other, for: bookID) }
             if library.partner(of: bookID) != nil {
-                Button(library.isAudio(bookID) ? "Unpair from the ebook" : "Unpair from the audiobook", systemImage: "link") {
+                Button(library.isAudio(bookID) ? "Unlink from the ebook" : "Unlink from the audiobook", systemImage: "link") {
                     library.unpair(bookID)
                 }
             } else {
-                Button(library.isAudio(bookID) ? "Pair with an ebook or PDF" : "Pair with an audiobook", systemImage: "link") {
+                Button(library.isAudio(bookID) ? "Link with an ebook or PDF" : "Link with an audiobook", systemImage: "link") {
                     open(.pair)
                 }
             }
@@ -109,7 +109,7 @@ struct BookMoreItems: View {
             if !library.isAudio(bookID) {
                 Button("Find in book", systemImage: "magnifyingglass") { open(.find) }
             }
-            Button("Details", systemImage: "info.circle") { open(.details) }
+            Button("About this book", systemImage: "info.circle") { open(.details) }
             Button("Listen log", systemImage: "clock.arrow.circlepath") { open(.log) }
             if !library.isAudio(bookID), let passage = library.passage(bookID: bookID, at: here), !passage.isEmpty {
                 ShareLink(item: QuoteCardImage(text: passage, bookTitle: book.title),

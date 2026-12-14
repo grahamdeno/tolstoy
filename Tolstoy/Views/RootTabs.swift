@@ -21,7 +21,9 @@ struct RootTabs: View {
         TabView(selection: $place) {
             // Home (0.51.0): what you need at a glance, with Talk on it.
             Tab("Home", systemImage: "house", value: Place.home) {
-                HomeView(openYou: { place = .profile }).safeAreaInset(edge: .bottom) { miniPlayer }.claudeAccessGate()
+                // No mini player on Home: Keep going is the same book, and tapping it opens the player.
+                HomeView(openYou: { place = .profile }, openLibrary: { place = .library },
+                         openPlayer: { fullPlayer = .init(id: $0) }).claudeAccessGate()
             }
             Tab("Library", systemImage: "books.vertical", value: Place.library) {
                 LibraryView(opening: $opening, readerOpening: $readerOpening)
@@ -34,7 +36,7 @@ struct RootTabs: View {
             }
             // Your reading, with Settings one tap away at the top right.
             Tab("You", systemImage: "person.crop.circle", value: Place.profile) {
-                ReadingInsightsView(inTab: true).claudeAccessGate()
+                ReadingInsightsView(inTab: true).safeAreaInset(edge: .bottom) { miniPlayer }.claudeAccessGate()
             }
         }
         .tint(Theme.accent)
@@ -90,6 +92,9 @@ extension RootTabs {
 struct AllNotesView: View {
     @Environment(Library.self) private var library
     @State private var open: OpenBook?
+    /// Searches every note's passage and your own words, on the phone (0.54.0).
+    @State private var query = ""
+    @State private var revisiting = false
 
     struct OpenBook: Identifiable { let id: UUID }
 
@@ -106,10 +111,46 @@ struct AllNotesView: View {
     var body: some View {
         NavigationStack {
             let books = withNotes
+            let words = query.trimmingCharacters(in: .whitespaces)
             List {
                 if books.isEmpty {
                     EmptyLine(text: "Highlights and saved moments from all your books gather here. Long-press a paragraph while reading and choose Highlight, or tap Save in the player.")
+                } else if words.isEmpty {
+                    Section {
+                        NavigationLink { NotesChatView().claudeAccessGate() } label: {
+                            Label("Talk about your notes", systemImage: "bubble.left.and.text.bubble.right").frame(minHeight: 44)
+                        }
+                        Button { revisiting = true } label: {
+                            Label("Revisit three passages", systemImage: "arrow.counterclockwise").frame(minHeight: 44)
+                        }
+                    }
                 }
+                if !words.isEmpty {
+                    let hits: [(book: Book, note: ReadingNote)] = books.flatMap { entry -> [(book: Book, note: ReadingNote)] in
+                        entry.notes.filter { note in
+                            note.text.localizedCaseInsensitiveContains(words)
+                                || (note.note?.localizedCaseInsensitiveContains(words) ?? false)
+                                || entry.book.title.localizedCaseInsensitiveContains(words)
+                        }.map { (book: entry.book, note: $0) }
+                    }
+                    if hits.isEmpty {
+                        Text("No notes match “\(words)”.").foregroundStyle(Theme.secondary)
+                    }
+                    ForEach(hits, id: \.note.id) { hit in
+                        Button { open = OpenBook(id: hit.book.id) } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(hit.note.text).font(.system(.body, design: .serif)).foregroundStyle(Theme.ink).lineLimit(4)
+                                if let own = hit.note.note, !own.isEmpty {
+                                    Text(own).font(.subheadline).foregroundStyle(Theme.ink).lineLimit(2)
+                                }
+                                Text(hit.book.title).font(.caption).foregroundStyle(Theme.secondary)
+                            }
+                            .padding(.vertical, 4)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } else {
                 ForEach(books, id: \.book.id) { entry in
                     Button { open = OpenBook(id: entry.book.id) } label: {
                         VStack(alignment: .leading, spacing: 6) {
@@ -133,12 +174,15 @@ struct AllNotesView: View {
                     .buttonStyle(.plain)
                     .accessibilityHint("Opens this book's notes.")
                 }
+                }
             }
+            .searchable(text: $query, prompt: "Search your notes")
             .scrollContentBackground(.hidden)
             .background(Theme.ground)
             .navigationTitle("Notes")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $open) { NotesView(bookID: $0.id) }
+            .sheet(isPresented: $revisiting) { RevisitView() }
         }
     }
 }

@@ -29,7 +29,7 @@ struct GoogleVoicesView: View {
                     .disabled(keyText.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             } header: { Text("Key") } footer: {
-                Text("Kept in this iPhone's Keychain only. Grok can set up the Google Cloud account, the Text-to-Speech API and a key limited to Tolstoy.")
+                Text("Kept in this iPhone's Keychain only.")
             }
 
             Section {

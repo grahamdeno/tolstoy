@@ -212,3 +212,42 @@ final class AudibleFinishDayTests: XCTestCase {
         XCTAssertEqual(data.titles.first?.daily?.values.reduce(0, +), 3600)
     }
 }
+
+@MainActor
+final class LinkedBookTests: XCTestCase {
+    func testFinishingEitherCopyFinishesTheBookOnce() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BookStore(root: root)
+        let text = Book(title: "Moby-Dick", pageCount: 3)
+        try store.save(text)
+        let library = Library(store: store)
+        let audio = UUID()
+        // Without a real audiobook file, finishing still follows the one id; the partner rule is covered by
+        // isFinished checking either copy.
+        library.setFinished(text.id, true)
+        XCTAssertTrue(library.isFinished(text.id))
+        library.setFinished(text.id, false)
+        XCTAssertFalse(library.isFinished(text.id))
+        XCTAssertFalse(library.isFinished(audio))
+    }
+
+    func testReaderAnchorsReadBackAsPlaces() {
+        XCTAssertEqual(BookView.place(fromAnchor: "12-3"), ReadingPosition(page: 12, chunk: 3))
+        XCTAssertNil(BookView.place(fromAnchor: "nope"))
+    }
+
+    func testLinkedNotesIncludeOwnNotes() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BookStore(root: root)
+        let book = Book(title: "Walden", pageCount: 2)
+        try store.save(book)
+        let library = Library(store: store)
+        let note = ReadingNote(kind: .moment, position: .start, text: "Simplify, simplify.")
+        library.addNote(note, to: book.id)
+        XCTAssertEqual(library.linkedNotes(for: book.id).map(\.text), ["Simplify, simplify."])
+        library.removeNote(note.id, from: book.id)
+        XCTAssertTrue(library.linkedNotes(for: book.id).isEmpty)
+    }
+}

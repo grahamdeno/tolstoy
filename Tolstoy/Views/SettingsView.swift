@@ -607,7 +607,7 @@ extension SettingsView {
             } header: {
                 Text("New scans")
             } footer: {
-                Text("New scanned PDFs are read on your iPhone, free and private, so you can start straight away. Claude is offered on the book's page for old or hard-to-read pages. A PDF paired with an audiobook is read as the narrator gets there.")
+                Text("New scanned PDFs are read on your iPhone, free and private, so you can start straight away. Claude is offered on the book's page for old or hard-to-read pages. A PDF linked with an audiobook is read as the narrator gets there.")
             }
                 Section {
                     Toggle("Send to Anthropic", isOn: Binding(

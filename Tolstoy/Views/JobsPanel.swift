@@ -52,7 +52,8 @@ struct JobsPanel: View {
                 line(title: book.title, detail: "Converting with Claude · \(book.convertedCount) of \(book.pageCount) pages"
                      + (conversion.waiting.isEmpty ? "" : " · \(conversion.waiting.count) waiting"),
                      systemImage: "text.viewfinder",
-                     fraction: book.pageCount > 0 ? Double(book.convertedCount) / Double(book.pageCount) : nil) {
+                     fraction: book.pageCount > 0 ? Double(book.convertedCount) / Double(book.pageCount) : nil,
+                     stopLabel: "Pause") {
                     conversion.stop()
                 }
             }
@@ -80,7 +81,7 @@ struct JobsPanel: View {
     }
 
     private func line(title: String, detail: String, systemImage: String, fraction: Double?,
-                      stop: (() -> Void)?) -> some View {
+                      stopLabel: String = "Stop", stop: (() -> Void)?) -> some View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: systemImage)
                 .font(.body.weight(.semibold))
@@ -94,10 +95,10 @@ struct JobsPanel: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let stop {
-                Button("Stop", action: stop)
+                Button(stopLabel, action: stop)
                     .font(.subheadline.weight(.semibold))
                     .frame(minHeight: 44)
-                    .accessibilityLabel("Stop \(title)")
+                    .accessibilityLabel("\(stopLabel) \(title)")
             }
         }
         .accessibilityElement(children: .contain)

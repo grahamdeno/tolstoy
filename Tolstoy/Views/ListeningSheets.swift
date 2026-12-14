@@ -199,6 +199,25 @@ struct VoiceSheet: View {
                             .foregroundStyle(Theme.ink)
                     }
                 }
+                // Google voices, in the same place as the iPhone's (0.54.0). Shown once a Google key is set.
+                if Keychain.readGoogleKey() != nil {
+                    Section {
+                        Picker("Google voice", selection: Binding(
+                            get: { settings.cloudVoiceName },
+                            set: { settings.cloudVoiceName = $0; if $0 != nil { CloudSpeechWorker.shared.kick() } }
+                        )) {
+                            Text("Off: this iPhone's voice").tag(String?.none)
+                            ForEach(GoogleVoice.voices) { voice in
+                                Text("\(voice.label), \(voice.accent)").tag(Optional(voice.name))
+                            }
+                        }
+                        .frame(minHeight: 44)
+                    } header: { Text("Google") } footer: {
+                        Text(settings.cloudVoiceName == nil
+                             ? "Off. The iPhone voice below reads."
+                             : "On. The Google voice reads, and the iPhone voice below fills in when it can't.")
+                    }
+                }
                 Section {
                     ForEach(voices, id: \.identifier) { voice in
                         Button {

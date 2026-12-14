@@ -595,7 +595,7 @@ struct PlayerView: View {
                     }
                 }
                 Button("Listen log", systemImage: "clock.arrow.circlepath") { sheet = .log }
-                Button("Details", systemImage: "info.circle") { sheet = .details }
+                Button("About this book", systemImage: "info.circle") { sheet = .details }
             } label: {
                 VStack(spacing: 4) {
                     Image(systemName: "ellipsis.circle").font(.title3)

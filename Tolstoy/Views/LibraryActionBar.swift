@@ -33,6 +33,7 @@ struct LibraryActionBar: View {
         var findFree: () -> Void
         var sort: () -> Void
         var tidy: () -> Void
+        var resortAll: () -> Void
         var findCovers: () -> Void
         var tidyTitles: () -> Void
         var newShelf: () -> Void
@@ -132,8 +133,11 @@ struct LibraryActionBar: View {
                 Circle_(title: sorting ? "Sorting…" : "Sort onto shelves", systemImage: "sparkles",
                       hint: "Claude suggests a shelf for each book that isn't on one. You accept or decline each shelf.",
                       run: actions.sort, disabled: sorting),
-                Circle_(title: "Check duplicates", systemImage: "checklist",
-                      hint: "Finds duplicate copies, or re-sorts every book.", run: actions.tidy, disabled: sorting),
+                Circle_(title: "Find duplicates", systemImage: "square.on.square",
+                      hint: "Finds duplicate copies on your iPhone.", run: actions.tidy),
+                Circle_(title: "Re-sort every book", systemImage: "arrow.triangle.2.circlepath",
+                      hint: "Claude checks every book's shelf and suggests moves. Sends titles and short openings to Anthropic.",
+                      run: actions.resortAll, disabled: sorting),
                 Circle_(title: checkingCovers ? "Checking…" : "Find missing covers", systemImage: "photo.on.rectangle",
                       hint: "Finds a cover for books that have none.", run: actions.findCovers, disabled: checkingCovers),
                 Circle_(title: "Tidy titles", systemImage: "character.cursor.ibeam",

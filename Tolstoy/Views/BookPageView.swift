@@ -95,22 +95,7 @@ struct BookPageView: View {
                         BoundView(bookID: bookID)
                     }
 
-                    if !book.isFullyConverted || conversion.isConverting(bookID) {
-                        conversionCard(book)
-                    }
-                    if !library.onPhone(for: bookID).read.isEmpty, !conversion.isConverting(bookID) {
-                        onPhoneCard(book)
-                    }
-                    if !library.isEPUB(bookID) {
-                        Button { findingEdition = true } label: {
-                            Label(library.isAudio(bookID) ? "Find a free ebook of this" : "Find a free edition", systemImage: "magnifyingglass")
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        }
-                        .tint(Theme.ink)
-                        .accessibilityHint("Searches Project Gutenberg and LibriVox for a free public-domain ebook or audiobook.")
-                    }
-
+                    // Listen and Read first (0.54.0); conversion and getting other copies come after.
                     if book.convertedCount > 0 {
                         progress(book, position: position, bookLeft: times.bookLeft)
                         actions(book, position: position)
@@ -118,6 +103,25 @@ struct BookPageView: View {
                         if showWidgetTip {
                             OneTimeTip(tip: .widget)
                         }
+                    }
+
+                    if !book.isFullyConverted || conversion.isConverting(bookID) {
+                        conversionCard(book)
+                    }
+                    // Only when some pages were hard to read on the iPhone: that's when Claude helps.
+                    if !library.onPhone(for: bookID).unsure.isEmpty, !conversion.isConverting(bookID) {
+                        onPhoneCard(book)
+                    }
+                    // The copy this book is missing, if any: one search, free first (0.54.0).
+                    if !library.isPaperOnly(bookID), library.partner(of: bookID) == nil {
+                        Button { findingEdition = true } label: {
+                            Label(library.isAudio(bookID) ? "Get the ebook" : "Get the audiobook",
+                                  systemImage: library.isAudio(bookID) ? "book" : "headphones")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                        .tint(Theme.ink)
+                        .accessibilityHint("Searches Project Gutenberg and LibriVox for a free public-domain copy, and links it to this book.")
                     }
 
                     if !isAudio {

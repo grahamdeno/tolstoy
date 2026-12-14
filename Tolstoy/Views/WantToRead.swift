@@ -270,7 +270,7 @@ struct ShelfOrderView: View {
                     }
                     .onMove { library.moveShelf(fromOffsets: $0, toOffset: $1) }
                 } footer: {
-                    Text("Drag a shelf by its handle. Shelves show on the home screen in this order, below Books and Documents.")
+                    Text("Drag a shelf by its handle. Shelves show in the Library in this order, below Books and Documents.")
                 }
             }
             .environment(\.editMode, .constant(.active))

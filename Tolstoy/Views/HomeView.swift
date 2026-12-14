@@ -7,6 +7,10 @@ import AVFoundation
 struct HomeView: View {
     /// Opens the You tab (This week's details).
     var openYou: () -> Void = {}
+    /// Opens the Library tab (shelf suggestions are reviewed there).
+    var openLibrary: () -> Void = {}
+    /// Opens the full player for the book that's loaded.
+    var openPlayer: (UUID) -> Void = { _ in }
 
     @Environment(Library.self) private var library
     @Environment(SpeechPlayer.self) private var player
@@ -27,7 +31,9 @@ struct HomeView: View {
     @State private var goLibraryChat = false
     @State private var goShort = false
     @State private var goEditions = false
+    @State private var goMissing = false
     @State private var tidying = false
+    @State private var showingJobs = false
 
     struct LastChat: Identifiable {
         let id = UUID()
@@ -52,7 +58,13 @@ struct HomeView: View {
                         keepGoing(book).padding(.horizontal, 16)
                     } else if library.books.isEmpty {
                         header("Start", "plus")
-                        Text("Add a book from the Library tab to begin.").foregroundStyle(Theme.secondary).padding(.horizontal, 20)
+                        Button { openLibrary() } label: {
+                            Label("Add your first book", systemImage: "doc.badge.plus").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.tolstoyPrimary)
+                        .padding(.horizontal, 16)
+                        Text("PDFs, EPUBs, audiobooks or books on paper, from the Library.")
+                            .font(.footnote).foregroundStyle(Theme.secondary).padding(.horizontal, 20).padding(.top, 6)
                     }
                     header("Talk", "bubble.left.and.bubble.right")
                     talk.padding(.horizontal, 16)
@@ -77,10 +89,22 @@ struct HomeView: View {
                 case .reader(let id): BookView(bookID: id, onDeleted: { path = [] })
                 }
             }
-            .navigationDestination(isPresented: $goTalk) { TalkView(embedded: true).claudeAccessGate() }
+            .navigationDestination(isPresented: $goTalk) { TalkView(embedded: true, preselect: current?.id).claudeAccessGate() }
             .navigationDestination(isPresented: $goShort) { ShortReadsView() }
             .navigationDestination(isPresented: $goEditions) { EditionsView().claudeAccessGate() }
+            .navigationDestination(isPresented: $goMissing) { MissingAudiobooksView().claudeAccessGate() }
+            .onChange(of: goMissing) { _, open in if !open { Task { await lookForWork() } } }
             .sheet(isPresented: $tidying) { TidyTitlesSheet() }
+            .sheet(isPresented: $showingJobs) {
+                NavigationStack {
+                    ScrollView { JobsPanel().padding(16) }
+                        .background(Theme.ground)
+                        .navigationTitle("In progress")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingJobs = false } } }
+                }
+                .presentationDetents([.medium, .large])
+            }
             .sheet(item: $chatOpen, onDismiss: { loadChat() }) { c in
                 if let id = c.bookID {
                     ChatView(bookID: id, position: nil, quotedPassage: nil, initialPersona: c.persona).claudeAccessGate()
@@ -124,7 +148,10 @@ struct HomeView: View {
                 Label("\(name) connected", systemImage: route.isCar ? "car" : "headphones")
                     .font(.subheadline).foregroundStyle(Theme.accent)
             }
-            NavigationLink(value: LibraryRoute.book(book.id)) {
+            Button {
+                // The book that's loaded opens its player; otherwise its page.
+                if let loaded = player.bookID, player.isListening(to: book.id) { openPlayer(loaded) } else { path = [.book(book.id)] }
+            } label: {
                 HStack(spacing: 14) {
                     BookCover(title: book.title, pdfURL: library.pdfURL(for: book.id), width: 66).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
@@ -308,12 +335,10 @@ struct HomeView: View {
 
     private func timeChips(_ book: Book) -> some View {
         HStack(spacing: 8) {
-            chip("15 min", "a chapter") { listen(book, minutes: 15) }
+            chip("15 min", "then stops") { listen(book, minutes: 15) }
                 .accessibilityHint("Listens for 15 minutes, then stops")
-            chip("45 min", "a short read") { goShort = true }
-                .accessibilityHint("Shows your books with the least time left")
-            chip("A drive", "keeps playing") { listen(book) }
-                .accessibilityHint("Listens with no timer; everything plays from your iPhone")
+            chip("Something short", "least time left") { goShort = true }
+                .accessibilityHint("Shows your unfinished books with the least time left")
         }
     }
 
@@ -339,10 +364,8 @@ struct HomeView: View {
             header("Needs you", "hand.point.up.left")
             VStack(spacing: 0) {
                 if !linkable.isEmpty {
-                    needRow("link", "\(Plural.count(linkable.count, "audiobook", "audiobooks")) to link", "Link all") {
-                        for pair in linkable { _ = library.link(pair.text, pair.audio) }
-                        linkable = []
-                        Haptics.success()
+                    needRow("link", "\(Plural.count(linkable.count, "audiobook", "audiobooks")) to link", "Review") {
+                        goMissing = true
                     }
                 }
                 if unsolvedEditions > 0 {
@@ -357,7 +380,7 @@ struct HomeView: View {
                 }
                 if shelves > 0 {
                     needRow("sparkles", "\(Plural.count(shelves, "suggested shelf", "suggested shelves"))", "Review") {
-                        path = [.collection(.all)]
+                        openLibrary()
                     }
                 }
             }
@@ -400,7 +423,15 @@ struct HomeView: View {
         let making = AudiobookMaker.shared.job
         let converting = conversion.activeBookID.flatMap { library.book(id: $0) }
         if !downloads.isEmpty || making != nil || converting != nil {
-            header("What's new", "sparkles")
+            HStack {
+                header("In progress", "arrow.down.circle")
+                Spacer()
+                Button("Manage") { showingJobs = true }
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 8)
+                    .frame(minHeight: 44)
+                    .accessibilityHint("Shows everything running, with Stop on each")
+            }
             VStack(spacing: 0) {
                 ForEach(downloads) { job in
                     switch job.state {
@@ -408,8 +439,8 @@ struct HomeView: View {
                         newRow("checkmark.circle", line, fraction: nil) { path = [.book(id)] }
                     case .failed(let why):
                         newRow("exclamationmark.circle", "\(job.title): \(why)", fraction: nil, run: nil)
-                    case .duplicate:
-                        newRow("questionmark.circle", "\(job.title): you already have it", fraction: nil) { path = [.collection(.all)] }
+                    case .duplicate(_, let existing):
+                        newRow("questionmark.circle", "\(job.title): you already have it", fraction: nil) { path = [.book(existing)] }
                     case .downloading, .adding:
                         newRow("arrow.down.circle", "\(job.title) downloading", fraction: job.fraction, run: nil)
                     }

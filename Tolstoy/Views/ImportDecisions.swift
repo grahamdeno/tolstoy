@@ -70,7 +70,7 @@ struct ImportDecisionsView: View {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(list.scan ? "Stop here" : "Skip the rest") { if list.scan { dismiss() } else { skipRest() } }
                             .accessibilityHint(list.scan ? "Keeps every remaining copy as it is."
-                                               : "Keeps what's already in your library and leaves the rest unpaired.")
+                                               : "Keeps what's already in your library and leaves the rest unlinked.")
                     }
                 }
             }
@@ -86,18 +86,18 @@ struct ImportDecisionsView: View {
                     BookCover(title: title, pdfURL: library.pdfURL(for: text), width: 110).accessibilityHidden(true)
                     BookCover(title: title, pdfURL: library.pdfURL(for: audio), width: 110).accessibilityHidden(true)
                 }
-                Text("Pair \(title)?")
+                Text("Link \(title)?")
                     .font(.system(.title2, design: .serif).weight(.semibold))
                     .foregroundStyle(Theme.ink)
                     .multilineTextAlignment(.center)
-                Text("You have it as an audiobook and to read. Paired, they show as one book: listen to the narrator or read, and switching keeps your place by chapter.")
+                Text("You have it as an audiobook and to read. Linked, they show as one book: listen to the narrator or read, and switching keeps your place by chapter.")
                     .foregroundStyle(Theme.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 Button {
                     library.pair(audio: audio, text: text)
                     next()
-                } label: { Text("Pair them").frame(maxWidth: .infinity, minHeight: 44) }
+                } label: { Text("Link them").frame(maxWidth: .infinity, minHeight: 44) }
                     .buttonStyle(.tolstoyPrimary)
                 Button { next() } label: { Text("Keep them separate").frame(maxWidth: .infinity, minHeight: 44) }
                     .buttonStyle(.tolstoySecondary)
@@ -144,7 +144,7 @@ struct ImportDecisionsView: View {
         if let shelf = library.shelf(containing: bookID) { also.append("its place on \(shelf.name)") }
         if library.isWanted(bookID) { also.append("its place in your reading order") }
         if library.isFinished(bookID) { also.append("being marked finished") }
-        if library.partner(of: bookID) != nil { also.append("its pairing") }
+        if library.partner(of: bookID) != nil { also.append("its link to the other copy") }
         var alsoText: String = also.isEmpty ? "" : " It also loses " + join(also) + "."
         if let others = library.otherCopiesLine(deleting: bookID) { alsoText += " " + others }
         guard !parts.isEmpty else { return "Nothing you've added to it is lost. The file itself is deleted." + alsoText }
@@ -325,8 +325,8 @@ struct PairPickerView: View {
                     Text("Nothing matches “\(query)”.").foregroundStyle(Theme.secondary)
                 } else if choices.isEmpty {
                     Text(library.isAudio(bookID)
-                         ? "No unpaired ebooks or PDFs in your library."
-                         : "No unpaired audiobooks in your library. Add one with + on the home screen.")
+                         ? "No unlinked ebooks or PDFs in your library."
+                         : "No unlinked audiobooks in your library. Add one with the Add button in the Library.")
                         .foregroundStyle(Theme.secondary)
                 }
                 ForEach(choices) { other in
@@ -351,7 +351,7 @@ struct PairPickerView: View {
             .scrollContentBackground(.hidden)
             .background(SheetGround())
             .task { library.findAuthors() }
-            .navigationTitle(library.isAudio(bookID) ? "Pair with" : "Pair with an audiobook")
+            .navigationTitle(library.isAudio(bookID) ? "Link with" : "Link with an audiobook")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }

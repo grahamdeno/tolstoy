@@ -36,7 +36,7 @@ struct CheapCopySheet: View {
                     .buttonStyle(.tolstoyPrimary)
                     .disabled(searching)
                 } footer: {
-                    Text("Only copies without copy protection, which you can download and play in Tolstoy: public-domain recordings and DRM-free stores. Sends the title, author and what you're looking for to Anthropic; Claude then searches the web for them (a few cents). Results are links: check the price and the site before buying.")
+                    Text("Only copies without copy protection, which you can download and play in Tolstoy: public-domain recordings and stores that sell without copy protection. Sends the title, author and what you're looking for to Anthropic; Claude then searches the web for them (a few cents). Results are links: check the price and the site before buying.")
                 }
                 if let problem { Label(problem, systemImage: "exclamationmark.circle").foregroundStyle(Theme.warning) }
                 if searched, offers.isEmpty, problem == nil, !searching {
