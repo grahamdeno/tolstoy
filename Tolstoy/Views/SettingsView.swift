@@ -199,6 +199,11 @@ struct SettingsView: View {
 
     private func previewVoice() {
         previewSynth.stopSpeaking(at: .immediate)
+        // Spoken audio plays even with the ring switch on silent, like the player; without this the sample
+        // could be silent (or held by another app's audio session) and the button seemed to do nothing.
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+        try? session.setActive(true)
         let utterance = AVSpeechUtterance(string: "This is how your books will sound.")
         utterance.rate = settings.speechRate
         if let id = settings.voiceIdentifier {
@@ -275,6 +280,8 @@ enum VoiceList {
 
     static func label(for voice: AVSpeechSynthesisVoice) -> String {
         if voice.voiceTraits.contains(.isPersonalVoice) { return "\(voice.name) (Personal Voice)" }
+        // Newer iOS puts the quality in the name already ("Ava (Premium)"); don't add it twice.
+        if voice.name.contains("(") { return voice.name }
         switch voice.quality {
         case .premium: return "\(voice.name) (Premium)"
         case .enhanced: return "\(voice.name) (Enhanced)"
