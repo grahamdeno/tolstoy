@@ -70,3 +70,15 @@ Rich and carefully written; resuming is one tap from Home. Two main weaknesses:
 ## Not verified from code alone
 
 Visual rendering (Matte, Liquid Glass, contrast, what's below the fold, largest text sizes); finding 4's Short reads tap; finding 2 on a device; CarPlay and widgets only skimmed; some views read only for labels and entry points.
+
+## Decisions (Graham, 2026-12-14)
+
+| Finding | Decision | Version |
+|---|---|---|
+| 21 Matte uneven | Fixed: no cover shadows, no frosted sheets or tips, book pages follow light or dark in Matte | 0.55.0 (19) |
+| 24 You too long | Fixed: one screen (This week, What to read next, You as a reader; rows for Your numbers, Insights, Settings); daily goal moved to Settings | 0.55.0 (19) |
+| 25 Batch scan | Fixed: Cancel asks before discarding; Not found rows can be added by title, ISBN kept | 0.55.0 (20) |
+| 26 Cost prompts | Fixed: price on every Claude button ("about 2¢", "a few cents"); whole-book conversion keeps the price check; chat cost line in Settings | 0.55.0 (20) |
+| 28 Mini player | Fixed: audiobook progress follows time played | 0.55.0 (20) |
+| 23 Unreachable code | Removed: player Rank sheet, old Story so far sheet, Now reading carousel, non-tab You and Settings paths. Kept: ranking screen and ribbon drag (reachable since 0.54) | 0.55.0 (20) |
+| Natural voices (Kokoro) | Keep. Evaluate again on 2027-01-14: is it used, now that Google voices exist? | — |

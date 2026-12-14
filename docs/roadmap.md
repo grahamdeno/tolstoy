@@ -544,6 +544,10 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - **Lens:** shelf, book and sentence as one surface at three depths, with a tappable depth rail and button paths for every level.
 - **Echoes:** passages in your own library that resemble the one you're in, using Apple's built-in sentence embeddings on the phone (checked to download nothing), shown only for strong matches.
 
+## Dated checks
+
+- **2027-01-14: Natural voices (Kokoro).** Graham kept it on 2026-12-14. Check whether it's still used now that Google voices exist; if not, propose removing it and the speech-swift dependency.
+
 ## Next version (not scoped)
 
 See open questions in `docs/product-plan.md`.
