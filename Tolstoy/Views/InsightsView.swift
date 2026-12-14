@@ -319,31 +319,42 @@ private struct ClockCard: View {
                 NotEnough(text: "Appears after a few hours of reading and listening.")
             } else {
                 Canvas { ctx, size in
-                    let c = CGPoint(x: size.width / 2, y: size.height / 2)
-                    let outer = min(size.width, size.height) / 2 - 18, inner = outer * 0.3
-                    let ring = (outer - inner) / 7
-                    for d in 0..<7 {
-                        for h in 0..<24 {
-                            let r0 = inner + CGFloat(d) * ring, r1 = r0 + ring - 1
-                            let a0 = Angle.degrees(Double(h) * 15 - 90), a1 = Angle.degrees(Double(h + 1) * 15 - 90 - 0.6)
-                            var p = Path()
-                            p.addArc(center: c, radius: r1, startAngle: a0, endAngle: a1, clockwise: false)
-                            p.addArc(center: c, radius: r0, startAngle: a1, endAngle: a0, clockwise: true)
-                            p.closeSubpath()
-                            let v = grid[d][h] / peak
-                            ctx.fill(p, with: .color(Ink.listen.opacity(0.06 + 0.9 * v)))
-                        }
-                    }
-                    for (h, label) in [(0, "12a"), (6, "6a"), (12, "12p"), (18, "6p")] {
-                        let a = Double(h) * 15 - 90
-                        let pt = CGPoint(x: c.x + (outer + 10) * cos(a * .pi / 180), y: c.y + (outer + 10) * sin(a * .pi / 180))
-                        ctx.draw(Text(label).font(.caption2).foregroundStyle(Theme.secondary), at: pt)
-                    }
-                    ctx.draw(Text(days.first ?? "Sun").font(.caption2).foregroundStyle(Theme.secondary), at: c)
+                    Self.draw(in: ctx, size: size, grid: grid, peak: peak, firstDay: days.first ?? "Sun")
                 }
                 .frame(height: 300)
             }
         }
+    }
+
+    private static func draw(in ctx: GraphicsContext, size: CGSize, grid: [[Double]], peak: Double, firstDay: String) {
+        let c = CGPoint(x: size.width / 2, y: size.height / 2)
+        let outer: CGFloat = min(size.width, size.height) / 2 - 18
+        let inner: CGFloat = outer * 0.3
+        let ring: CGFloat = (outer - inner) / 7
+        for d in 0..<7 {
+            for h in 0..<24 {
+                let r0: CGFloat = inner + CGFloat(d) * ring
+                let r1: CGFloat = r0 + ring - 1
+                let a0 = Angle.degrees(Double(h) * 15 - 90)
+                let a1 = Angle.degrees(Double(h + 1) * 15 - 90.6)
+                var p = Path()
+                p.addArc(center: c, radius: r1, startAngle: a0, endAngle: a1, clockwise: false)
+                p.addArc(center: c, radius: r0, startAngle: a1, endAngle: a0, clockwise: true)
+                p.closeSubpath()
+                let v: Double = grid[d][h] / peak
+                ctx.fill(p, with: .color(Ink.listen.opacity(0.06 + 0.9 * v)))
+            }
+        }
+        let labels: [(Int, String)] = [(0, "12a"), (6, "6a"), (12, "12p"), (18, "6p")]
+        for (h, label) in labels {
+            let radians: Double = (Double(h) * 15 - 90) * Double.pi / 180
+            let reach: CGFloat = outer + 10
+            let pt = CGPoint(x: c.x + reach * CGFloat(cos(radians)), y: c.y + reach * CGFloat(sin(radians)))
+            let text: Text = Text(label).font(.caption2).foregroundStyle(Theme.secondary)
+            ctx.draw(text, at: pt)
+        }
+        let centre: Text = Text(firstDay).font(.caption2).foregroundStyle(Theme.secondary)
+        ctx.draw(centre, at: c)
     }
 }
 
@@ -447,28 +458,42 @@ private struct IdeaMapCard: View {
                 let maxEcho = Double(visible.map(\.echoes).max() ?? 1)
                 let maxHL = Double(shown.map(\.highlights).max() ?? 1)
                 Canvas { ctx, size in
-                    let c = CGPoint(x: size.width / 2, y: size.height / 2)
-                    let radius = min(size.width, size.height) / 2 - 34
-                    var at: [String: CGPoint] = [:]
-                    for (i, n) in shown.enumerated() {
-                        let a = Double(i) / Double(shown.count) * 2 * .pi - .pi / 2
-                        at[n.name] = CGPoint(x: c.x + radius * cos(a), y: c.y + radius * sin(a))
-                    }
-                    for l in visible {
-                        guard let p = at[l.a], let q = at[l.b] else { continue }
-                        var path = Path(); path.move(to: p); path.addQuadCurve(to: q, control: c)
-                        ctx.stroke(path, with: .color(Ink.listen.opacity(0.25 + 0.5 * Double(l.echoes) / maxEcho)),
-                                   lineWidth: 1 + 5 * Double(l.echoes) / maxEcho)
-                    }
-                    for n in shown {
-                        guard let p = at[n.name] else { continue }
-                        let r = 6 + 8 * Double(n.highlights) / maxHL
-                        ctx.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)), with: .color(Ink.read))
-                        ctx.draw(Text(n.name).font(.caption2).foregroundStyle(Theme.ink), at: CGPoint(x: p.x, y: p.y + r + 9))
-                    }
+                    Self.draw(in: ctx, size: size, shown: shown, visible: visible, maxEcho: maxEcho, maxHL: maxHL)
                 }
                 .frame(height: 300)
             }
+        }
+    }
+
+    /// Drawn in its own function with explicit types, so the compiler checks it quickly.
+    private static func draw(in ctx: GraphicsContext, size: CGSize, shown: [Insights.IdeaNode], visible: [Insights.IdeaLink],
+                             maxEcho: Double, maxHL: Double) {
+        let c = CGPoint(x: size.width / 2, y: size.height / 2)
+        let radius: CGFloat = min(size.width, size.height) / 2 - 34
+        var at: [String: CGPoint] = [:]
+        let count = Double(max(1, shown.count))
+        for (i, n) in shown.enumerated() {
+            let angle: Double = Double(i) / count * 2 * Double.pi - Double.pi / 2
+            let x: CGFloat = c.x + radius * CGFloat(cos(angle))
+            let y: CGFloat = c.y + radius * CGFloat(sin(angle))
+            at[n.name] = CGPoint(x: x, y: y)
+        }
+        for l in visible {
+            guard let p = at[l.a], let q = at[l.b] else { continue }
+            var path = Path()
+            path.move(to: p)
+            path.addQuadCurve(to: q, control: c)
+            let share: Double = Double(l.echoes) / maxEcho
+            let colour: Color = Ink.listen.opacity(0.25 + 0.5 * share)
+            ctx.stroke(path, with: .color(colour), lineWidth: CGFloat(1 + 5 * share))
+        }
+        for n in shown {
+            guard let p = at[n.name] else { continue }
+            let r: CGFloat = CGFloat(6 + 8 * Double(n.highlights) / maxHL)
+            let dot = CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)
+            ctx.fill(Path(ellipseIn: dot), with: .color(Ink.read))
+            let label: Text = Text(n.name).font(.caption2).foregroundStyle(Theme.ink)
+            ctx.draw(label, at: CGPoint(x: p.x, y: p.y + r + 9))
         }
     }
 }
