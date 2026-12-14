@@ -60,7 +60,7 @@ final class CloudSpeechTests: XCTestCase {
             current: live
         )
         XCTAssertEqual(drop.map(\.bookID), [gone, finished, live])
-        XCTAssertEqual(drop.map { ($0.page, $0.chunk) }, [(0, 0), (0, 0), (0, 0)])
+        XCTAssertEqual(drop.map { "\($0.page)-\($0.chunk)" }, ["0-0", "0-0", "0-0"])
     }
 
     private func plan(_ id: UUID, opened: Date?, page: Int, passages: [(Int, Int, String)], finished: Bool = false) -> CloudBookPlan {
