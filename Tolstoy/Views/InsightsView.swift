@@ -177,7 +177,7 @@ private struct KanbanCard: View {
         let typical = Insights.median(cycle)
         InsightCard(title: "Your reading as a Kanban board",
                     caption: "Books waiting, in progress and finished, week by week. Below: days from first sitting to finish.",
-                    summary: "\(open) books in progress now." + (typical.map { " Typical time to finish: \(Int($0.rounded())) days." } ?? "")) {
+                    summary: kanbanSummary(open: open, typical: typical)) {
             if flow.isEmpty {
                 NotEnough(text: "Appears once you've added books.")
             } else {
@@ -206,6 +206,12 @@ private struct KanbanCard: View {
             }
         }
     }
+}
+
+private func kanbanSummary(open: Int, typical: Double?) -> String {
+    var text = "\(open) books in progress now."
+    if let typical { text += " Typical time to finish: \(Int(typical.rounded())) days." }
+    return text
 }
 
 private struct RiverCard: View {

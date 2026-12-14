@@ -54,7 +54,12 @@ enum PrintReading {
 
     private static func trigrams(_ w: [String]) -> Set<String> {
         guard w.count >= 3 else { return Set(w) }
-        return Set((0..<(w.count - 2)).map { w[$0] + " " + w[$0 + 1] + " " + w[$0 + 2] })
+        var out = Set<String>()
+        for i in 0..<(w.count - 2) {
+            let run: String = [w[i], w[i + 1], w[i + 2]].joined(separator: " ")
+            out.insert(run)
+        }
+        return out
     }
 
     /// The paragraph in `pages` that best matches the photographed text: shared runs of three words.
