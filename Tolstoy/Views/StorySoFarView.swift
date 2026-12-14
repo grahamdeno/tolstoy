@@ -164,23 +164,3 @@ private struct FlowNames: View {
         }
     }
 }
-
-struct StorySoFarSheet: View {
-    let bookID: UUID
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                StorySoFarCard(bookID: bookID, showsAllPeople: true)
-                    .padding(20)
-            }
-            .background(SheetGround())
-            .navigationTitle("Story so far")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
-        }
-    }
-}

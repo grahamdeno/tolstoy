@@ -7,9 +7,6 @@ import UniformTypeIdentifiers
 struct ReadingInsightsView: View {
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
-    @Environment(\.dismiss) private var dismiss
-    /// Shown as a tab: no Done.
-    var inTab = false
 
     var body: some View {
         let week = library.activity.week()
@@ -72,23 +69,16 @@ struct ReadingInsightsView: View {
                         YouRow(title: "Insights", detail: "Findings, flow, what's worth your time, connections",
                                systemImage: "sparkle.magnifyingglass")
                     }
-                    if inTab {
-                        NavigationLink { SettingsView(inTab: true, embedded: true) } label: {
-                            YouRow(title: "Settings", detail: "Appearance, voice, daily goal, backup, privacy",
-                                   systemImage: "gearshape")
-                        }
+                    NavigationLink { SettingsView() } label: {
+                        YouRow(title: "Settings", detail: "Appearance, voice, daily goal, backup, privacy",
+                               systemImage: "gearshape")
                     }
                 }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.ground)
-            .navigationTitle(inTab ? "You" : "Your reading")
-            .navigationBarTitleDisplayMode(inTab ? .large : .inline)
-            .toolbar {
-                if !inTab {
-                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-                }
-            }
+            .navigationTitle("You")
+            .navigationBarTitleDisplayMode(.large)
         }
     }
 

@@ -4,11 +4,7 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
-    @Environment(\.dismiss) private var dismiss
-    /// Shown as a tab: no Done.
-    var inTab = false
-    /// Pushed from Profile: no navigation stack of its own.
-    var embedded = false
+    // Pushed from You (0.55.0: the only way in), on You's own navigation stack.
 
     @State private var voices: [AVSpeechSynthesisVoice] = []
     @State private var personalVoiceStatus = AVSpeechSynthesizer.personalVoiceAuthorizationStatus
@@ -109,12 +105,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        // Inside Profile, Settings is pushed onto Profile's own navigation, so it has no stack of its own.
-        if embedded {
-            content
-        } else {
-            NavigationStack { content }
-        }
+        content
     }
 
     private var content: some View {
@@ -164,14 +155,6 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.ground, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-            .toolbar {
-                if !inTab {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }
-                            .disabled(backup.isRestoring)
-                    }
-                }
-            }
 
             .onAppear { voices = VoiceList.forPicker(selected: settings.voiceIdentifier) }
             .interactiveDismissDisabled(backup.isRestoring)

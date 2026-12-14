@@ -13,7 +13,7 @@ extension PlayerSheet {
     /// Short sheets open at half height, so the player still shows above them.
     private var isShort: Bool {
         switch self {
-        case .timer, .speed, .voice, .details, .log, .rank, .pair: return true
+        case .timer, .speed, .voice, .details, .log, .pair: return true
         default: return false
         }
     }
@@ -23,7 +23,6 @@ extension PlayerSheet {
         switch self {
         case .contents: ContentsSheet(bookID: bookID)
         case .notes: NotesView(bookID: bookID)
-        case .story: StorySoFarSheet(bookID: bookID)
         case .timer: ListeningSheet(focus: .timer)
         case .speed: ListeningSheet(focus: .speed)
         case .voice: VoiceSheet()
@@ -32,7 +31,6 @@ extension PlayerSheet {
         case .details: DetailsSheet(bookID: bookID)
         case .log: ListenLogSheet(bookID: bookID)
         case .find: FindInBookSheet(bookID: bookID)
-        case .rank: WantRankView(bookID: bookID)
         case .pair: PairPickerView(bookID: bookID)
         case .cover: CoverPickerSheet(bookIDs: [bookID])
         case .copies: CheapCopySheet(bookID: bookID)

@@ -36,7 +36,7 @@ struct RootTabs: View {
             }
             // Your reading, with Settings one tap away at the top right.
             Tab("You", systemImage: "person.crop.circle", value: Place.profile) {
-                ReadingInsightsView(inTab: true).safeAreaInset(edge: .bottom) { miniPlayer }.claudeAccessGate()
+                ReadingInsightsView().safeAreaInset(edge: .bottom) { miniPlayer }.claudeAccessGate()
             }
         }
         .tint(Theme.accent)
