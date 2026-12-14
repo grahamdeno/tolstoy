@@ -27,7 +27,7 @@ struct CollectionView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var dialogs = LibraryDialogState()
-    @State private var showImporter = false
+    @Environment(FilePicker.self) private var filePicker
     @State private var importNotice: ImportNotice?
     @State private var addingToShelf = false
     @State private var openedBookID: UUID?
@@ -39,6 +39,25 @@ struct CollectionView: View {
     private var shelfID: UUID? {
         if case .shelf(let id) = filter { return id }
         return nil
+    }
+
+    private func addBooks() {
+        filePicker.pick(ImportRunner.contentTypes, multiple: true) { result in
+            Task { @MainActor in
+                let outcome = await ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
+                for book in outcome.added {
+                    switch filter {
+                    case .shelf(let id): library.move(bookID: book.id, toShelf: id)
+                    case .kind(let kind): library.setKind(kind, for: book.id)
+                    case .all, .mostWanted, .finished: break
+                    }
+                }
+                if outcome.added.count == 1, outcome.decisions.isEmpty, let only = outcome.added.first { openedBookID = only.id }
+                shelfSuggestions.suggest(for: outcome.added.map(\.id))
+                importNotice = outcome.notice
+                askToConvert(outcome)
+            }
+        }
     }
 
     var body: some View {
@@ -74,7 +93,7 @@ struct CollectionView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Add PDFs or EPUBs", systemImage: "doc.badge.plus") { showImporter = true }
+                    Button("Add PDFs or EPUBs", systemImage: "doc.badge.plus") { addBooks() }
                     if shelfID != nil {
                         Button("Add books to this shelf", systemImage: "books.vertical") { addingToShelf = true }
                         Divider()
@@ -92,22 +111,6 @@ struct CollectionView: View {
                     Image(systemName: "plus")
                 }
                 .accessibilityLabel("Add")
-            }
-        }
-        .fileImporter(isPresented: $showImporter, allowedContentTypes: ImportRunner.contentTypes, allowsMultipleSelection: true) { result in
-            Task { @MainActor in
-                let outcome = await ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
-                for book in outcome.added {
-                    switch filter {
-                    case .shelf(let id): library.move(bookID: book.id, toShelf: id)
-                    case .kind(let kind): library.setKind(kind, for: book.id)
-                    case .all, .mostWanted, .finished: break
-                    }
-                }
-                if outcome.added.count == 1, outcome.decisions.isEmpty, let only = outcome.added.first { openedBookID = only.id }
-                shelfSuggestions.suggest(for: outcome.added.map(\.id))
-                importNotice = outcome.notice
-                askToConvert(outcome)
             }
         }
         .sheet(isPresented: $addingToShelf) {
@@ -137,7 +140,7 @@ struct CollectionView: View {
                     .buttonStyle(.tolstoyPrimary)
                     .frame(maxWidth: 280)
             } else {
-                Button("Add books") { showImporter = true }
+                Button("Add books") { addBooks() }
                     .buttonStyle(.tolstoyPrimary)
                     .frame(maxWidth: 280)
             }

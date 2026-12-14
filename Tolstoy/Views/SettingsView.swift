@@ -7,6 +7,8 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     /// Shown as a tab: no Done.
     var inTab = false
+    /// Pushed from Profile: no navigation stack of its own.
+    var embedded = false
 
     @State private var voices: [AVSpeechSynthesisVoice] = []
     @State private var personalVoiceStatus = AVSpeechSynthesizer.personalVoiceAuthorizationStatus
@@ -19,6 +21,7 @@ struct SettingsView: View {
     @Environment(Library.self) private var library
     @Environment(SpeechPlayer.self) private var player
     @State private var pickingFolder = false
+    @Environment(FilePicker.self) var filePicker
     @State private var pickPurpose: FolderPick = .backup
     @State private var foundBackup: FoundBackup?
 
@@ -106,7 +109,15 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        // Inside Profile, Settings is pushed onto Profile's own navigation, so it has no stack of its own.
+        if embedded {
+            content
+        } else {
+            NavigationStack { content }
+        }
+    }
+
+    private var content: some View {
             Form {
                 Section {
                     page("Appearance", systemImage: "textformat", tint: 0x55588F, summary: appearanceSummary) { appearancePage }
@@ -152,7 +163,6 @@ struct SettingsView: View {
 
             .onAppear { voices = VoiceList.forPicker(selected: settings.voiceIdentifier) }
             .interactiveDismissDisabled(backup.isRestoring)
-        }
     }
 
     private var readingSummary: String {
@@ -285,7 +295,10 @@ extension SettingsView {
     @MainActor
     func attachBackupDialogs<Content: View>(to content: Content) -> some View {
         content
-        .fileImporter(isPresented: $pickingFolder, allowedContentTypes: [.folder]) { result in
+        .onChange(of: pickingFolder) { _, now in
+            guard now else { return }
+            pickingFolder = false
+            filePicker.pickOne([.folder]) { result in
             guard case .success(let folder) = result else { return }
             switch pickPurpose {
             case .backup:
@@ -301,6 +314,7 @@ extension SettingsView {
                     restoreMessage = Backup.BackupError.notABackup.localizedDescription
                 }
             }
+        }
         }
         .alert(
             "This folder already has a backup",

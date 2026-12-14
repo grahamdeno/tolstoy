@@ -116,10 +116,19 @@ struct ReadingInsightsView: View {
                     Text("A card with the books you finished and your time with them. Nothing is shared unless you send it.")
                 }
             }
-            .navigationTitle("Your reading")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(inTab ? "Profile" : "Your reading")
+            .navigationBarTitleDisplayMode(inTab ? .large : .inline)
             .toolbar {
-                if !inTab { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                if inTab {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        NavigationLink { SettingsView(inTab: true, embedded: true) } label: {
+                            Image(systemName: "gearshape").frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityLabel("Settings")
+                    }
+                } else {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                }
             }
         }
     }

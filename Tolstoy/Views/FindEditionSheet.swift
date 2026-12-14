@@ -20,6 +20,8 @@ struct FindEditionSheet: View {
 
     enum Show: String, CaseIterable { case all = "All", ebooks = "Ebooks", audiobooks = "Audiobooks" }
     @State private var added: String?
+    /// A download that matches a book already here: the reader picks which to keep.
+    @State private var duplicate: (new: UUID, existing: UUID)?
 
     var body: some View {
         NavigationStack {
@@ -41,6 +43,25 @@ struct FindEditionSheet: View {
                 if searching { HStack { ProgressView(); Text("Searching…") } }
                 if let problem { Label(problem, systemImage: "exclamationmark.circle").foregroundStyle(Theme.warning) }
                 if let added { Label(added, systemImage: "checkmark.circle").foregroundStyle(Theme.ink) }
+                if let pair = duplicate {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("You already have \(library.book(id: pair.existing)?.title ?? "this book").")
+                            .font(.headline).foregroundStyle(Theme.ink)
+                        HStack(spacing: 10) {
+                            Button("Remove the new copy") {
+                                library.delete(bookID: pair.new)
+                                duplicate = nil
+                                added = "Kept the copy you already had."
+                            }
+                            .buttonStyle(.tolstoyPrimary)
+                            Button("Keep both") {
+                                duplicate = nil
+                                added = "Kept both copies."
+                            }
+                            .buttonStyle(.tolstoySecondary)
+                        }
+                    }
+                }
 
                 if !results.isEmpty {
                     Picker("Show", selection: $show) {
@@ -111,7 +132,7 @@ struct FindEditionSheet: View {
     private func search() {
         let words = query.trimmingCharacters(in: .whitespaces)
         guard !words.isEmpty, !searching else { return }
-        searching = true; problem = nil; added = nil
+        searching = true; problem = nil; added = nil; duplicate = nil
         Task {
             async let pg = try? BookFinder.gutenberg(words)
             async let lv = try? BookFinder.librivox(words)
@@ -124,7 +145,7 @@ struct FindEditionSheet: View {
     }
 
     private func add(_ found: BookFinder.Found) {
-        downloading = found.id; progress = 0; sizeLine = ""; problem = nil; added = nil
+        downloading = found.id; progress = 0; sizeLine = ""; problem = nil; added = nil; duplicate = nil
         job = Task {
             do {
                 let file = try await BookFinder.download(found) { done, total in
@@ -138,8 +159,7 @@ struct FindEditionSheet: View {
                 if Task.isCancelled { BookFinder.removeDownload(file); throw CancellationError() }
                 let result = try await library.addFoundEdition(at: file, for: bookID)
                 if let existing = result.duplicateOf {
-                    let name = library.book(id: existing)?.title ?? "another book"
-                    added = "Added, but it looks like \(name), already in your library. You can delete whichever copy you don't want."
+                    duplicate = (result.book.id, existing)
                 } else {
                     added = bookID.map { library.partner(of: $0) == result.book.id } == true ? "Added and paired with this book." : "Added to your library."
                 }

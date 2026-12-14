@@ -10,6 +10,19 @@ struct LibraryView: View {
 
     /// One question for the new scanned items, with pages and price. Asked only when a key is already saved;
     /// otherwise each item's page offers to set one up. Skipped when there's an import problem to read first.
+    private func addBooks() {
+        filePicker.pick(ImportRunner.contentTypes, multiple: true) { result in
+            Task { @MainActor in
+                    let outcome = await ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
+                    shelfSuggestions.suggest(for: outcome.added.map(\.id))
+                    // One item opens straight away; several stay on the library so you can see them all.
+                    if outcome.added.count == 1, outcome.decisions.isEmpty, let only = outcome.added.first { path.append(.book(only.id)) }
+                    importNotice = outcome.notice
+                    askToConvert(outcome)
+                }
+        }
+    }
+
     private func askToConvert(_ outcome: ImportRunner.Outcome) {
         let ids = ImportRunner.needsConverting(outcome, library: library)
         if !outcome.decisions.isEmpty {
@@ -31,7 +44,7 @@ struct LibraryView: View {
     @Environment(OnDeviceQueue.self) private var onDevice
     @Environment(ShelfSuggestionQueue.self) private var shelfSuggestions
 
-    @State private var showImporter = false
+    @Environment(FilePicker.self) private var filePicker
     @State private var importNotice: ImportNotice?
     @State private var query = ""
     @Namespace private var coverZoom
@@ -46,10 +59,15 @@ struct LibraryView: View {
     /// Lens has its own tab now; the library is always the library.
     private var lensShowing: Bool { false }
     @State private var findingFree = false
-    @State private var findingCovers = false
     @State private var askTidy = false
     @State private var noDuplicates = false
-    @State private var coverQueue: [UUID] = []
+    /// The books to find covers for, taken when the menu item is tapped. Opening the sheet from this value
+    /// (not a separate flag) means the sheet always gets the list just made, never an older empty one.
+    @State private var coverQueue: CoverQueue?
+    @State private var checkingCovers = false
+    @State private var exportingList = false
+    @State private var bookList: BookListFile?
+    struct CoverQueue: Identifiable { let id = UUID(); let bookIDs: [UUID] }
     /// A book to open, from a widget link handled by the tabs.
     @Binding var opening: UUID?
     @State private var dialogs = LibraryDialogState()
@@ -89,28 +107,31 @@ struct LibraryView: View {
                     // On an empty library the center "Add a PDF" button is the only way in.
                     if Self.showsToolbarAdd(bookCount: library.shelfBooks.count) {
                         Menu {
-                            Button("Add PDFs, EPUBs or audiobooks", systemImage: "doc.badge.plus") { showImporter = true }
+                            Button("Add PDFs, EPUBs or audiobooks", systemImage: "doc.badge.plus") { addBooks() }
                             Button("New shelf", systemImage: "books.vertical") { startNewShelf() }
                             Button("Find a free book", systemImage: "magnifyingglass") { findingFree = true }
                             Button("Find missing covers", systemImage: "photo.on.rectangle") {
-                                coverQueue = library.booksLackingCovers.map(\.id)   // taken once, so keeping one skips none
-                                findingCovers = true
+                                // Taken once, so keeping one skips none.
+                                checkingCovers = true
+                                Task {
+                                    coverQueue = CoverQueue(bookIDs: await library.findBooksLackingCovers())
+                                    checkingCovers = false
+                                }
                             }
+                            .disabled(checkingCovers)
+                            Button("Export book list", systemImage: "list.bullet.rectangle") {
+                                exportingList = true
+                                Task {
+                                    bookList = BookListFile(text: await library.bookListText())
+                                    exportingList = false
+                                }
+                            }
+                            .disabled(exportingList)
                         } label: {
                             Image(systemName: "plus")
                         }
                         .accessibilityLabel("Add")
                     }
-                }
-            }
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: ImportRunner.contentTypes, allowsMultipleSelection: true) { result in
-                Task { @MainActor in
-                    let outcome = await ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
-                    shelfSuggestions.suggest(for: outcome.added.map(\.id))
-                    // One item opens straight away; several stay on the library so you can see them all.
-                    if outcome.added.count == 1, outcome.decisions.isEmpty, let only = outcome.added.first { path.append(.book(only.id)) }
-                    importNotice = outcome.notice
-                    askToConvert(outcome)
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -126,7 +147,7 @@ struct LibraryView: View {
                 FirstPageView(addBook: {
                     Task { @MainActor in
                         try? await Task.sleep(nanoseconds: 500_000_000)
-                        showImporter = true
+                        addBooks()
                     }
                 })
             }
@@ -158,7 +179,20 @@ struct LibraryView: View {
                 Text("Finding duplicates happens on your iPhone. Re-sorting sends the titles and short openings of up to 200 books to Anthropic (a few cents), and suggests only moves; you accept or decline each shelf.")
             }
             .alert("No duplicates found", isPresented: $noDuplicates) { Button("OK", role: .cancel) {} }
-            .sheet(isPresented: $findingCovers) { CoverPickerSheet(bookIDs: coverQueue) }
+            .sheet(item: $coverQueue) { CoverPickerSheet(bookIDs: $0.bookIDs) }
+            .sheet(item: $bookList) { BookListSheet(file: $0) }
+            .overlay(alignment: .top) {
+                if checkingCovers || exportingList {
+                    HStack(spacing: 8) { ProgressView(); Text(exportingList ? "Making the list…" : "Checking covers…") }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(Theme.surface, in: Capsule())
+                        .padding(.top, 8)
+                        .accessibilityElement(children: .combine)
+                        .onAppear { UIAccessibility.post(notification: .announcement, argument: exportingList ? "Making the list" : "Checking covers") }
+                }
+            }
             .importNoticeAlert($importNotice)
             .libraryDialogs($dialogs)
         }
@@ -326,7 +360,7 @@ struct LibraryView: View {
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Add a book") { showImporter = true }
+            Button("Add a book") { addBooks() }
                 .buttonStyle(.tolstoyPrimary)
                 .frame(maxWidth: 280)
                 .padding(.top, 4)

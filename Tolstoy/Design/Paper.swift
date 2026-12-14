@@ -63,10 +63,12 @@ enum Paper {
 }
 
 /// The fine paper grain, laid over every window (sheets included) while Paper is on. It never takes a touch
-/// and VoiceOver never sees it.
+/// and VoiceOver never sees it. It steps aside while a system screen is up (Files, the share sheet): iOS won't let
+/// those take touches while another window covers them, so they would look frozen.
 @MainActor
 enum PaperGrain {
     private static var windows: [ObjectIdentifier: UIWindow] = [:]
+    private static var watcher: Timer?
 
     static func update() {
         let on = Look.shared.paper
@@ -93,6 +95,32 @@ enum PaperGrain {
                 window.isHidden = true
             }
         }
+        if on, watcher == nil {
+            let timer = Timer(timeInterval: 0.25, repeats: true) { _ in MainActor.assumeIsolated { stepAside() } }
+            RunLoop.main.add(timer, forMode: .common)
+            watcher = timer
+        } else if !on {
+            watcher?.invalidate()
+            watcher = nil
+        }
+    }
+
+    /// Hides a scene's grain while the top screen there is not one of the app's own SwiftUI screens.
+    private static func stepAside() {
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            guard let grain = windows[ObjectIdentifier(scene)] else { continue }
+            let system = scene.windows.contains { window in
+                guard window !== grain, !window.isHidden, var top = window.rootViewController else { return false }
+                while let next = top.presentedViewController { top = next }
+                return top !== window.rootViewController && !Self.isOwn(top)
+            }
+            if grain.isHidden != system { grain.isHidden = system }
+        }
+    }
+
+    /// SwiftUI's own sheets and covers are hosting controllers; Files, the share sheet, Safari and the like aren't.
+    private static func isOwn(_ controller: UIViewController) -> Bool {
+        controller is UIHostingController<AnyView> || String(describing: type(of: controller)).contains("HostingController")
     }
 
     /// 160 by 160 points of soft speckle: dark and light flecks at low alpha, so it reads on both papers.

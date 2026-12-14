@@ -18,6 +18,9 @@ struct NotesView: View {
     @State private var chatOpen: ChatOpening?
     @State private var revisiting = false
     @State private var canRevisit = false
+    @State private var editing: ReadingNote?
+    @State private var deleting: ReadingNote?
+    @State private var deleteTitle = ""
 
     var body: some View {
         NavigationStack {
@@ -55,11 +58,16 @@ struct NotesView: View {
                     ForEach(notes) { note in
                         NoteRow(bookID: bookID, note: note, unit: library.unitName(for: bookID),
                                 play: { play(note) },
-                                ask: { chatOpen = ChatOpening(position: note.position, quote: note.text) })
+                                ask: { chatOpen = ChatOpening(position: note.position, quote: note.text) },
+                                edit: { editing = note },
+                                delete: { askDelete(note) })
                             .swipeActions {
-                                Button("Delete", role: .destructive) { library.removeNote(note.id, from: bookID) }
+                                // No destructive role: that removes the row before the reader confirms.
+                                Button("Delete") { askDelete(note) }.tint(.red)
+                                Button("Edit") { editing = note }.tint(Theme.accent)
                             }
-                            .accessibilityAction(named: "Delete") { library.removeNote(note.id, from: bookID) }
+                            .accessibilityAction(named: "Edit") { editing = note }
+                            .accessibilityAction(named: "Delete") { askDelete(note) }
                     }
                 }
             }
@@ -72,6 +80,17 @@ struct NotesView: View {
                 ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote).claudeAccessGate()
             }
             .sheet(isPresented: $revisiting) { RevisitView() }
+            .sheet(item: $editing) { note in
+                NoteEditor(note: note) { library.updateNote($0, in: bookID) }
+            }
+            .confirmationDialog(deleteTitle,
+                                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                                titleVisibility: .visible, presenting: deleting) { note in
+                Button("Delete", role: .destructive) { library.removeNote(note.id, from: bookID) }
+                Button("Keep", role: .cancel) {}
+            } message: { note in
+                Text(note.note == nil ? "The passage stays in the book." : "Your note goes with it. The passage stays in the book.")
+            }
             .task { canRevisit = !library.revisitPicks(count: 1).isEmpty }
         }
     }
@@ -92,6 +111,11 @@ struct NotesView: View {
         }
     }
 
+    private func askDelete(_ note: ReadingNote) {
+        deleteTitle = note.kind == .highlight ? "Delete this highlight?" : "Delete this saved moment?"
+        deleting = note
+    }
+
     private func play(_ note: ReadingNote) {
         player.play(bookID: bookID, from: library.currentPosition(of: note, in: bookID))
         dismiss()
@@ -104,6 +128,8 @@ private struct NoteRow: View {
     let unit: String
     let play: () -> Void
     let ask: () -> Void
+    let edit: () -> Void
+    let delete: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -111,6 +137,16 @@ private struct NoteRow: View {
                 Text("\(note.kind == .highlight ? "Highlight" : "Saved while listening") · \(unit) \(note.position.page + 1)")
                 Spacer()
                 Text(note.createdAt, format: .dateTime.month(.abbreviated).day())
+                Menu {
+                    Button(note.note == nil ? "Add a note" : "Edit", systemImage: "pencil", action: edit)
+                    Button("Delete", systemImage: "trash", role: .destructive, action: delete)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.body)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("More for this note")
             }
             .font(.caption.weight(.semibold))
             .foregroundStyle(Theme.secondary)
@@ -123,6 +159,14 @@ private struct NoteRow: View {
                 .overlay(alignment: .leading) {
                     Rectangle().fill(Theme.accent).frame(width: 3).accessibilityHidden(true)
                 }
+
+            if let words = note.note {
+                Text(words)
+                    .font(.callout)
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("Your note: \(words)")
+            }
 
             HStack(spacing: 8) {
                 Button("Play", action: play).buttonStyle(.bordered).controlSize(.large)
@@ -141,6 +185,71 @@ private struct NoteRow: View {
 
     @Environment(Library.self) private var library
     private var titleHint: String { library.book(id: bookID)?.title ?? "" }
+}
+
+/// Edits a note: the reader's own words for any note, and the passage itself for a saved moment
+/// (a highlight's passage is how the page finds it, so it stays as it is).
+struct NoteEditor: View {
+    let note: ReadingNote
+    /// Returns false when the notes file couldn't be written.
+    let save: (ReadingNote) -> Bool
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var words = ""
+    @State private var passage = ""
+    @State private var failed = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Your note") {
+                    TextField("What it made you think", text: $words, axis: .vertical)
+                        .lineLimit(3...12)
+                }
+                if note.kind == .moment {
+                    Section {
+                        TextField("Passage", text: $passage, axis: .vertical)
+                            .font(.system(.body, design: .serif))
+                            .lineLimit(3...16)
+                    } header: {
+                        Text("Passage")
+                    } footer: {
+                        Text("Trim it to the lines you want to keep.")
+                    }
+                } else {
+                    Section("Passage") {
+                        Text(note.text)
+                            .font(.system(.body, design: .serif))
+                            .foregroundStyle(Theme.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .interactiveDismissDisabled(words != (note.note ?? "") || passage != note.text)
+            .alert("Couldn't save. Try again.", isPresented: $failed) { Button("OK", role: .cancel) {} }
+            .navigationTitle(note.kind == .highlight ? "Highlight" : "Saved moment")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        var changed = note
+                        changed.note = words
+                        let trimmed = passage.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if note.kind == .moment, !trimmed.isEmpty { changed.text = trimmed }
+                        if save(changed) { dismiss() } else { failed = true }
+                    }
+                    // A moment saved with no passage (an audiobook, say) can still take a note.
+                    .disabled(note.kind == .moment && !note.text.isEmpty
+                              && passage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .onAppear {
+                words = note.note ?? ""
+                passage = note.text
+            }
+        }
+    }
 }
 
 /// Three highlights from finished books, one after another. No counts, no reminders.
