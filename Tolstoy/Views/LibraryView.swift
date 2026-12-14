@@ -86,9 +86,9 @@ struct LibraryView: View {
             }
             .background(Theme.ground.ignoresSafeArea())
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Titles and chapters")
-            // No word shown at the top; "Library" still names the screen for VoiceOver and the back button.
+            // 0.55.0: a large title like Home, Discover and You; it shrinks into the bar on scroll.
             .navigationTitle("Library")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             .navigationDestination(for: LibraryRoute.self) { route in
                 switch route {
                 case .book(let id): BookPageView(bookID: id).navigationTransition(.zoom(sourceID: id, in: coverZoom))

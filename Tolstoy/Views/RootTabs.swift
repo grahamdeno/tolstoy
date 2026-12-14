@@ -180,7 +180,7 @@ struct AllNotesView: View {
             .scrollContentBackground(.hidden)
             .background(Theme.ground)
             .navigationTitle("Notes")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             .sheet(item: $open) { NotesView(bookID: $0.id) }
             .sheet(isPresented: $revisiting) { RevisitView() }
         }
