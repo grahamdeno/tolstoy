@@ -68,6 +68,7 @@ final class InsightsTests: XCTestCase {
     }
 }
 
+@MainActor
 final class PrintReadingTests: XCTestCase {
     func testPageNumbersFromEdgeLines() {
         XCTAssertEqual(PrintReading.pageNumber(in: "142"), 142)
@@ -107,6 +108,7 @@ final class PrintReadingTests: XCTestCase {
     }
 }
 
+@MainActor
 final class LinkedCopiesTests: XCTestCase {
     func testALonePaperBookHasOneCopyAndNothingElseStays() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -148,6 +150,7 @@ final class PairedTapTests: XCTestCase {
     }
 }
 
+@MainActor
 final class LibraryChatTests: XCTestCase {
     func testParsingTakesKnownCodesInOrderAndStripsTheTags() {
         let a = UUID(), b = UUID(), c = UUID()
