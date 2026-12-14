@@ -80,6 +80,16 @@ struct BookView: View {
                     withAnimation { proxy.scrollTo(target, anchor: .center) }
                 }
             }
+            // The narrator of this ebook (0.53.0): the ebook's place follows it every few seconds; follow that.
+            .onChange(of: book.position) { _, newValue in
+                guard narrating, player.isPlaying else { return }
+                let target = scrollTarget(newValue, book: book)
+                if reduceMotion {
+                    proxy.scrollTo(target, anchor: .center)
+                } else {
+                    withAnimation { proxy.scrollTo(target, anchor: .center) }
+                }
+            }
         }
         .navigationTitle(book.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -145,13 +155,13 @@ struct BookView: View {
         }
         .safeAreaInset(edge: .bottom) {
             if book.convertedCount > 0 {
-                MiniPlayer(book: book, openPlayer: { showPlayer = true }, talk: {
+                MiniPlayer(book: narratorBook ?? book, openPlayer: { showPlayer = true }, talk: {
                     chatOpen = ChatOpening(position: currentPosition(book), quote: nil)
                 })
                 .environment(\.colorScheme, .dark)
             }
         }
-        .fullScreenCover(isPresented: $showPlayer) { PlayerView(bookID: bookID, onDeleted: onDeleted).claudeAccessGate() }
+        .fullScreenCover(isPresented: $showPlayer) { PlayerView(bookID: narratorBook?.id ?? bookID, onDeleted: onDeleted).claudeAccessGate() }
         .onAppear { startReadingClock() }
         .onDisappear { logReading() }
         .onChange(of: scenePhase) { _, phase in
@@ -350,12 +360,23 @@ struct BookView: View {
     }
 
     private func startReadingClock() {
-        readingSince = (player.isActive(for: bookID) && player.isPlaying) ? nil : Date()
+        readingSince = (player.isListening(to: bookID) && player.isPlaying) ? nil : Date()
     }
 
     /// The spot being listened to, or the saved reading position.
     private func currentPosition(_ book: Book) -> ReadingPosition {
         player.isActive(for: bookID) ? player.position : book.position
+    }
+
+    /// True while this ebook's narrator is the one loaded in the player.
+    private var narrating: Bool {
+        guard let audio = library.pairedAudio(forText: bookID) else { return false }
+        return player.bookID == audio
+    }
+
+    /// The narrator's audiobook, when it's the one loaded: the mini player shows and opens it.
+    private var narratorBook: Book? {
+        narrating ? library.pairedAudio(forText: bookID).flatMap { library.book(id: $0) } : nil
     }
 
     private func waitingLabel(_ range: ClosedRange<Int>) -> String {
@@ -366,7 +387,9 @@ struct BookView: View {
     }
 
     private func isCurrent(_ position: ReadingPosition) -> Bool {
-        player.isActive(for: bookID) && player.position == position
+        if player.isActive(for: bookID) { return player.position == position }
+        // Following the narrator: about where it is (the ebook's place, synced every few seconds).
+        return narrating && player.isPlaying && library.book(id: bookID)?.position == position
     }
 
     private func anchorID(_ position: ReadingPosition) -> String {

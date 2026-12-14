@@ -14,6 +14,7 @@ struct RootTabs: View {
     @State private var place: Place = .home
     @State private var fullPlayer: BookPageView.PlayerTarget?
     @State private var opening: UUID?
+    @State private var readerOpening: UUID?
     @State private var started = false
 
     var body: some View {
@@ -23,7 +24,7 @@ struct RootTabs: View {
                 HomeView(openYou: { place = .profile }).safeAreaInset(edge: .bottom) { miniPlayer }.claudeAccessGate()
             }
             Tab("Library", systemImage: "books.vertical", value: Place.library) {
-                LibraryView(opening: $opening)
+                LibraryView(opening: $opening, readerOpening: $readerOpening)
             }
             Tab("Notes", systemImage: "highlighter", value: Place.notes) {
                 AllNotesView().safeAreaInset(edge: .bottom) { miniPlayer }
@@ -54,7 +55,11 @@ struct RootTabs: View {
             }
         }
         .fullScreenCover(item: $fullPlayer) { target in
-            PlayerView(bookID: target.id, onReadAlong: { place = .library }, onDeleted: { fullPlayer = nil }).claudeAccessGate()
+            PlayerView(bookID: target.id, onReadAlong: {
+                // Opens the reader on the Library tab: the ebook of a narrator, or the book itself.
+                place = .library
+                readerOpening = library.pairedText(forAudio: target.id) ?? target.id
+            }, onDeleted: { fullPlayer = nil }).claudeAccessGate()
         }
         .onAppear {
             guard !started else { return }
@@ -90,7 +95,9 @@ struct AllNotesView: View {
 
     private var withNotes: [(book: Book, notes: [ReadingNote])] {
         library.books.compactMap { book in
-            let notes = library.notes(for: book.id)
+            // A linked audiobook's notes show with its ebook.
+            if library.isAudio(book.id), library.pairedText(forAudio: book.id) != nil { return nil }
+            let notes = library.linkedNotes(for: book.id)
             return notes.isEmpty ? nil : (book, notes)
         }
         .sorted { ($0.notes.map(\.createdAt).max() ?? .distantPast) > ($1.notes.map(\.createdAt).max() ?? .distantPast) }

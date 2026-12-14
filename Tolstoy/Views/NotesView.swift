@@ -111,7 +111,7 @@ struct NotesView: View {
     }
 
     private var shown: [ReadingNote] {
-        let all = library.notes(for: bookID).sorted { $0.createdAt > $1.createdAt }
+        let all = library.linkedNotes(for: bookID).sorted { $0.createdAt > $1.createdAt }
         switch filter {
         case .all: return all
         case .highlights: return all.filter { $0.kind == .highlight }
@@ -151,7 +151,7 @@ private struct NoteRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("\(note.kind == .highlight ? "Highlight" : "Saved while listening") · \(unit) \(note.position.page + 1)")
+                Text("\(note.kind == .highlight ? "Highlight" : "Saved moment") · \(unit) \(note.position.page + 1)")
                 Spacer()
                 Text(note.createdAt, format: .dateTime.month(.abbreviated).day())
                 Menu {

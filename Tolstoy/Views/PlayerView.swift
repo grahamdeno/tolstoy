@@ -160,6 +160,39 @@ struct PlayerView: View {
     @State private var confirmReconvert = false
     @State private var confirmDelete = false
 
+    /// The next book in the reading order, skipping this one and its linked copy.
+    private var nextBook: Book? {
+        let here: Set<UUID> = Set([bookID, library.partner(of: bookID)].compactMap { $0 })
+        return library.visibleWantOrder.lazy.filter { !here.contains($0) && !library.isPaperOnly($0) }
+            .compactMap { library.book(id: $0) }.first
+    }
+
+    /// End of book (0.53.0): finished, and the next book one tap away.
+    @ViewBuilder
+    private var finishedCard: some View {
+        VStack(spacing: 8) {
+            Label("Finished", systemImage: "checkmark.seal")
+                .font(.headline)
+                .foregroundStyle(Theme.ink)
+            if let next = nextBook {
+                Button {
+                    Haptics.tap()
+                    if let start = library.narratorStart(forText: next.id) {
+                        player.playNarrator(bookID: start.audioID, atSeconds: start.seconds)
+                    } else {
+                        player.play(bookID: next.id)
+                    }
+                    dismiss()
+                } label: {
+                    Label("Next: \(next.title)", systemImage: "play.fill").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.tolstoyPrimary)
+                .accessibilityHint("Starts the next book in your reading order")
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
     var body: some View {
         if let book = library.book(id: bookID) {
             content(book)
@@ -259,7 +292,9 @@ struct PlayerView: View {
                             .tint(Theme.ink)
                             .accessibilityHint("Shows the printed pages with the narrator's words lit up.")
                         }
-                        if active, let notice = player.notice {
+                        if active, player.notice == SpeechPlayer.endOfBook {
+                            finishedCard
+                        } else if active, let notice = player.notice {
                             Text(notice)
                                 .font(.footnote)
                                 .foregroundStyle(Theme.ink)
@@ -356,7 +391,8 @@ struct PlayerView: View {
             if let onDeleted { onDeleted() } else { dismiss() }
         }
         .sheet(item: $chatOpen) { opening in
-            ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote,
+            // A narrator's questions go to its ebook, where the text is.
+            ChatView(bookID: library.pairedText(forAudio: bookID) ?? bookID, position: opening.position, quotedPassage: opening.quote,
                      initialPersona: opening.persona).claudeAccessGate()
         }
     }
@@ -551,6 +587,12 @@ struct PlayerView: View {
                         chatOpen = ChatOpening(position: position(book), quote: nil)
                     }
                     Button("Voice", systemImage: "waveform") { sheet = .voice }
+                } else if let textID = library.pairedText(forAudio: bookID) {
+                    // The narrator of an ebook (0.53.0): ask about where the narrator is, in the ebook.
+                    Button("Ask about this", systemImage: "bubble.left.and.bubble.right") {
+                        library.syncPairedText(fromAudio: bookID)
+                        chatOpen = ChatOpening(position: library.book(id: textID)?.position ?? .start, quote: nil)
+                    }
                 }
                 Button("Listen log", systemImage: "clock.arrow.circlepath") { sheet = .log }
                 Button("Details", systemImage: "info.circle") { sheet = .details }
@@ -656,9 +698,18 @@ struct PlayerView: View {
     }
 
     private func saveMoment(_ book: Book) {
-        let here = position(book)
-        let text = library.passage(bookID: bookID, at: here) ?? ""
-        library.addNote(ReadingNote(kind: .moment, position: here, text: text), to: bookID)
+        // A narrator with its ebook (0.53.0): save on the ebook, at the synced place, with that passage.
+        if let textID = library.pairedText(forAudio: bookID) {
+            library.syncPairedText(fromAudio: bookID)
+            if let text = library.book(id: textID) {
+                let passage = library.passage(bookID: textID, at: text.position) ?? ""
+                library.addNote(ReadingNote(kind: .moment, position: text.position, text: passage), to: textID)
+            }
+        } else {
+            let here = position(book)
+            let text = library.passage(bookID: bookID, at: here) ?? ""
+            library.addNote(ReadingNote(kind: .moment, position: here, text: text), to: bookID)
+        }
         withAnimation { saved = true }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         UIAccessibility.post(notification: .announcement, argument: "Saved to notes")

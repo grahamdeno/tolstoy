@@ -559,6 +559,18 @@ final class Library {
         return loaded
     }
 
+    /// A book's notes with its linked copy's (0.53.0): an audiobook and its ebook show one list.
+    func linkedNotes(for bookID: UUID) -> [ReadingNote] {
+        notes(for: bookID) + (partner(of: bookID).map { notes(for: $0) } ?? [])
+    }
+
+    /// Which copy holds a note (its own book, or the linked copy).
+    private func noteOwner(_ noteID: UUID, near bookID: UUID) -> UUID {
+        if notes(for: bookID).contains(where: { $0.id == noteID }) { return bookID }
+        if let other = partner(of: bookID), notes(for: other).contains(where: { $0.id == noteID }) { return other }
+        return bookID
+    }
+
     @discardableResult
     func addNote(_ note: ReadingNote, to bookID: UUID) -> Bool {
         var list = notes(for: bookID)
@@ -568,7 +580,8 @@ final class Library {
         return (try? store.saveNotes(list, for: bookID)) != nil
     }
 
-    func removeNote(_ noteID: UUID, from bookID: UUID) {
+    func removeNote(_ noteID: UUID, from requested: UUID) {
+        let bookID = noteOwner(noteID, near: requested)
         var list = notes(for: bookID)
         list.removeAll { $0.id == noteID }
         notesByBook[bookID] = list
@@ -578,7 +591,8 @@ final class Library {
 
     /// Saves a changed note in place. A highlight keeps its passage, which is how the page finds it again.
     @discardableResult
-    func updateNote(_ note: ReadingNote, in bookID: UUID) -> Bool {
+    func updateNote(_ note: ReadingNote, in requested: UUID) -> Bool {
+        let bookID = noteOwner(note.id, near: requested)
         var list = notes(for: bookID)
         guard let i = list.firstIndex(where: { $0.id == note.id }) else { return false }
         // Only the words and a moment's passage change; position, kind and date stay as stored.
@@ -940,12 +954,23 @@ final class Library {
         try? store.saveActivity(activity)
     }
 
-    func isFinished(_ bookID: UUID) -> Bool { activity.finished[bookID.uuidString] != nil }
+    /// Finished applies to the whole linked book (0.53.0): an audiobook and its ebook finish together, whichever
+    /// was marked. The mark is kept on the ebook when linked (so a pair counts once), and either copy's mark counts.
+    func isFinished(_ bookID: UUID) -> Bool { finishedDate(bookID) != nil }
 
-    func finishedDate(_ bookID: UUID) -> Date? { activity.finished[bookID.uuidString] }
+    func finishedDate(_ bookID: UUID) -> Date? {
+        activity.finished[bookID.uuidString] ?? partner(of: bookID).flatMap { activity.finished[$0.uuidString] }
+    }
 
     func setFinished(_ bookID: UUID, _ finished: Bool, at date: Date = Date()) {
-        activity.finished[bookID.uuidString] = finished ? date : nil
+        let other = partner(of: bookID)
+        if finished {
+            let keep = isAudio(bookID) ? (other ?? bookID) : bookID
+            activity.finished[keep.uuidString] = date
+        } else {
+            activity.finished[bookID.uuidString] = nil
+            if let other { activity.finished[other.uuidString] = nil }
+        }
         try? store.saveActivity(activity)
     }
 

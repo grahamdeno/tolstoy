@@ -104,13 +104,8 @@ extension Library {
         for m in matches {
             switch m.kind {
             case .finished:
-                let when = dates[m.id] ?? m.date ?? Date()
-                setFinished(m.id, true, at: when)
+                setFinished(m.id, true, at: dates[m.id] ?? m.date ?? Date())
                 changed.append(m.id)
-                if let partner = partner(of: m.id), !isFinished(partner) {
-                    setFinished(partner, true, at: when)
-                    changed.append(partner)
-                }
             case .started:
                 if lastOpened[m.id] == nil { markOpened(m.id, at: m.date ?? Date()) }
             }

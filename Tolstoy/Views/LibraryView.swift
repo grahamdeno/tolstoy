@@ -68,6 +68,8 @@ struct LibraryView: View {
     struct CoverQueue: Identifiable { let id = UUID(); let bookIDs: [UUID] }
     /// A book to open, from a widget link handled by the tabs.
     @Binding var opening: UUID?
+    /// A book to open in the reader (Read along from the player on another tab, 0.53.0).
+    @Binding var readerOpening: UUID?
     @State private var dialogs = LibraryDialogState()
     @State private var path: [LibraryRoute] = []
 
@@ -126,6 +128,10 @@ struct LibraryView: View {
                            onDeleted: { homePlayer = nil }).claudeAccessGate()
             }
             .onChange(of: path) { _, _ in openPill = nil }
+            .onChange(of: readerOpening, initial: true) { _, id in
+                if let id, library.book(id: id) != nil { path = [.book(id), .reader(id)] }
+                readerOpening = nil
+            }
             .onChange(of: opening, initial: true) { _, id in
                 // A widget opens its book's page.
                 if let id, library.book(id: id) != nil { path = [.book(id)] }

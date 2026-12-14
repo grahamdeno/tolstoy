@@ -224,7 +224,7 @@ struct DetailsSheet: View {
                         LabeledContent("From", value: library.isEPUB(bookID) ? "EPUB" : "Scanned PDF")
                         LabeledContent("Reading order", value: library.wantRank(bookID).map { "Number \($0)" } ?? "Finished")
                         LabeledContent("Finished", value: library.isFinished(bookID) ? "Yes" : "Not yet")
-                        LabeledContent("Notes", value: "\(library.notes(for: bookID).count)")
+                        LabeledContent("Notes", value: "\(library.linkedNotes(for: bookID).count)")
                     }
                 }
                 .navigationTitle(book.title)
