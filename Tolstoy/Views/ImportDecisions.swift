@@ -145,7 +145,8 @@ struct ImportDecisionsView: View {
         if library.isWanted(bookID) { also.append("its place in your reading order") }
         if library.isFinished(bookID) { also.append("being marked finished") }
         if library.partner(of: bookID) != nil { also.append("its pairing") }
-        let alsoText = also.isEmpty ? "" : " It also loses " + join(also) + "."
+        var alsoText: String = also.isEmpty ? "" : " It also loses " + join(also) + "."
+        if let others = library.otherCopiesLine(deleting: bookID) { alsoText += " " + others }
         guard !parts.isEmpty else { return "Nothing you've added to it is lost. The file itself is deleted." + alsoText }
         let list = join(parts)
         return "\(list.prefix(1).uppercased() + list.dropFirst()) in this copy will be deleted. Notes can't move to the other copy, because its pages are different." + alsoText

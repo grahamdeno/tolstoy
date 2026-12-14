@@ -63,8 +63,9 @@ extension Library {
     /// A paper copy marked on the deleted book moves to its partner (see `delete`), so it stays too.
     func otherCopiesLine(deleting bookID: UUID) -> String? {
         let copies = linkedCopies(of: bookID)
+        let movesPaper: Bool = !isPaperOnly(bookID) && partner(of: bookID) != nil
         let others = copies.filter { copy in
-            copy.bookID != bookID || (copy.kind.isPaper && partner(of: bookID) != nil)
+            copy.bookID != bookID || (copy.kind.isPaper && movesPaper)
         }
         guard !others.isEmpty else { return nil }
         let names: [String] = others.map { copy in
@@ -79,7 +80,8 @@ extension Library {
         } else {
             list = names.dropLast().joined(separator: ", ") + " and " + (names.last ?? "")
         }
-        return "It's linked to your \(list). " + (others.count == 1 ? "That stays." : "They stay.")
+        let ending: String = others.count == 1 ? "That stays." : "They stay."
+        return "It's linked to your \(list). \(ending)"
     }
 }
 

@@ -163,6 +163,11 @@ struct CollectionView: View {
 
 /// One cover in the grid: the first page, title underneath, small badges for progress and playing.
 struct CoverTile: View {
+    static func copiesLabel(_ copies: [LinkedCopy]) -> String {
+        let names: String = copies.map(\.name).joined(separator: ", ")
+        return "\(copies.count) linked copies: \(names)"
+    }
+
     let book: Book
     let pdfURL: URL
     let converting: Bool
@@ -207,7 +212,7 @@ struct CoverTile: View {
                         .padding(.horizontal, 5).padding(.vertical, 3)
                         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                         .padding(5)
-                        .accessibilityLabel("\(copies.count) linked copies: " + copies.map(\.name).joined(separator: ", "))
+                        .accessibilityLabel(CoverTile.copiesLabel(copies))
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {

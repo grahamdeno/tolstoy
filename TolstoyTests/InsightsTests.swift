@@ -108,7 +108,7 @@ final class PrintReadingTests: XCTestCase {
 }
 
 final class LinkedCopiesTests: XCTestCase {
-    func testPaperMarkMovesToThePartnerWhenOneCopyIsDeleted() throws {
+    func testALonePaperBookHasOneCopyAndNothingElseStays() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let library = Library(store: BookStore(root: root))

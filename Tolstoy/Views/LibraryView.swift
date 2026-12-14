@@ -618,16 +618,21 @@ private struct LinkPrompt: View {
     @Environment(Library.self) private var library
     @State private var asking = false
 
+    private var prompt: String {
+        let what: String = otherIsAudio ? "audiobook" : "ebook"
+        return "You also have the \(what). Link them as copies?"
+    }
+
     var body: some View {
         Button { asking = true } label: {
-            Label("You also have the \(otherIsAudio ? "audiobook" : "ebook"). Link them as copies?", systemImage: "link.badge.plus")
+            Label(prompt, systemImage: "link.badge.plus")
                 .font(.footnote).foregroundStyle(Theme.accent).frame(minHeight: 44).padding(.leading, 48)
         }
         .confirmationDialog("Link these as copies of one book?", isPresented: $asking, titleVisibility: .visible) {
             Button("Link them") { library.link(bookID, other) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The audiobook and ebook of \(title) will be shown together and follow each other's place.")
+            Text("“\(library.book(id: bookID)?.title ?? "")” and “\(title)” will be shown together as one book and follow each other's place.")
         }
     }
 }
@@ -652,7 +657,7 @@ struct LibrarySearchResults: View {
                     .foregroundStyle(Theme.secondary)
             }
             ForEach(hits) { hit in
-                let copies = hit.detail == nil || hit.id.hasPrefix("t-") ? library.linkedCopies(of: hit.bookID) : []
+                let copies: [LinkedCopy] = hit.id.hasPrefix("t-") ? library.linkedCopies(of: hit.bookID) : []
                 NavigationLink(value: LibraryRoute.book(hit.bookID)) {
                     HStack(spacing: 12) {
                         BookCover(title: hit.title, pdfURL: library.pdfURL(for: hit.bookID), width: 36)
@@ -674,7 +679,8 @@ struct LibrarySearchResults: View {
                 }
                 // Each linked copy on its own line, so an audiobook and its ebook never look like duplicates.
                 if copies.count > 1 {
-                    ForEach(copies) { copy in
+                    ForEach(Self.rows(copies, under: hit.id)) { row in
+                        let copy = row.copy
                         NavigationLink(value: LibraryRoute.book(copy.bookID)) {
                             HStack(spacing: 10) {
                                 Image(systemName: copy.symbol).frame(width: 24).foregroundStyle(Theme.accent)
@@ -695,13 +701,22 @@ struct LibrarySearchResults: View {
         .scrollContentBackground(.hidden)
     }
 
+    /// A copy under a search result, with an id unique in the whole list.
+    struct CopyRow: Identifiable { let id: String; let copy: LinkedCopy }
+
+    static func rows(_ copies: [LinkedCopy], under hitID: String) -> [CopyRow] {
+        copies.map { CopyRow(id: hitID + "-" + $0.id, copy: $0) }
+    }
+
     /// Where the reader is in one copy: a chapter, a share of the book, or a printed page.
     @MainActor
     static func place(of copy: LinkedCopy, library: Library) -> String {
         if case .paper = copy.kind { return library.printCopy(copy.bookID)?.page.map { "p. \($0)" } ?? "" }
         guard let book = library.book(id: copy.bookID), book.pageCount > 0, book.position.page > 0 || book.position.chunk > 0 else { return "" }
         if copy.kind == .audiobook { return "ch. \(book.position.page + 1)" }
-        return "\(Int(Double(book.position.page) / Double(book.pageCount) * 100))%"
+        let share: Double = Double(book.position.page) / Double(book.pageCount)
+        let percent: Int = Int(share * 100)
+        return "\(percent)%"
     }
 
     @MainActor
@@ -712,7 +727,11 @@ struct LibrarySearchResults: View {
             text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil
         }
         var result: [Hit] = []
+        var listed = Set<UUID>()
         for book in library.shelfBooks where matches(book.title) {
+            // One title row per book: an audiobook and its ebook are one result with their copies under it.
+            if let other = library.partner(of: book.id), listed.contains(other) { continue }
+            listed.insert(book.id)
             result.append(Hit(id: "t-\(book.id)", bookID: book.id, title: book.title,
                               detail: library.isAudio(book.id) ? "Audiobook" : nil))
         }
