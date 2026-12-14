@@ -55,6 +55,10 @@ final class SpeechPlayer: NSObject {
     @ObservationIgnored private var pausingForTimer = false
 
     private let synthesizer = AVSpeechSynthesizer()
+    /// Cloud voice audio for the current passage, when it is already on the phone.
+    @ObservationIgnored private var cloudPlayer: AVAudioPlayer?
+    /// Set when a saved Cloud file fails to play, so the same passage is read by the iPhone's voice instead of looping.
+    @ObservationIgnored private var skipCloudOnce = false
     /// A tapped word to start from: the next time this paragraph is spoken, speech begins at this character offset.
     @ObservationIgnored private var startOffset: (position: ReadingPosition, offset: Int)?
     /// A sentence chosen while paused (Night Glass): the next resume speaks from it.
@@ -166,6 +170,7 @@ final class SpeechPlayer: NSObject {
         waitingForPage = nil
         activateAudioSession()
         speakCurrent()
+        if settings.cloudVoice != nil { CloudSpeechWorker.shared.kick() }
     }
 
     /// Saves the narrator's place now (and a paired ebook's), such as before opening the ebook.
@@ -208,6 +213,8 @@ final class SpeechPlayer: NSObject {
         if let narrator {
             narrator.pause()
             saveNarratorPlace(force: true)
+        } else if let cloudPlayer {
+            cloudPlayer.pause()
         } else {
             synthesizer.pauseSpeaking(at: .word)
         }
@@ -239,6 +246,22 @@ final class SpeechPlayer: NSObject {
         if narrator != nil {
             // After a long pause, go back 30 seconds so the thread isn't lost.
             resumeNarrator(rewind: longPause && settings.smartRewind ? 30 : 0)
+            return
+        }
+        if let cloudPlayer {
+            if longPause && settings.smartRewind {
+                cloudPlayer.stop()
+                self.cloudPlayer = nil
+                play(bookID: bookID, from: position)
+            } else {
+                activateAudioSession()
+                cloudPlayer.volume = fadeVolume
+                cloudPlayer.play()
+                isPlaying = true
+                speakingSince = Date()
+                library.record(ListenEvent(kind: .play, position: position), for: bookID)
+                updateNowPlaying()
+            }
             return
         }
         if synthesizer.isPaused && !(longPause && settings.smartRewind) {
@@ -604,6 +627,8 @@ final class SpeechPlayer: NSObject {
         currentUtterance = nil
         queued = nil
         spokenRange = nil
+        cloudPlayer?.stop()
+        cloudPlayer = nil
         synthesizer.stopSpeaking(at: .immediate)
     }
 
@@ -734,6 +759,11 @@ final class SpeechPlayer: NSObject {
     }
 
     private func speak(_ text: String, within paragraph: String? = nil, offset: Int = 0) {
+        if offset == 0, !skipCloudOnce, playCloudIfReady(text) { return }
+        skipCloudOnce = false
+        if settings.cloudVoice != nil, GoogleVoice.remaining == 0, notice == nil {
+            notice = "This month's Cloud voice is used up. This iPhone's voice will read until the 1st."
+        }
         let utterance = makeUtterance(text)
         currentUtterance = utterance
         spokenText = paragraph ?? text
@@ -743,7 +773,34 @@ final class SpeechPlayer: NSObject {
         if speakingSince == nil { speakingSince = Date() }
         synthesizer.speak(utterance)
         updateNowPlaying()
-        queueNext()
+        if settings.cloudVoice == nil { queueNext() }
+        else { CloudSpeechWorker.shared.kick() }
+    }
+
+    /// Plays saved Cloud audio for this passage. A passage that isn't saved yet is read by the iPhone's voice.
+    private func playCloudIfReady(_ text: String) -> Bool {
+        guard let bookID, let voice = settings.cloudVoice, narrator == nil,
+              CloudSpeechCache.isCached(bookID: bookID, voice: voice.name, page: position.page, chunk: position.chunk, text: text),
+              let player = try? AVAudioPlayer(contentsOf: CloudSpeechCache.fileURL(
+                bookID: bookID, voice: voice.name, page: position.page, chunk: position.chunk, text: text
+              ))
+        else { return false }
+        currentUtterance = nil
+        queued = nil
+        synthesizer.stopSpeaking(at: .immediate)
+        player.delegate = self
+        player.volume = fadeVolume
+        cloudPlayer = player
+        spokenText = text
+        spokenOffset = 0
+        spokenRange = nil
+        isPlaying = true
+        if speakingSince == nil { speakingSince = Date() }
+        if notice?.hasPrefix("This month's Cloud voice") == true { notice = nil }
+        player.play()
+        updateNowPlaying()
+        CloudSpeechWorker.shared.kick()
+        return true
     }
 
     private func finishListening(at newPosition: ReadingPosition, message: String) {
@@ -790,6 +847,11 @@ final class SpeechPlayer: NSObject {
 
     private func advance(after utterance: AVSpeechUtterance) {
         guard utterance === currentUtterance else { return }
+        continueAfterChunk()
+    }
+
+    /// The passage just finished, whether it was the iPhone's voice or saved Cloud audio.
+    private func continueAfterChunk() {
         accountListening()
         if case .endOfUnit = sleepTimer, let bookID, let book = library.book(id: bookID) {
             let sections = library.sections(for: bookID)
@@ -1069,6 +1131,22 @@ extension SpeechPlayer {
         narrator?.pause()
         narrator = nil
         audioSeconds = 0
+    }
+}
+
+extension SpeechPlayer: AVAudioPlayerDelegate {
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor in
+            guard player === self.cloudPlayer else { return }
+            self.cloudPlayer = nil
+            self.queued = nil
+            guard flag else {
+                self.skipCloudOnce = true
+                self.speakCurrent()
+                return
+            }
+            self.continueAfterChunk()
+        }
     }
 }
 

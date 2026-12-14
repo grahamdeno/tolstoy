@@ -1,9 +1,8 @@
 import Foundation
 
 /// Google's Chirp 3 HD voices (Cloud Text-to-Speech), with the reader's own key. Book text goes to Google only
-/// when the reader makes an audiobook or plays a sample, and only to `texttospeech.googleapis.com`. A running
-/// count of characters this month, kept on the phone, stops work at the reader's limit (by default the free
-/// million), so nothing is charged unless the reader raises it.
+/// to make an audiobook, play a sample, or read ahead with a Cloud voice, and only to `texttospeech.googleapis.com`.
+/// A running count of characters this month, kept on the phone, stops at 950,000 so the free million is not crossed.
 enum GoogleVoice {
     struct Voice: Identifiable, Hashable {
         var id: String { name }
@@ -31,7 +30,7 @@ enum GoogleVoice {
         var errorDescription: String? {
             switch self {
             case .noKey: return "Add your Google key in Settings › Voice › Google voices."
-            case .overLimit: return "That would go past this month's limit. Raise it in Google voices, or wait for next month."
+            case .overLimit: return "That would go past this month's Cloud voice allowance. It resets on the 1st."
             case .refused(let why), .rejected(let why): return "Google refused: \(why)"
             case .network: return "Couldn't reach Google. Check your connection and try again."
             }
@@ -64,10 +63,13 @@ enum GoogleVoice {
         UserDefaults.standard.set(["month": month, "chars": total], forKey: usageKey)
     }
 
-    /// The most to send in a month. The free million unless the reader raises it.
+    /// The most to send in a month. Never above the hard stop under the free million.
     @MainActor static var monthlyLimit: Int {
-        get { let v = UserDefaults.standard.integer(forKey: limitKey); return v > 0 ? v : freeCharacters }
-        set { UserDefaults.standard.set(max(10_000, newValue), forKey: limitKey) }
+        get {
+            let v = UserDefaults.standard.integer(forKey: limitKey)
+            return CloudAllowance.ceiling(chosen: v > 0 ? v : CloudAllowance.hardStop)
+        }
+        set { UserDefaults.standard.set(CloudAllowance.ceiling(chosen: max(10_000, newValue)), forKey: limitKey) }
     }
 
     @MainActor static var remaining: Int { max(0, monthlyLimit - usedThisMonth) }
