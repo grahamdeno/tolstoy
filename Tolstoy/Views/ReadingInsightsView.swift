@@ -12,30 +12,15 @@ struct ReadingInsightsView: View {
     var inTab = false
 
     var body: some View {
-        @Bindable var settings = settings
         let week = library.activity.week()
         // The total is the sum of the two rounded parts, so the three figures always add up.
         let weekListened = (week.reduce(0) { $0 + $1.day.listened } / 60).rounded() * 60
         let weekRead = (week.reduce(0) { $0 + $1.day.read } / 60).rounded() * 60
         let weekTotal = weekListened + weekRead
-        let year = Calendar.current.component(.year, from: Date())
 
         NavigationStack {
             List {
-                Section {
-                    NavigationLink { InsightsView() } label: {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Insights").font(.headline).foregroundStyle(Theme.ink)
-                                Text("What your reading says: findings, flow, what's worth your time, connections")
-                                    .font(.footnote).foregroundStyle(Theme.secondary)
-                            }
-                        } icon: { Image(systemName: "sparkle.magnifyingglass").foregroundStyle(Theme.accent) }
-                        .frame(minHeight: 44)
-                    }
-                }
-                OnTheGoSection()
-
+                // 0.55.0: one screen. This week and the two picks first; everything else one tap down.
                 Section {
                     Chart(week) { entry in
                         BarMark(
@@ -67,21 +52,6 @@ struct ReadingInsightsView: View {
                     }
                 }
 
-                StatsSections()
-
-                Section {
-                    LabeledContent("Listened this year", value: Self.hours(library.activity.yearTotals().listened))
-                    LabeledContent("Read this year", value: Self.hours(library.activity.yearTotals().read))
-                    // Shown once there's something to show: no zero on display.
-                    if library.activity.finishedCount() > 0 {
-                        LabeledContent("Finished in \(String(year))", value: "\(library.activity.finishedCount())")
-                    }
-                } header: {
-                    Text("This year")
-                }
-
-                AudibleSection()
-
                 Section {
                     SuggestNextCard()
                 } header: {
@@ -94,58 +64,33 @@ struct ReadingInsightsView: View {
                 }
 
                 Section {
-                    Toggle("A daily goal", isOn: Binding(
-                        get: { settings.dailyGoalMinutes > 0 },
-                        set: { settings.dailyGoalMinutes = $0 ? 20 : 0 }
-                    ))
-                    .frame(minHeight: 44)
-                    if settings.dailyGoalMinutes > 0 {
-                        Stepper("\(settings.dailyGoalMinutes) minutes a day", value: $settings.dailyGoalMinutes,
-                                in: 5...180, step: 5)
-                            .frame(minHeight: 44)
-                        let today = library.activity.today().total / 60
-                        ProgressView(value: min(today, Double(settings.dailyGoalMinutes)),
-                                     total: Double(settings.dailyGoalMinutes)) {
-                            Text("Today: \(Int(today)) of \(settings.dailyGoalMinutes) minutes")
-                                .font(.subheadline)
+                    NavigationLink { YourNumbersView() } label: {
+                        YouRow(title: "Your numbers", detail: "This year, when you read, finished, Audible, share your year",
+                               systemImage: "chart.bar")
+                    }
+                    NavigationLink { InsightsView() } label: {
+                        YouRow(title: "Insights", detail: "Findings, flow, what's worth your time, connections",
+                               systemImage: "sparkle.magnifyingglass")
+                    }
+                    if inTab {
+                        NavigationLink { SettingsView(inTab: true, embedded: true) } label: {
+                            YouRow(title: "Settings", detail: "Appearance, voice, daily goal, backup, privacy",
+                                   systemImage: "gearshape")
                         }
-                        .tint(Theme.accent)
                     }
-                } footer: {
-                    Text("Off unless you want it. There are no streaks to lose and no reminders unless you ask.")
-                }
-
-                Section {
-                    ShareLink(item: YearCardImage(year: year,
-                                                  finished: library.activity.finishedCount(),
-                                                  hours: library.activity.yearTotals().total / 3600,
-                                                  titles: finishedTitles(year: year)),
-                              preview: SharePreview("Your \(String(year)) in books", image: Image(systemName: "books.vertical"))) {
-                        Label("Share your \(String(year)) in books", systemImage: "square.and.arrow.up")
-                            .frame(minHeight: 44)
-                    }
-                } footer: {
-                    Text("A card with the books you finished and your time with them. Nothing is shared unless you send it.")
                 }
             }
             .navigationTitle(inTab ? "You" : "Your reading")
             .navigationBarTitleDisplayMode(inTab ? .large : .inline)
             .toolbar {
-                if inTab {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        NavigationLink { SettingsView(inTab: true, embedded: true) } label: {
-                            Image(systemName: "gearshape").frame(minWidth: 44, minHeight: 44)
-                        }
-                        .accessibilityLabel("Settings")
-                    }
-                } else {
+                if !inTab {
                     ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 }
             }
         }
     }
 
-    private func finishedTitles(year: Int) -> [String] {
+    static func finishedTitles(library: Library, year: Int) -> [String] {
         let calendar = Calendar.current
         return library.activity.finished
             .filter { calendar.component(.year, from: $0.value) == year }
@@ -157,6 +102,96 @@ struct ReadingInsightsView: View {
         let minutes = Int((seconds / 60).rounded())
         if minutes < 60 { return "\(minutes) min" }
         return "\(minutes / 60) h \(minutes % 60) m"
+    }
+}
+
+/// A row on You that opens a page: a title, a short line of what's there, and an icon.
+private struct YouRow: View {
+    let title: String
+    let detail: String
+    let systemImage: String
+
+    var body: some View {
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline).foregroundStyle(Theme.ink)
+                Text(detail).font(.footnote).foregroundStyle(Theme.secondary)
+            }
+        } icon: { Image(systemName: systemImage).foregroundStyle(Theme.accent) }
+        .frame(minHeight: 44)
+    }
+}
+
+/// Your numbers (0.55.0): the stats that used to make You a long scroll.
+struct YourNumbersView: View {
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        let year = Calendar.current.component(.year, from: Date())
+        List {
+            Section {
+                LabeledContent("Listened this year", value: ReadingInsightsView.hours(library.activity.yearTotals().listened))
+                LabeledContent("Read this year", value: ReadingInsightsView.hours(library.activity.yearTotals().read))
+                // Shown once there's something to show: no zero on display.
+                if library.activity.finishedCount() > 0 {
+                    LabeledContent("Finished in \(String(year))", value: "\(library.activity.finishedCount())")
+                }
+            } header: {
+                Text("This year")
+            }
+
+            OnTheGoSection()
+
+            StatsSections()
+
+            AudibleSection()
+
+            Section {
+                ShareLink(item: YearCardImage(year: year,
+                                              finished: library.activity.finishedCount(),
+                                              hours: library.activity.yearTotals().total / 3600,
+                                              titles: ReadingInsightsView.finishedTitles(library: library, year: year)),
+                          preview: SharePreview("Your \(String(year)) in books", image: Image(systemName: "books.vertical"))) {
+                    Label("Share your \(String(year)) in books", systemImage: "square.and.arrow.up")
+                        .frame(minHeight: 44)
+                }
+            } footer: {
+                Text("A card with the books you finished and your time with them. Nothing is shared unless you send it.")
+            }
+        }
+        .navigationTitle("Your numbers")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Daily goal (0.55.0, moved from You into Settings): off by default, no streaks, no reminders.
+struct DailyGoalSection: View {
+    @Environment(Library.self) private var library
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        Section {
+            Toggle("A daily goal", isOn: Binding(
+                get: { settings.dailyGoalMinutes > 0 },
+                set: { settings.dailyGoalMinutes = $0 ? 20 : 0 }
+            ))
+            .frame(minHeight: 44)
+            if settings.dailyGoalMinutes > 0 {
+                Stepper("\(settings.dailyGoalMinutes) minutes a day", value: $settings.dailyGoalMinutes,
+                        in: 5...180, step: 5)
+                    .frame(minHeight: 44)
+                let today = library.activity.today().total / 60
+                ProgressView(value: min(today, Double(settings.dailyGoalMinutes)),
+                             total: Double(settings.dailyGoalMinutes)) {
+                    Text("Today: \(Int(today)) of \(settings.dailyGoalMinutes) minutes")
+                        .font(.subheadline)
+                }
+                .tint(Theme.accent)
+            }
+        } footer: {
+            Text("Off unless you want it. There are no streaks to lose and no reminders unless you ask.")
+        }
     }
 }
 

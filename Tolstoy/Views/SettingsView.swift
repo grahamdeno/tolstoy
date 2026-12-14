@@ -125,6 +125,10 @@ struct SettingsView: View {
                     page("Atmosphere", systemImage: "water.waves", tint: 0xC6A04F, summary: atmosphereSummary) {
                         Form { AtmosphereSection() }.settingsPage("Atmosphere")
                     }
+                    page("Daily goal", systemImage: "target", tint: 0x8C7B5A,
+                         summary: settings.dailyGoalMinutes > 0 ? "\(settings.dailyGoalMinutes) minutes a day" : "Off") {
+                        Form { DailyGoalSection() }.settingsPage("Daily goal")
+                    }
                 } header: { Text("Reading and listening") }
 
                 Section {
