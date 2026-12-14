@@ -713,6 +713,8 @@ enum PrivacyPoints {
         "Finding a cover, when you ask, sends only the book's title and author to Open Library and Apple Books.",
         "Google voices: when a Cloud voice reads or prepares ahead (including in the background while charging), or you make an audiobook or play a sample, that text goes to Google's Text-to-Speech with your own key. The audio is kept on your iPhone. Nothing else is sent to Google.",
         "Books on paper: barcodes, page numbers and passages are read from your photos on your iPhone, and photos aren't kept. A scanned or typed ISBN is sent to Open Library to fill in the book's details and cover.",
+        "Check editions compares your copies on your iPhone, and sends the ISBNs of your paper copies and their linked ebooks to Open Library to see if they're the same edition.",
+        "Free books keep downloading in the background from Project Gutenberg and the Internet Archive. Finding a free recording for a book searches its title straight away.",
         "What to read next, when you ask, sends your reading summary, up to 30 titles from your imported Audible history, and your recent conversations and shadow studies, both sides, with any book passages quoted in them.",
         "Talk about your library, when you send a message, sends each book's title, author, formats, shelf, place in your reading order and progress to Anthropic. Never book text, notes or conversations.",
         "Find a cheap copy, when you tap Search, sends the title, author and what you're looking for to Anthropic; Claude then searches the web for them.",
