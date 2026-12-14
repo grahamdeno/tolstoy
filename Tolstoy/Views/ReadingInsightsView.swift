@@ -258,7 +258,7 @@ private struct OnTheGoSection: View {
     }
 }
 
-private struct SuggestNextCard: View {
+struct SuggestNextCard: View {
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
     @Environment(\.claudeAccess) private var claudeAccess

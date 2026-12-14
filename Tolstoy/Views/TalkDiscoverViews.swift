@@ -107,7 +107,9 @@ struct TalkView: View {
 
     private static func preview(_ m: ChatMessage) -> String {
         let who: String = m.speaker == .reader ? "You" : "Reply"
-        let text: String = m.text.replacingOccurrences(of: "\n", with: " ")
+        // A question about a quoted passage is stored after the passage: show the question.
+        let words: String = m.speaker == .reader ? Insights.question(m.text) : m.text
+        let text: String = words.replacingOccurrences(of: "\n", with: " ")
         return "\(who): \(text)"
     }
 
@@ -132,7 +134,7 @@ struct TalkView: View {
                                               count: chat.messages.count, last: last))
                 }
                 if let study = store.loadShadowStudy(for: b.id), study.status == .inProgress || study.status == .done {
-                    studies.append(Study(bookID: b.id, title: b.title, answered: study.entries.count,
+                    studies.append(Study(bookID: b.id, title: b.title, answered: study.entries.filter { !$0.skipped }.count,
                                          chapters: study.chapters.count, done: study.status == .done))
                 }
             }
@@ -247,7 +249,7 @@ struct MissingAudiobooksView: View {
         .navigationTitle("Missing audiobooks")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: Binding(get: { free.map(Target.init) }, set: { free = $0?.id })) { FindEditionSheet(bookID: $0.id) }
-        .sheet(item: Binding(get: { cheap.map(Target.init) }, set: { cheap = $0?.id })) { CheapCopySheet(bookID: $0.id) }
+        .sheet(item: Binding(get: { cheap.map(Target.init) }, set: { cheap = $0?.id })) { CheapCopySheet(bookID: $0.id).claudeAccessGate() }
     }
 }
 
