@@ -173,3 +173,24 @@ final class HomeAndTitleTests: XCTestCase {
         XCTAssertTrue(week.line.hasPrefix("1 h this week"))
     }
 }
+
+final class AudibleFinishedTests: XCTestCase {
+    func testFinishedColumnPercentAndLengthAreRead() {
+        let csv = "Title,Author,ASIN,Is Finished,Percent Complete,Length\nMoby Dick,Herman Melville,B01,TRUE,,\nWalden,Henry Thoreau,B02,FALSE,97%,\nEmma,Jane Austen,B03,No,40,36000"
+        let data = AudibleImport.parse([(path: "Audible.Library.csv", text: csv)])
+        let byTitle = Dictionary(uniqueKeysWithValues: data.titles.map { ($0.title, $0) })
+        XCTAssertEqual(byTitle["Moby Dick"]?.finished, true)
+        XCTAssertEqual(byTitle["Walden"]?.finished, true, "97% counts as finished")
+        XCTAssertEqual(byTitle["Emma"]?.finished, false)
+        XCTAssertEqual(byTitle["Emma"]?.length, 36000)
+    }
+
+    func testNinetyPercentHeardIsFinished() {
+        XCTAssertEqual(AudibleMatcher.kind(listened: 9.2 * 3600, length: 10 * 3600, saysFinished: nil), .finished)
+        XCTAssertEqual(AudibleMatcher.kind(listened: 2 * 3600, length: 10 * 3600, saysFinished: nil), .started)
+        XCTAssertEqual(AudibleMatcher.kind(listened: 0, length: nil, saysFinished: true), .finished)
+        XCTAssertNil(AudibleMatcher.kind(listened: 30, length: nil, saysFinished: nil))
+        XCTAssertTrue(AudibleMatcher.authorFits("Herman Melville", "Melville"))
+        XCTAssertFalse(AudibleMatcher.authorFits("Jane Austen", "Herman Melville"))
+    }
+}

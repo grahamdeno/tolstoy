@@ -10,6 +10,9 @@ struct AudibleData: Codable, Equatable {
         var asin: String?
         var listened: Double = 0       // seconds
         var lastListened: Date?
+        /// From 0.52.0, when the export says: finished (or 95% or more complete), and the book's length in seconds.
+        var finished: Bool?
+        var length: Double?
     }
     var titles: [Title] = []
     /// Seconds listened each day, keyed "yyyy-MM-dd" (UTC days).
@@ -135,9 +138,15 @@ enum AudibleImport {
             let durationCol = dateCol == nil ? nil
                 : containing(["listening duration", "event duration", "listened duration", "duration milliseconds", "duration in seconds"])
                     ?? exact(["duration"])
+            // Finished, progress and length (0.52.0): in a library table, when Amazon includes them.
+            let finishedCol = containing(["is finished", "isfinished", "finished", "completed", "read status", "listening status"])
+            let percentCol = containing(["percent complete", "percentage complete", "progress"])
+            let lengthCol = dateCol != nil ? nil : (containing(["length", "runtime", "run time"]) ?? exact(["duration"]))
+            let lengthHeader = lengthCol.map { header[$0] } ?? ""
+            let lengthInMs = lengthHeader.range(of: #"(\bms\b|\(ms\)|milli)"#, options: .regularExpression) != nil
             guard titleCol != nil || asinCol != nil else { return }
             // A table about books: it also names an author, an ASIN, or a listening amount.
-            guard authorCol != nil || asinCol != nil || durationCol != nil else { return }
+            guard authorCol != nil || asinCol != nil || durationCol != nil || finishedCol != nil else { return }
 
             let durationHeader = durationCol.map { header[$0] } ?? ""
             var milliseconds = durationHeader.range(of: #"(\bms\b|\(ms\)|milli)"#, options: .regularExpression) != nil
@@ -162,6 +171,24 @@ enum AudibleImport {
                 var entry = titles[key] ?? AudibleData.Title(title: title ?? key, author: value(authorCol), asin: asin)
                 if entry.author == nil { entry.author = value(authorCol) }
                 if let title, entry.title == entry.asin { entry.title = title }
+                if let original = value(finishedCol) {
+                    let raw = original.lowercased()
+                    if ["true", "yes", "y", "1", "finished", "complete", "completed", "read"].contains(raw) { entry.finished = true }
+                    else if ["false", "no", "n", "0", "not finished", "in progress", "unread", "not started"].contains(raw) { entry.finished = entry.finished ?? false }
+                    // A "date finished" column: a date there means finished, on that day.
+                    else if let date = dates.date(original) {
+                        entry.finished = true
+                        if entry.lastListened.map({ date > $0 }) ?? true { entry.lastListened = date }
+                    }
+                }
+                if let raw = value(percentCol), let pct = Double(raw.replacingOccurrences(of: "%", with: "")) {
+                    let p = pct <= 1 ? pct * 100 : pct
+                    if p >= 95 { entry.finished = true }
+                }
+                if let raw = value(lengthCol), let amount = AudibleImport.seconds(raw, milliseconds: lengthInMs), amount > 60 {
+                    // A typical value over a day is milliseconds, whatever the header says.
+                    entry.length = amount > 86_400 * 3 ? amount / 1000 : amount
+                }
                 if let title { keyForTitle[Self.norm(title)] = keyForTitle[Self.norm(title)] ?? key }
                 if let raw = value(durationCol), let amount = AudibleImport.seconds(raw, milliseconds: milliseconds), amount > 0 {
                     entry.listened += amount
@@ -184,6 +211,8 @@ enum AudibleImport {
                     var t = merged[target.key] ?? target.value
                     t.listened += entry.listened
                     if t.author == nil { t.author = entry.author }
+                    if entry.finished == true { t.finished = true } else if t.finished == nil { t.finished = entry.finished }
+                    if t.length == nil { t.length = entry.length }
                     if let d = entry.lastListened, t.lastListened.map({ d > $0 }) ?? true { t.lastListened = d }
                     merged[target.key] = t
                     merged[key] = nil

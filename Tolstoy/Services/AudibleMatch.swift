@@ -1,0 +1,103 @@
+import Foundation
+
+/// Audible history against your library (from 0.52.0): which of your books Audible says you finished, and which
+/// you've started. Worked out on the phone; nothing changes until the reader applies it, and Undo puts it back.
+struct AudibleMatch: Identifiable, Equatable {
+    enum Kind: Equatable { case finished, started }
+    /// The book to mark: its ebook or scan when linked, else the book itself.
+    let id: UUID
+    let title: String
+    let audibleTitle: String
+    let listened: Double
+    let length: Double?
+    let date: Date?
+    let kind: Kind
+    /// Why: Audible said so, or how much was heard.
+    let why: String
+}
+
+enum AudibleMatcher {
+    /// Finished when Audible says so, or when at least 90% of the book's length was heard.
+    static func kind(listened: Double, length: Double?, saysFinished: Bool?) -> AudibleMatch.Kind? {
+        if saysFinished == true { return .finished }
+        if let length, length > 600, listened >= 0.9 * length { return .finished }
+        if listened >= 120 { return .started }
+        return nil
+    }
+
+    static func authorFits(_ audible: String?, _ mine: String?) -> Bool {
+        guard let audible, let mine, !audible.isEmpty, !mine.isEmpty else { return true }
+        let a = Set(TitleMatch.key(audible).split(separator: " ")), b = Set(TitleMatch.key(mine).split(separator: " "))
+        return !a.isDisjoint(with: b)
+    }
+}
+
+extension Library {
+    @MainActor
+    func audibleMatches() async -> [AudibleMatch] {
+        guard let data = audible else { return [] }
+        struct Candidate: Sendable { let id: UUID; let title: String; let text: Book?; let audioLength: Double?; let length: Double? }
+        var out: [AudibleMatch] = []
+        var used = Set<UUID>()
+        var needText: [(index: Int, title: AudibleData.Title, candidate: Candidate)] = []
+        var pending: [(title: AudibleData.Title, candidate: Candidate)] = []
+        for t in data.titles {
+            guard let book = books.first(where: { kind(of: $0) == .book && TitleMatch.same($0.title, t.title)
+                                                    && AudibleMatcher.authorFits(t.author, author(of: $0.id)) })
+                    ?? books.first(where: { kind(of: $0) == .book && TitleMatch.similar($0.title, t.title)
+                                             && t.author != nil && AudibleMatcher.authorFits(t.author, author(of: $0.id)) })
+            else { continue }
+            let target = isAudio(book.id) ? (pairedText(forAudio: book.id) ?? book.id) : book.id
+            guard !isFinished(target), used.insert(target).inserted, let targetBook = self.book(id: target) else { continue }
+            let audioID: UUID? = isAudio(target) ? target : pairedAudio(forText: target)
+            let audioLength = audioID.flatMap { audioInfo(for: $0)?.duration }
+            let text: Book? = (!isAudio(target) && !isPaperOnly(target) && targetBook.convertedCount > 0) ? targetBook : nil
+            let candidate = Candidate(id: target, title: targetBook.title, text: text, audioLength: audioLength, length: t.length)
+            if t.length == nil, audioLength == nil, text != nil { needText.append((pending.count, t, candidate)) }
+            pending.append((t, candidate))
+        }
+        // Count the text's length only where nothing else gives one.
+        let counted: [Int: Double] = await Task.detached(priority: .utility) {
+            var lengths: [Int: Double] = [:]
+            for item in needText { if let text = item.candidate.text {
+                lengths[item.index] = ListeningTime.estimate(book: text, at: .start, speed: 1).bookLeft
+            } }
+            return lengths
+        }.value
+        for (i, item) in pending.enumerated() {
+            let length = item.title.length ?? item.candidate.audioLength ?? counted[i]
+            guard let kind = AudibleMatcher.kind(listened: item.title.listened, length: length, saysFinished: item.title.finished) else { continue }
+            let why: String
+            if item.title.finished == true { why = "Audible says finished" }
+            else if let length, length > 0 { why = "\(Int(min(100, item.title.listened / length * 100)))% heard on Audible" }
+            else { why = "\(ListeningTime.short(item.title.listened)) heard on Audible" }
+            out.append(AudibleMatch(id: item.candidate.id, title: item.candidate.title, audibleTitle: item.title.title,
+                                    listened: item.title.listened, length: length, date: item.title.lastListened,
+                                    kind: kind, why: why))
+        }
+        return out.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+    }
+
+    /// Marks finished (on the day last heard) or puts on Now reading. Returns what to undo.
+    func applyAudible(_ matches: [AudibleMatch]) -> [UUID] {
+        var changed: [UUID] = []
+        for m in matches {
+            switch m.kind {
+            case .finished:
+                setFinished(m.id, true, at: m.date ?? Date())
+                changed.append(m.id)
+                if let partner = partner(of: m.id), !isFinished(partner) {
+                    setFinished(partner, true, at: m.date ?? Date())
+                    changed.append(partner)
+                }
+            case .started:
+                if lastOpened[m.id] == nil { markOpened(m.id, at: m.date ?? Date()) }
+            }
+        }
+        return changed
+    }
+
+    func undoAudible(_ ids: [UUID]) {
+        for id in ids { setFinished(id, false) }
+    }
+}

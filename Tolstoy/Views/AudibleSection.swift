@@ -10,6 +10,7 @@ struct AudibleSection: View {
     @State private var problem: String?
     @State private var showSteps = false
     @State private var confirmRemove = false
+    @State private var matching = false
 
     var body: some View {
         Section {
@@ -26,6 +27,9 @@ struct AudibleSection: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
+                Button("Match with your library") { matching = true }
+                    .frame(minHeight: 44)
+                    .accessibilityHint("Marks books you finished on Audible as finished here, and puts started ones on Now reading. You choose which.")
                 Button { filePicker.pickOne([.zip, .folder, .commaSeparatedText]) { load($0) } } label: {
                     HStack { if importing { ProgressView().controlSize(.small) }; Text(importing ? "Reading…" : "Bring in a newer copy") }
                         .frame(minHeight: 44)
@@ -62,6 +66,7 @@ struct AudibleSection: View {
         } footer: {
             Text("Read on your iPhone and kept there. Audible books themselves can't play in Tolstoy; they're copy-protected.")
         }
+        .sheet(isPresented: $matching) { AudibleMatchSheet() }
     }
 
     private func load(_ result: Result<URL, Error>) {
@@ -70,7 +75,11 @@ struct AudibleSection: View {
         problem = nil
         Task {
             defer { importing = false }
-            do { _ = try await library.importAudible(from: url) }
+            do {
+                _ = try await library.importAudible(from: url)
+                // Straight to the books it can update, when there are any.
+                if !(await library.audibleMatches()).isEmpty { matching = true }
+            }
             catch { problem = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
         }
     }
