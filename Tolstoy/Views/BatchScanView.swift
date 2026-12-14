@@ -22,6 +22,9 @@ struct BatchScanView: View {
     @State private var items: [ScannedBook] = []
     @State private var typing = false
     @State private var adding = false
+    @State private var confirmDiscard = false
+    /// A "Not found" row being filled in by hand.
+    @State private var naming: ScannedBook?
 
     var body: some View {
         NavigationStack {
@@ -80,11 +83,26 @@ struct BatchScanView: View {
             .navigationTitle("Scan books")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { if items.isEmpty { dismiss() } else { confirmDiscard = true } }
+                }
                 ToolbarItem(placement: .primaryAction) { Button("Type one") { typing = true } }
             }
             .sheet(isPresented: $typing) { AddPaperBookSheet() }
+            .sheet(item: $naming) { item in
+                NameScannedBookSheet(isbn: item.isbn) { title, author in name(item, title: title, author: author) }
+            }
+            // 0.55.0: scans are never lost without asking.
+            .confirmationDialog(discardTitle, isPresented: $confirmDiscard, titleVisibility: .visible) {
+                Button("Discard", role: .destructive) { dismiss() }
+                Button("Keep scanning", role: .cancel) {}
+            }
         }
+        .interactiveDismissDisabled(!items.isEmpty)
+    }
+
+    private var discardTitle: String {
+        "Discard \(Plural.count(items.count, "scanned book", "scanned books"))?"
     }
 
     private var actionable: Int { items.filter { $0.plan.acts }.count }
@@ -111,6 +129,11 @@ struct BatchScanView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if item.looking {
                 ProgressView()
+            } else if item.found == nil {
+                Button("Add by title") { naming = item }
+                    .buttonStyle(.bordered)
+                    .font(.subheadline)
+                    .frame(minHeight: 44)
             } else {
                 Image(systemName: item.plan.symbol)
                     .foregroundStyle(item.plan.acts ? Theme.accent : Theme.secondary)
@@ -119,6 +142,15 @@ struct BatchScanView: View {
         }
         .frame(minHeight: 44)
         .accessibilityElement(children: .combine)
+        .accessibilityAction(named: "Add by title") { if !item.looking && item.found == nil { naming = item } }
+    }
+
+    /// A "Not found" scan named by the reader: added as a paper copy with its ISBN kept.
+    private func name(_ item: ScannedBook, title: String, author: String) {
+        guard let i = items.firstIndex(where: { $0.id == item.id }) else { return }
+        let trimmed = author.trimmingCharacters(in: .whitespacesAndNewlines)
+        items[i].found = ISBNLookup.Found(title: title, author: trimmed.isEmpty ? nil : trimmed, pages: nil, cover: nil)
+        items[i].plan = BatchScan.plan(isbn: item.isbn, title: title, library: library)
     }
 
     // MARK: Work
@@ -170,7 +202,7 @@ struct BatchScanView: View {
 }
 
 /// One scanned barcode and what Add will do with it.
-struct ScannedBook: Identifiable {
+struct ScannedBook: Identifiable, Equatable {
     let id = UUID()
     let isbn: String
     var looking = true
@@ -179,7 +211,7 @@ struct ScannedBook: Identifiable {
 
     var detail: String {
         if looking { return isbn }
-        guard let found else { return "No one knows \(isbn): Open Library, Google Books and Apple Books. Use Type one." }
+        guard let found else { return "\(isbn) isn't known to Open Library, Google Books or Apple Books. Add it by title." }
         let author = found.author.map { "\($0) · " } ?? ""
         return author + plan.words
     }
@@ -279,5 +311,40 @@ private struct LiveBarcodeScanner: UIViewControllerRepresentable {
                 if case .barcode(let code) = item, let raw = code.payloadStringValue { onBarcode(raw) }
             }
         }
+    }
+}
+
+/// Title and author for a scanned book no one knew (0.55.0). The ISBN is kept with the paper copy.
+struct NameScannedBookSheet: View {
+    let isbn: String
+    var save: (String, String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var author = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Title", text: $title).textInputAutocapitalization(.words)
+                    TextField("Author (optional)", text: $author).textInputAutocapitalization(.words)
+                } footer: {
+                    Text("ISBN \(isbn) stays with the paper copy. Find a cover can add a picture later.")
+                }
+            }
+            .navigationTitle("Add by title")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        save(title.trimmingCharacters(in: .whitespacesAndNewlines), author)
+                        dismiss()
+                    }
+                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 }
