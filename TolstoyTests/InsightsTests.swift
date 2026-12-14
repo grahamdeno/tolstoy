@@ -38,9 +38,13 @@ final class InsightsTests: XCTestCase {
     }
 
     func testStallBandNeedsFiveBooksAndAClearPeak() {
-        let rows = (0..<6).map { Insights.StallRow(id: UUID(), title: "B\($0)", stops: [0.1, $0 < 5 ? 0.33 : 0.7]) }
-        XCTAssertEqual(Insights.stallBand(rows), 0.3...0.4)
-        XCTAssertNil(Insights.stallBand(Array(rows.prefix(4))))
+        let old = now.addingTimeInterval(-60 * Insights.day)
+        let rows = (0..<6).map { Insights.StallRow(id: UUID(), title: "B\($0)", stops: [0.1, $0 < 5 ? 0.33 : 0.7], lastSitting: old) }
+        XCTAssertEqual(Insights.stallBand(rows, now: now), 0.3...0.4)
+        XCTAssertNil(Insights.stallBand(Array(rows.prefix(4)), now: now))
+        // Books still being read don't count as stalls.
+        let current = rows.map { var r = $0; r.lastSitting = now; return r }
+        XCTAssertNil(Insights.stallBand(current, now: now))
     }
 
     func testBestLoadNeedsTwoWeeksOfEach() {
@@ -54,5 +58,12 @@ final class InsightsTests: XCTestCase {
     func testClockReadsSlotsAsMinutes() {
         let s = InsightsSnapshot(books: [], slots: ["3-20": 3600], now: now)
         XCTAssertEqual(Insights.clock(s)[2][20], 60)
+    }
+
+    func testThreadsUseTheQuestionNotTheQuotedPassage() {
+        XCTAssertEqual(Insights.question("About this passage: \"Long text.\n\nMore.\"\n\nWhat does he mean by shadow?"),
+                       "What does he mean by shadow?")
+        XCTAssertEqual(Insights.question("Plain question here?"), "Plain question here?")
+        XCTAssertEqual(Insights.uniqueNames(["Poems", "Walden", "Poems"]), ["Poems", "Walden", "Poems (2)"])
     }
 }

@@ -37,7 +37,7 @@ extension Library {
         let finishedDates = activity.finished
         let bases: [Base] = books.filter { kind(of: $0) == .book }.map { book in
             let pages = max(1, book.pageCount)
-            let notes = notes(for: book.id).map { (at: min(1, (Double($0.position.page) + 0.5) / Double(pages)), text: $0.text) }
+            let notes = self.notes(for: book.id).map { (at: min(1, (Double($0.position.page) + 0.5) / Double(pages)), text: $0.text) }
             return Base(id: book.id, title: book.title, author: author(of: book.id), added: book.createdAt,
                         finished: finishedDates[book.id.uuidString], pageCount: pages, notes: notes)
         }
@@ -131,15 +131,25 @@ enum Insights {
         guard !ranked.isEmpty else { return [] }
         let shown = ranked.prefix(top).map(\.0)
         let rest = ranked.dropFirst(top).map(\.0)
+        let names = uniqueNames(shown.map(\.title))
         var points: [RiverPoint] = []
         for w in starts {
             let to = w.addingTimeInterval(week)
-            for b in shown { points.append(.init(week: w, book: b.title, minutes: minutes(b, from: w, to: to))) }
+            for (b, name) in zip(shown, names) { points.append(.init(week: w, book: name, minutes: minutes(b, from: w, to: to))) }
             if !rest.isEmpty {
                 points.append(.init(week: w, book: "Other books", minutes: rest.reduce(0) { $0 + minutes($1, from: w, to: to) }))
             }
         }
         return points
+    }
+
+    /// Titles made distinct ("Poems", "Poems (2)"), so two books with one title stay two series or rows.
+    static func uniqueNames(_ titles: [String]) -> [String] {
+        var seen: [String: Int] = [:]
+        return titles.map { t in
+            seen[t, default: 0] += 1
+            return seen[t]! == 1 ? t : "\(t) (\(seen[t]!))"
+        }
     }
 
     // MARK: Worth-it matrix
@@ -164,7 +174,7 @@ enum Insights {
 
     /// Minutes for each weekday (1 Sunday ... 7 Saturday) and hour.
     static func clock(_ s: InsightsSnapshot) -> [[Double]] {
-        (1...7).map { d in (0..<24).map { h in (s.slots["\(d)-\(h)"] ?? 0) / 60 } }
+        (1...7).map { d in (0..<24).map { h in (s.slots[ReadingActivity.slotKey(weekday: d, hour: h)] ?? 0) / 60 } }
     }
 
     // MARK: Books at once
@@ -193,7 +203,8 @@ enum Insights {
     static func bestLoad(_ weeks: [WeekLoad]) -> (books: Int, hours: Double)? {
         let grouped = Dictionary(grouping: weeks, by: \.open).filter { $0.value.count >= 2 }
         guard grouped.count >= 2 else { return nil }
-        return grouped.map { ($0.key, $0.value.reduce(0) { $0 + $1.hours } / Double($0.value.count)) }.max { $0.1 < $1.1 }
+        let means: [(books: Int, hours: Double)] = grouped.map { (books: $0.key, hours: $0.value.reduce(0) { $0 + $1.hours } / Double($0.value.count)) }
+        return means.max { $0.hours < $1.hours }
     }
 
     // MARK: Stall map
@@ -202,19 +213,26 @@ enum Insights {
         var id: UUID
         var title: String
         var stops: [Double]
+        var lastSitting: Date
     }
 
     /// Unfinished books with at least two sittings, most recent first, and where their sittings ended.
     static func stalls(_ s: InsightsSnapshot, limit: Int = 12) -> [StallRow] {
-        s.books.filter { $0.finished == nil && $0.sittings.count >= 2 }
-            .sorted { ($0.sittings.map(\.end).max() ?? .distantPast) > ($1.sittings.map(\.end).max() ?? .distantPast) }
+        let rows = s.books.filter { $0.finished == nil && $0.sittings.count >= 2 }
+            .map { b in (b, b.sittings.map(\.end).max() ?? .distantPast) }
+            .sorted { $0.1 > $1.1 }
             .prefix(limit)
-            .map { StallRow(id: $0.id, title: $0.title, stops: $0.sittings.map(\.at)) }
+        let names = uniqueNames(rows.map(\.0.title))
+        return zip(rows, names).map { row, name in
+            StallRow(id: row.0.id, title: name, stops: row.0.sittings.sorted { $0.end < $1.end }.map(\.at), lastSitting: row.1)
+        }
     }
 
-    /// The tenth of the way through where books' last stops gather, when it clearly stands out across five or more books.
-    static func stallBand(_ rows: [StallRow]) -> ClosedRange<Double>? {
-        let lasts = rows.compactMap { $0.stops.last }.filter { $0 < 0.95 }
+    /// The tenth of the way through where set-aside books stopped (no sitting for 30 days), when it clearly stands
+    /// out across five or more of them. Books still being read don't count: where they are today isn't a stall.
+    static func stallBand(_ rows: [StallRow], now: Date) -> ClosedRange<Double>? {
+        let lasts = rows.filter { now.timeIntervalSince($0.lastSitting) >= 30 * day }
+            .compactMap { $0.stops.last }.filter { $0 < 0.95 }
         guard lasts.count >= 5 else { return nil }
         var bins = Array(repeating: 0, count: 10)
         for v in lasts { bins[min(9, Int(v * 10))] += 1 }
@@ -227,6 +245,17 @@ enum Insights {
 
     struct IdeaNode: Identifiable, Sendable { var id: String { name }; var name: String; var highlights: Int }
     struct IdeaLink: Identifiable, Sendable { var id: String { a + "|" + b }; var a: String; var b: String; var echoes: Int }
+
+    static func unit(_ v: [Double]) -> [Double] {
+        let n = v.reduce(0) { $0 + $1 * $1 }.squareRoot()
+        return n > 0 ? v.map { $0 / n } : v
+    }
+
+    static func dot(_ x: [Double], _ y: [Double]) -> Double {
+        var d = 0.0
+        for i in 0..<min(x.count, y.count) { d += x[i] * y[i] }
+        return d
+    }
 
     static func cosine(_ x: [Double], _ y: [Double]) -> Double {
         var dot = 0.0, nx = 0.0, ny = 0.0
@@ -242,17 +271,19 @@ enum Insights {
             let name = (b.author?.isEmpty == false ? b.author! : b.title)
             byName[name, default: []] += b.notes.map(\.text).filter { $0.count >= 40 }
         }
-        byName = byName.filter { !$0.value.isEmpty }
+        // The 30 authors with the most highlights, so the pair count stays small.
+        let top = byName.filter { !$0.value.isEmpty }.sorted { $0.value.count > $1.value.count }.prefix(30)
+        byName = Dictionary(uniqueKeysWithValues: top.map { ($0.key, $0.value) })
         guard byName.count >= 2, let sample = byName.values.first?.first, let model = Echoes.embedding(for: sample) else {
             return (byName.map { IdeaNode(name: $0.key, highlights: $0.value.count) }, [])
         }
-        let vectors: [String: [[Double]]] = byName.mapValues { $0.prefix(40).compactMap { Echoes.vector(model, $0) } }
+        let vectors: [String: [[Double]]] = byName.mapValues { $0.prefix(40).compactMap { Echoes.vector(model, $0).map(unit) } }
         let names = vectors.keys.sorted()
         var links: [IdeaLink] = []
         for i in names.indices {
             for j in names.indices where j > i {
                 var n = 0
-                for x in vectors[names[i]]! { for y in vectors[names[j]]! where cosine(x, y) >= similarity { n += 1 } }
+                for x in vectors[names[i]]! { for y in vectors[names[j]]! where dot(x, y) >= similarity { n += 1 } }
                 if n > 0 { links.append(IdeaLink(a: names[i], b: names[j], echoes: n)) }
             }
         }
@@ -260,15 +291,24 @@ enum Insights {
         return (nodes, links)
     }
 
+    /// The reader's own words in a message: a question about a quoted passage is stored after the passage.
+    static func question(_ text: String) -> String {
+        guard text.hasPrefix("About this passage:"), let r = text.range(of: "\n\n", options: .backwards) else { return text }
+        return String(text[r.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     struct Thread: Identifiable, Sendable {
-        var id: String { label }
+        let id = UUID()
         var label: String
         var asked: [(date: Date, book: String)]
     }
 
     /// The reader's own questions that come back: messages alike in meaning, asked on two or more days.
     static func threads(_ s: InsightsSnapshot, similarity: Double = 0.72, limit: Int = 5) -> [Thread] {
-        let asked = s.books.flatMap { b in b.readerMessages.filter { $0.text.count >= 15 }.map { (b.title, $0) } }
+        let asked = s.books.flatMap { b in
+            b.readerMessages.map { InsightsSnapshot.Message(date: $0.date, text: question($0.text)) }
+                .filter { $0.text.count >= 15 }.map { (b.title, $0) }
+        }
         guard asked.count >= 2, let model = Echoes.embedding(for: asked[0].1.text) else { return [] }
         let items = asked.suffix(400).compactMap { pair in Echoes.vector(model, pair.1.text).map { (pair.0, pair.1, $0) } }
         var clusters: [(centre: [Double], members: [(String, InsightsSnapshot.Message)])] = []
@@ -287,7 +327,8 @@ enum Insights {
             .map { c in
                 let shortest = c.members.map(\.1.text).min { $0.count < $1.count } ?? ""
                 let label = shortest.count > 60 ? String(shortest.prefix(57)) + "…" : shortest
-                return Thread(label: label, asked: c.members.map { ($0.1.date, $0.0) }.sorted { $0.date < $1.date })
+                let asked: [(date: Date, book: String)] = c.members.map { (date: $0.1.date, book: $0.0) }
+                return Thread(label: label, asked: asked.sorted { $0.date < $1.date })
             }
     }
 
@@ -300,7 +341,7 @@ enum Insights {
             out.append("You usually finish a book about \(Int(typical.rounded())) days after you start it.")
         }
         if let best = bestLoad(load(s)) {
-            out.append("Your best weeks come with \(best.books) \(best.books == 1 ? "book" : "books") on the go.")
+            out.append("You spend the most time in weeks with \(best.books) \(best.books == 1 ? "book" : "books") on the go.")
         }
         let grid = clock(s)
         if let top = (0..<7).flatMap({ d in (0..<24).map { (d, $0, grid[d][$0]) } }).max(by: { $0.2 < $1.2 }), top.2 >= 30 {
@@ -308,8 +349,8 @@ enum Insights {
             let part = top.1 < 12 ? "mornings" : top.1 < 17 ? "afternoons" : top.1 < 21 ? "evenings" : "nights"
             out.append("You read and listen most on \(day) \(part).")
         }
-        if let band = stallBand(stalls(s)) {
-            out.append("Books most often lose you about \(Int(band.lowerBound * 100))% of the way in.")
+        if let band = stallBand(stalls(s, limit: 60), now: s.now) {
+            out.append("Books you set aside were most often about \(Int(band.lowerBound * 100))% of the way in.")
         }
         if let top = worth(s).filter({ $0.hours >= 1 }).max(by: { Double($0.value) / $0.hours < Double($1.value) / $1.hours }),
            top.value >= 3 {

@@ -17,12 +17,16 @@ struct InsightsResult: Sendable {
     var ideas: (nodes: [Insights.IdeaNode], links: [Insights.IdeaLink])
     var threads: [Insights.Thread]
 
+    /// Connections take longest (sentence matching), so they're filled in a second step.
+    var connectionsReady = false
+
     static func make(_ s: InsightsSnapshot) -> InsightsResult {
         let load = Insights.load(s), stalls = Insights.stalls(s)
         return InsightsResult(snapshot: s, findings: Insights.findings(s), flow: Insights.flow(s), cycle: Insights.cycleTimes(s),
                               river: Insights.river(s), load: load, best: Insights.bestLoad(load), worth: Insights.worth(s),
-                              clock: Insights.clock(s), stalls: stalls, band: Insights.stallBand(stalls),
-                              ideas: Insights.ideaMap(s), threads: Insights.threads(s))
+                              clock: Insights.clock(s), stalls: stalls,
+                              band: Insights.stallBand(Insights.stalls(s, limit: 60), now: s.now),
+                              ideas: ([], []), threads: [])
     }
 }
 
@@ -63,8 +67,13 @@ struct InsightsView: View {
                         MoodAttentionCard(books: result.snapshot.books.filter { !$0.mood.isEmpty })
                     }
                     group("Connections", systemImage: "point.3.connected.trianglepath.dotted") {
-                        IdeaMapCard(nodes: result.ideas.nodes, links: result.ideas.links)
-                        ThreadsCard(threads: result.threads)
+                        if result.connectionsReady {
+                            IdeaMapCard(nodes: result.ideas.nodes, links: result.ideas.links)
+                            ThreadsCard(threads: result.threads)
+                        } else {
+                            HStack(spacing: 10) { ProgressView(); Text("Comparing your highlights and conversations…") }
+                                .foregroundStyle(Theme.secondary)
+                        }
                     }
                 } footer: {
                     Text("Worked out on your iPhone from your own reading. Nothing is sent.")
@@ -79,8 +88,16 @@ struct InsightsView: View {
         .navigationTitle("Insights")
         .navigationBarTitleDisplayMode(.inline)
         .task {
+            // Once per visit to Insights; coming back from a group page doesn't start over.
+            guard result == nil else { return }
             let snapshot = await library.insightsSnapshot()
             result = await Task.detached(priority: .userInitiated) { InsightsResult.make(snapshot) }.value
+            let connections = await Task.detached(priority: .utility) {
+                (Insights.ideaMap(snapshot), Insights.threads(snapshot))
+            }.value
+            result?.ideas = connections.0
+            result?.threads = connections.1
+            result?.connectionsReady = true
         }
     }
 
@@ -104,6 +121,8 @@ private struct InsightCard<Content: View>: View {
     let title: String
     let caption: String
     let summary: String
+    /// Cards with a control inside (a picker) keep their parts reachable by VoiceOver.
+    var combine = true
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -115,8 +134,19 @@ private struct InsightCard<Content: View>: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title). \(summary)")
+        .modifier(CardAccessibility(combine: combine, label: "\(title). \(summary)"))
+    }
+}
+
+private struct CardAccessibility: ViewModifier {
+    let combine: Bool
+    let label: String
+    func body(content: Content) -> some View {
+        if combine {
+            content.accessibilityElement(children: .combine).accessibilityLabel(label)
+        } else {
+            content.accessibilityElement(children: .contain)
+        }
     }
 }
 
@@ -126,10 +156,11 @@ private struct NotEnough: View {
 }
 
 private enum Ink {
-    static let listen = Paper.pigment(RGB(hex: 0x7F77DD))
-    static let read = Paper.pigment(RGB(hex: 0x1D9E75))
-    static let warm = Paper.pigment(RGB(hex: 0xD85A30))
-    static let quiet = Paper.pigment(RGB(hex: 0xB3B3B3))
+    // Computed each time, so a change of look (Matte, black and white) shows at once.
+    static var listen: Color { Paper.pigment(RGB(hex: 0x7F77DD)) }
+    static var read: Color { Paper.pigment(RGB(hex: 0x1D9E75)) }
+    static var warm: Color { Paper.pigment(RGB(hex: 0xD85A30)) }
+    static var quiet: Color { Paper.pigment(RGB(hex: 0xB3B3B3)) }
 }
 
 private struct KanbanCard: View {
@@ -206,9 +237,9 @@ private struct LoadCard: View {
     var body: some View {
         let means = Dictionary(grouping: weeks, by: \.open).map { ($0.key, $0.value.reduce(0) { $0 + $1.hours } / Double($0.value.count)) }
             .sorted { $0.0 < $1.0 }
-        InsightCard(title: "How many books at once works best",
-                    caption: "Each dot is a week: books open that week against hours spent. The line is the average.",
-                    summary: best.map { "Your best weeks come with \($0.books) books on the go." } ?? "Not enough weeks yet.") {
+        InsightCard(title: "Books at once",
+                    caption: "Each dot is a week: books you read or listened to that week against hours spent. The line is the average.",
+                    summary: best.map { "You spend the most time in weeks with \($0.books) books on the go." } ?? "Not enough weeks yet.") {
             if weeks.count < 4 {
                 NotEnough(text: "Appears after about a month of reading.")
             } else {
@@ -227,7 +258,7 @@ private struct LoadCard: View {
                 .chartXAxisLabel("books open")
                 .chartYAxisLabel("hours")
                 .frame(height: 190)
-                if let best { Text("Best: \(best.books) at once").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink) }
+                if let best { Text("Most time: weeks with \(best.books) on the go").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink) }
             }
         }
     }
@@ -325,8 +356,8 @@ private struct StallCard: View {
     var body: some View {
         let dots = rows.flatMap { r in r.stops.enumerated().map { Dot(title: r.title, at: $0.element, last: $0.offset == r.stops.count - 1) } }
         InsightCard(title: "Stall map",
-                    caption: "Books you haven't finished. Each dot is where a sitting ended; the last one is darker.",
-                    summary: band.map { "Books most often lose you about \(Int($0.lowerBound * 100))% of the way in." } ?? "Where your sittings end in unfinished books.") {
+                    caption: "Books you haven't finished. Each dot is where a sitting ended; the last one is darker. The band marks where books you set aside a month or more ago most often stopped.",
+                    summary: band.map { "Books you set aside were most often about \(Int($0.lowerBound * 100))% of the way in." } ?? "Where your sittings end in unfinished books.") {
             if rows.count < 2 {
                 NotEnough(text: "Appears once a few books have more than one sitting.")
             } else {
@@ -358,7 +389,8 @@ private struct MoodAttentionCard: View {
         let book = books.first { $0.id == chosen } ?? books.max { ($0.sittings.map(\.end).max() ?? .distantPast) < ($1.sittings.map(\.end).max() ?? .distantPast) }
         InsightCard(title: "Mood and attention",
                     caption: "The book's mood from start to end, with where you stopped (lines) and what you highlighted (dots).",
-                    summary: book.map { "Mood of \($0.title) with your stops and highlights." } ?? "No book with a mood line yet.") {
+                    summary: book.map { "Mood of \($0.title) with your stops and highlights." } ?? "No book with a mood line yet.",
+                    combine: false) {
             if let book {
                 if books.count > 1 {
                     Picker("Book", selection: Binding(get: { book.id }, set: { chosen = $0 })) {
