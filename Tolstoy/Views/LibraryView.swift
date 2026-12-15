@@ -97,11 +97,6 @@ struct LibraryView: View {
                 case .reader(let id): BookView(bookID: id, onDeleted: { path = [] })
                 }
             }
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
-                }
-            }
             .safeAreaInset(edge: .bottom) {
                 // The book that's loaded stays one tap away on the home screen (not while searching).
                 // On every tab, so the full player (timer, speed, Night Glass) is one tap away.
@@ -178,7 +173,8 @@ struct LibraryView: View {
 
     private var home: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
+            // 0.56.1: lazy, so only the shelves on screen are worked out when the tab opens.
+            LazyVStack(alignment: .leading, spacing: 26) {
                 if Self.showsToolbarAdd(bookCount: library.shelfBooks.count) {
                     LibraryActionBar(actions: barActions, readingNow: inProgress.filter { library.lastOpened[$0.id] != nil },
                                      sorting: shelfSuggestions.isWorking, checkingCovers: checkingCovers, open: $openPill)

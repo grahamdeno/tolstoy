@@ -553,6 +553,14 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - **Remove finished audiobooks** a day after finishing (off by default).
 - Out of scope: streaming chapter by chapter; moving imported files with no known source to iCloud Drive; ebooks and PDFs.
 
+## v0.57.0 Your folder for audiobooks not on a free site (approved by Graham 2026-12-14, "Yes build it all")
+
+- Choose a folder in Files (Google Drive works through Files); Move to folder copies an audiobook's files, reads each back and checks SHA-256, records it, then removes it from the phone.
+- Play or Copy back copies it from the folder, checks every file, and swaps it in; names are unchanged, so chapters and place stay.
+- Find audiobooks already there matches by size from the folder listing, then SHA-256, file by file; nothing is removed.
+- Stored data: `Books/audio-folder.json` (new; damaged file set aside). No cloud API; no network code.
+- Also in this build (0.56.1): ink blue accent; Library builds only the shelves on screen.
+
 ## Dated checks
 
 - **2027-01-14: Natural voices (Kokoro).** Graham kept it on 2026-12-14. Check whether it's still used now that Google voices exist; if not, propose removing it and the speech-swift dependency.

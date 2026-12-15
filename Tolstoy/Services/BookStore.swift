@@ -704,6 +704,24 @@ struct BookStore {
         try encoder.encode(raw).write(to: audioSourcesURL, options: [.atomic])
     }
 
+    /// The reader's folder for audiobooks not on a free site, and what's kept there (0.57.0).
+    var audioFolderURL: URL { root.appendingPathComponent("audio-folder.json") }
+
+    /// A damaged file is set aside (never deleted) and reads as no folder and no copies.
+    func loadAudioFolder() -> AudioFolderStore {
+        guard let data = try? Data(contentsOf: audioFolderURL) else { return AudioFolderStore() }
+        guard let store = try? decoder.decode(AudioFolderStore.self, from: data) else {
+            setAside(audioFolderURL)
+            return AudioFolderStore()
+        }
+        return store
+    }
+
+    func saveAudioFolder(_ folder: AudioFolderStore) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(folder).write(to: audioFolderURL, options: [.atomic])
+    }
+
     /// A book's own sound files: source.<ext> and part-NNN.<ext>, nothing else in its folder.
     static func isOwnAudioFile(_ name: String) -> Bool {
         let ext = (name as NSString).pathExtension.lowercased()

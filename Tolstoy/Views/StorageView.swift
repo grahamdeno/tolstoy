@@ -6,6 +6,7 @@ struct StorageView: View {
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
     @Environment(SpeechPlayer.self) private var player
+    @Environment(FilePicker.self) private var filePicker
 
     private var storage: AudioStorage { AudioStorage.shared }
 
@@ -19,6 +20,11 @@ struct StorageView: View {
         /// A title match not yet confirmed: removing asks first, naming the LibriVox recording.
         let needsConfirm: Bool
         let sourceTitle: String?
+        /// Kept in the reader's folder (0.57.0).
+        let inFolder: Bool
+        /// Only copy, and a folder is chosen: it can be moved there.
+        let canMove: Bool
+        let busy: Bool
     }
 
     @State private var rows: [Row] = []
@@ -27,6 +33,7 @@ struct StorageView: View {
     @State private var findNote: String?
     @State private var note: String?
     @State private var confirming: Row?
+    @State private var folderNote: String?
 
     var body: some View {
         @Bindable var settings = settings
@@ -73,6 +80,37 @@ struct StorageView: View {
             }
 
             Section {
+                if storage.hasFolder {
+                    LabeledContent("Folder", value: storage.folder.name ?? "Chosen")
+                    Button {
+                        Task {
+                            folderNote = await storage.findInFolder()
+                            reload()
+                        }
+                    } label: {
+                        HStack {
+                            Label("Find audiobooks already there", systemImage: "folder.badge.questionmark")
+                            Spacer()
+                            if storage.finding { ProgressView() }
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    Button("Choose another folder") { pickFolder() }
+                        .frame(minHeight: 44)
+                } else {
+                    Button {
+                        pickFolder()
+                    } label: {
+                        Label("Choose a folder", systemImage: "folder").frame(minHeight: 44)
+                    }
+                }
+            } header: {
+                Text("Your folder")
+            } footer: {
+                Text(folderNote ?? storage.message ?? "For audiobooks that aren't on a free site. Choose a folder in Files, such as one in Google Drive. Move to folder copies an audiobook there and checks every file before removing it from the phone; Play copies it back. Tolstoy reaches the folder only through Files.")
+            }
+
+            Section {
                 Toggle(isOn: $settings.removeFinishedAudio) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Remove finished audiobooks")
@@ -85,7 +123,12 @@ struct StorageView: View {
 
             Section {
                 ForEach(rows) { row in
-                    StorageRow(row: row, playing: player.isActive(for: row.id)) {
+                    StorageRow(row: row, playing: player.isActive(for: row.id), move: {
+                        Task {
+                            note = await storage.moveToFolder(row.id)
+                            reload()
+                        }
+                    }) {
                         if row.needsConfirm { confirming = row; return }
                         if storage.removeDownload(row.id) {
                             note = "Removed \(row.title). Play downloads it again."
@@ -104,6 +147,7 @@ struct StorageView: View {
         .settingsPage("Storage")
         .task { reload() }
         .onChange(of: storage.removed) { _, _ in reload() }
+        .onChange(of: storage.busy) { _, _ in reload() }
         .sheet(isPresented: $freeingUp, onDismiss: reload) { FreeUpSpaceSheet() }
         .confirmationDialog("Is this the same recording?", isPresented: Binding(get: { confirming != nil },
                                                                               set: { if !$0 { confirming = nil } }),
@@ -125,10 +169,22 @@ struct StorageView: View {
                 canDownloadAgain: storage.canDownloadAgain(book.id), removed: storage.isRemoved(book.id),
                 made: library.madeAudio.contains(book.id),
                 needsConfirm: storage.canDownloadAgain(book.id) && !storage.isTrusted(book.id),
-                sourceTitle: storage.sources[book.id]?.title)
+                sourceTitle: storage.sources[book.id]?.title,
+                inFolder: storage.inFolder(book.id),
+                canMove: storage.hasFolder && !storage.inFolder(book.id) && !storage.isRemoved(book.id),
+                busy: storage.busy.contains(book.id))
         }
         .sorted { $0.bytes > $1.bytes }
         hasSuggestions = !storage.suggestions().isEmpty
+    }
+
+    private func pickFolder() {
+        filePicker.pickOne([.folder]) { result in
+            if case .success(let url) = result {
+                folderNote = storage.chooseFolder(url) ?? "Using \(url.lastPathComponent)."
+                reload()
+            }
+        }
     }
 
     static func size(_ bytes: Int64) -> String {
@@ -139,13 +195,16 @@ struct StorageView: View {
 private struct StorageRow: View {
     let row: StorageView.Row
     let playing: Bool
+    var move: () -> Void
     var remove: () -> Void
     var download: () -> Void
 
     private var status: String {
         if row.removed { return "Not downloaded" }
         if row.made { return "Made with a Google voice · \(StorageView.size(row.bytes))" }
-        let kind = row.needsConfirm ? "Matched on LibriVox" : row.canDownloadAgain ? "Can download again" : "Only copy"
+        if row.busy { return "Copying…" }
+        let kind = row.inFolder ? "In your folder" : row.needsConfirm ? "Matched on LibriVox"
+            : row.canDownloadAgain ? "Can download again" : "Only copy"
         return kind + " · \(StorageView.size(row.bytes))"
     }
 
@@ -156,19 +215,26 @@ private struct StorageRow: View {
                 Text(status).font(.footnote).foregroundStyle(Theme.secondary)
             }
             Spacer()
-            if row.removed {
-                Button("Download", action: download).buttonStyle(.bordered)
+            if row.busy {
+                ProgressView()
+            } else if row.removed {
+                Button(row.inFolder ? "Copy back" : "Download", action: download).buttonStyle(.bordered)
             } else if row.canDownloadAgain && !playing {
                 Button("Remove", role: .destructive, action: remove).buttonStyle(.bordered)
+            } else if row.canMove && !playing {
+                Button("Move to folder", action: move).buttonStyle(.bordered)
             }
         }
         .frame(minHeight: 44)
         .accessibilityElement(children: .combine)
         .accessibilityActions {
-            if row.removed {
-                Button("Download", action: download)
+            if row.busy {
+            } else if row.removed {
+                Button(row.inFolder ? "Copy back" : "Download", action: download)
             } else if row.canDownloadAgain && !playing {
                 Button("Remove download", action: remove)
+            } else if row.canMove && !playing {
+                Button("Move to folder", action: move)
             }
         }
     }

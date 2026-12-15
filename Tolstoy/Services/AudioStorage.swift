@@ -165,6 +165,12 @@ final class AudioStorage {
     /// Audiobooks whose sound files aren't on the phone.
     private(set) var removed: Set<UUID> = []
     private(set) var finding = false
+    /// The reader's folder and the audiobooks kept in it (0.57.0).
+    private(set) var folder = AudioFolderStore()
+    /// Audiobooks being moved to, or copied back from, the folder.
+    private(set) var busy: Set<UUID> = []
+    /// The last thing to tell the reader about storage (shown in Settings → Storage).
+    var message: String?
 
     private weak var library: Library?
     private weak var settings: AppSettings?
@@ -183,6 +189,7 @@ final class AudioStorage {
     func reload() {
         guard let library else { return }
         sources = library.store.loadAudioSources()
+        folder = library.store.loadAudioFolder()
         clearStaleStaging()
         refreshRemoved()
         removeFinishedIfAsked()
@@ -190,7 +197,8 @@ final class AudioStorage {
 
     /// A restore cut off when the app was closed leaves a hidden staging folder: clear it when none is running.
     private func clearStaleStaging() {
-        guard let library, !JobQueue.shared.downloads.contains(where: { $0.restoreFor != nil && $0.isActive }) else { return }
+        guard let library, busy.isEmpty,
+              !JobQueue.shared.downloads.contains(where: { $0.restoreFor != nil && $0.isActive }) else { return }
         for book in library.books where library.isAudio(book.id) {
             let folder = library.store.folder(for: book.id)
             let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
@@ -221,12 +229,20 @@ final class AudioStorage {
 
     /// A known free source, and not one made here with a Google voice (that would cost money to make again).
     func canDownloadAgain(_ bookID: UUID) -> Bool {
+        if inFolder(bookID) { return true }
         guard let source = sources[bookID] else { return false }
         return BookFinder.isAllowedDownload(source.download) && library?.madeAudio.contains(bookID) != true
     }
 
-    /// Removable without asking first: downloaded here, or a title match the reader confirmed.
-    func isTrusted(_ bookID: UUID) -> Bool { canDownloadAgain(bookID) && sources[bookID]?.trusted == true }
+    /// Removable without asking first: in the reader's folder (checked file by file), downloaded here, or a title
+    /// match the reader confirmed.
+    func isTrusted(_ bookID: UUID) -> Bool {
+        inFolder(bookID) || (canDownloadAgain(bookID) && sources[bookID]?.trusted == true)
+    }
+
+    func inFolder(_ bookID: UUID) -> Bool { folder.copies[bookID.uuidString] != nil }
+
+    var hasFolder: Bool { folder.bookmark != nil }
 
     func record(_ source: AudioSource, for bookID: UUID) {
         guard library?.madeAudio.contains(bookID) != true, BookFinder.isAllowedDownload(source.download) else { return }
@@ -241,11 +257,13 @@ final class AudioStorage {
         save()
     }
 
-    /// Forgets a deleted book's source.
+    /// Forgets a deleted book's source and folder record (the files in the reader's folder stay).
     func forget(_ bookID: UUID) {
-        guard sources.removeValue(forKey: bookID) != nil else { return }
-        save()
+        if sources.removeValue(forKey: bookID) != nil { save() }
+        if folder.copies.removeValue(forKey: bookID.uuidString) != nil { saveFolder() }
     }
+
+    private func saveFolder() { try? library?.store.saveAudioFolder(folder) }
 
     private func save() { try? library?.store.saveAudioSources(sources) }
 
@@ -299,6 +317,7 @@ final class AudioStorage {
     /// Returns a line for the reader.
     @discardableResult
     func downloadAgain(_ bookID: UUID, play: Bool) -> String {
+        if inFolder(bookID) { return fetchFromFolder(bookID, play: play) }
         guard let library, let source = sources[bookID], let book = library.book(id: bookID),
               isTrusted(bookID) || nothingLeft(bookID) else {
             return "This audiobook isn't on the phone, and there's no free copy to download it from."
@@ -358,5 +377,174 @@ final class AudioStorage {
             }
         }
         return (matched, checked, failed)
+    }
+}
+
+// MARK: - Your folder (0.57.0)
+
+extension AudioStorage {
+    /// Remembers the folder the reader chose in Files (a security-scoped bookmark, as Backup does).
+    @discardableResult
+    func chooseFolder(_ url: URL) -> String? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) else {
+            return "Tolstoy couldn't keep access to that folder. Choose it again, or pick another."
+        }
+        folder.bookmark = data
+        folder.name = url.lastPathComponent
+        saveFolderFile()
+        return nil
+    }
+
+    private func saveFolderFile() { try? library?.store.saveAudioFolder(folder) }
+
+    private func resolvedFolder() -> URL? {
+        guard let data = folder.bookmark else { return nil }
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) else {
+            return nil
+        }
+        if stale, let fresh = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) {
+            folder.bookmark = fresh
+            saveFolderFile()
+        }
+        return url
+    }
+
+    /// Copies an audiobook's sound files to the folder, reads each back and checks it against the original, records
+    /// it, and only then removes the files on the phone. Returns a line for the reader.
+    func moveToFolder(_ bookID: UUID) async -> String {
+        guard let library, let book = library.book(id: bookID), library.isAudio(bookID) else { return "This isn't an audiobook." }
+        guard let base = resolvedFolder() else { return (hasFolder ? FolderIO.Failure.noAccess : .noFolder).errorDescription ?? "" }
+        guard !isRemoved(bookID), !busy.contains(bookID), player?.isActive(for: bookID) != true else {
+            return "This audiobook is playing or busy. Try again when it isn't."
+        }
+        let local = library.store.audioFiles(for: bookID)
+        guard !local.isEmpty else { return "There's no sound on the phone to move." }
+        busy.insert(bookID)
+        defer { busy.remove(bookID) }
+        let sub = FolderIO.subfolderName(title: book.title, id: bookID)
+        do {
+            let files = try await Task.detached(priority: .userInitiated) { () throws -> [FolderFile] in
+                let scoped = base.startAccessingSecurityScopedResource()
+                defer { if scoped { base.stopAccessingSecurityScopedResource() } }
+                guard FileManager.default.fileExists(atPath: base.path) else { throw FolderIO.Failure.noAccess }
+                let target = base.appendingPathComponent(sub, isDirectory: true)
+                try FolderIO.coordinatedCreateFolder(target)
+                var files: [FolderFile] = []
+                for url in local {
+                    guard let sha = FileFingerprint.of(url) else { throw FolderIO.Failure.mismatch(url.lastPathComponent) }
+                    let dest = target.appendingPathComponent(url.lastPathComponent)
+                    try FolderIO.coordinatedCopy(from: url, to: dest)
+                    guard FolderIO.coordinatedHash(dest) == sha else { throw FolderIO.Failure.mismatch(url.lastPathComponent) }
+                    files.append(FolderFile(path: "\(sub)/\(url.lastPathComponent)", local: url.lastPathComponent, sha: sha))
+                }
+                return files
+            }.value
+            // Recorded and saved before anything on the phone is removed.
+            folder.copies[bookID.uuidString] = FolderCopy(files: files, date: Date())
+            try library.store.saveAudioFolder(folder)
+            guard player?.isActive(for: bookID) != true else { return "Copied to your folder. It stays on the phone while it's playing." }
+            try library.store.removeAudioFiles(for: bookID)
+            removed.insert(bookID)
+            return "Moved \(book.title) to \(folder.name ?? "your folder"). Play copies it back."
+        } catch {
+            refreshRemoved()
+            return (error as? LocalizedError)?.errorDescription ?? "Couldn't move it to your folder. Nothing was removed."
+        }
+    }
+
+    /// Copies an audiobook back from the folder, checks every file, then puts it in place. The file names are the
+    /// ones it had, so its chapters and place are unchanged.
+    fileprivate func fetchFromFolder(_ bookID: UUID, play: Bool) -> String {
+        guard let library, let book = library.book(id: bookID), let copy = folder.copies[bookID.uuidString] else {
+            return "This audiobook isn't in your folder."
+        }
+        guard let base = resolvedFolder() else { return FolderIO.Failure.noAccess.errorDescription ?? "" }
+        if busy.contains(bookID) { return "Copying \(book.title) from your folder." }
+        busy.insert(bookID)
+        if play { playWhenReady[bookID] = Date() }
+        let bookFolder = library.store.folder(for: bookID)
+        let store = library.store
+        Task { @MainActor in
+            defer { busy.remove(bookID) }
+            let staging = bookFolder.appendingPathComponent(".restoring-\(UUID().uuidString)", isDirectory: true)
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    let scoped = base.startAccessingSecurityScopedResource()
+                    defer { if scoped { base.stopAccessingSecurityScopedResource() } }
+                    try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+                    for file in copy.files {
+                        let source = base.appendingPathComponent(file.path)
+                        guard FileManager.default.fileExists(atPath: source.path) else { throw FolderIO.Failure.missing(file.path) }
+                        let dest = staging.appendingPathComponent(file.local)
+                        try FolderIO.coordinatedCopy(from: source, to: dest)
+                        guard FileFingerprint.of(dest) == file.sha else { throw FolderIO.Failure.mismatch(file.path) }
+                    }
+                }.value
+                // Still wanted, still removed, not playing: then swap in.
+                guard self.library?.book(id: bookID) != nil, self.isRemoved(bookID), self.player?.isActive(for: bookID) != true else {
+                    try? FileManager.default.removeItem(at: staging)
+                    self.restoreFailed(bookID)
+                    return
+                }
+                try await Task.detached(priority: .userInitiated) {
+                    try store.removeAudioFiles(for: bookID)
+                    for file in copy.files {
+                        try FileManager.default.moveItem(at: staging.appendingPathComponent(file.local),
+                                                         to: bookFolder.appendingPathComponent(file.local))
+                    }
+                    try? FileManager.default.removeItem(at: staging)
+                }.value
+                self.restored(bookID)
+            } catch {
+                try? FileManager.default.removeItem(at: staging)
+                self.restoreFailed(bookID)
+                self.message = (error as? LocalizedError)?.errorDescription ?? "Couldn't copy it back from your folder."
+            }
+        }
+        return play ? "Copying \(book.title) from your folder. It plays when it's ready." : "Copying \(book.title) from your folder."
+    }
+
+    /// Finds audiobooks already in the folder: each of a book's files must have a folder file of the same size and
+    /// the same SHA-256. Only files of a matching size are downloaded and read. Nothing is removed.
+    func findInFolder() async -> String {
+        guard let library else { return "" }
+        guard let base = resolvedFolder() else { return (hasFolder ? FolderIO.Failure.noAccess : .noFolder).errorDescription ?? "" }
+        let candidates = library.books.filter {
+            library.isAudio($0.id) && !inFolder($0.id) && !isRemoved($0.id) && !busy.contains($0.id)
+        }.map { (id: $0.id, files: library.store.audioFiles(for: $0.id)) }
+        guard !candidates.isEmpty else { return "Every audiobook on the phone is already in your folder." }
+        finding = true
+        defer { finding = false }
+        let found: [(UUID, [FolderFile])] = await Task.detached(priority: .userInitiated) {
+            let scoped = base.startAccessingSecurityScopedResource()
+            defer { if scoped { base.stopAccessingSecurityScopedResource() } }
+            let inFolder = FolderIO.audioFiles(under: base)
+            var hashes: [String: String] = [:]
+            var matched: [(UUID, [FolderFile])] = []
+            for book in candidates {
+                let local = book.files.map { url in
+                    (name: url.lastPathComponent,
+                     size: Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1),
+                     sha: { FileFingerprint.of(url) })
+                }
+                let there = inFolder.map { file in
+                    (path: file.path, size: file.size, sha: { () -> String? in
+                        if let known = hashes[file.path] { return known }
+                        let value = FolderIO.coordinatedHash(file.url)
+                        if let value { hashes[file.path] = value }
+                        return value
+                    })
+                }
+                if let files = FolderIO.match(local: local, folder: there) { matched.append((book.id, files)) }
+            }
+            return matched
+        }.value
+        for (id, files) in found { folder.copies[id.uuidString] = FolderCopy(files: files, date: Date()) }
+        if !found.isEmpty { saveFolderFile() }
+        return found.isEmpty ? "None of your audiobooks are in \(folder.name ?? "your folder") yet."
+            : "Found \(Plural.count(found.count, "audiobook", "audiobooks")) in \(folder.name ?? "your folder"). They can be removed from the phone now."
     }
 }

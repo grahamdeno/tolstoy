@@ -229,3 +229,64 @@ final class AudioFilesTests: XCTestCase {
         XCTAssertNil(ticket.sourceID)
     }
 }
+
+/// 0.57.0: your folder.
+final class AudioFolderTests: XCTestCase {
+    private var root: URL!
+
+    override func setUp() {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("folder-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() { try? FileManager.default.removeItem(at: root) }
+
+    func testSubfolderNameIsSafe() {
+        let id = UUID(uuidString: "1A2B3C4D-0000-0000-0000-000000000000")!
+        XCTAssertEqual(FolderIO.subfolderName(title: "Notes: from the #Underground?", id: id),
+                       "Tolstoy - Notes from the Underground - 1a2b3c4d")
+    }
+
+    func testMatchNeedsEveryFileBySizeAndHash() {
+        let local = [(name: "part-001.mp3", size: Int64(10), sha: { Optional("a") }),
+                     (name: "part-002.mp3", size: Int64(20), sha: { Optional("b") })]
+        let folder = [(path: "x/1.mp3", size: Int64(10), sha: { Optional("a") }),
+                      (path: "x/2.mp3", size: Int64(20), sha: { Optional("b") })]
+        let match = FolderIO.match(local: local, folder: folder)
+        XCTAssertEqual(match?.map(\.path), ["x/1.mp3", "x/2.mp3"])
+        XCTAssertEqual(match?.map(\.local), ["part-001.mp3", "part-002.mp3"])
+        XCTAssertNil(FolderIO.match(local: local, folder: [folder[0]]), "A missing file means no match.")
+        let wrong = [(path: "x/1.mp3", size: Int64(10), sha: { Optional("z") }), folder[1]]
+        XCTAssertNil(FolderIO.match(local: local, folder: wrong), "Same size, different contents: no match.")
+    }
+
+    func testOnlySameSizeFilesAreRead() {
+        var read = 0
+        let local = [(name: "source.m4b", size: Int64(10), sha: { Optional("a") })]
+        let folder = [(path: "big.m4b", size: Int64(999), sha: { () -> String? in read += 1; return "q" }),
+                      (path: "same.m4b", size: Int64(10), sha: { () -> String? in read += 1; return "a" })]
+        XCTAssertEqual(FolderIO.match(local: local, folder: folder)?.first?.path, "same.m4b")
+        XCTAssertEqual(read, 1, "A file of another size is never downloaded to be read.")
+    }
+
+    func testCoordinatedCopyAndHash() throws {
+        let a = root.appendingPathComponent("a.mp3"), b = root.appendingPathComponent("sub/b.mp3")
+        try Data("sound".utf8).write(to: a)
+        try FolderIO.coordinatedCreateFolder(root.appendingPathComponent("sub"))
+        try FolderIO.coordinatedCopy(from: a, to: b)
+        XCTAssertEqual(FolderIO.coordinatedHash(b), FileFingerprint.of(a))
+        XCTAssertEqual(FolderIO.audioFiles(under: root).map(\.path).sorted(), ["a.mp3", "sub/b.mp3"])
+    }
+
+    func testFolderFileRoundTripAndDamagedSetAside() throws {
+        let store = BookStore(root: root)
+        var folder = AudioFolderStore(bookmark: Data([1, 2]), name: "Tolstoy Audiobooks")
+        folder.copies[UUID().uuidString] = FolderCopy(files: [FolderFile(path: "x/source.m4b", local: "source.m4b", sha: "a")],
+                                                     date: Date(timeIntervalSince1970: 1_700_000_000))
+        try store.saveAudioFolder(folder)
+        XCTAssertEqual(store.loadAudioFolder(), folder)
+        try Data("nope".utf8).write(to: store.audioFolderURL)
+        XCTAssertEqual(store.loadAudioFolder(), AudioFolderStore())
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: root.path).contains { $0.hasPrefix("audio-folder.damaged-") })
+    }
+}

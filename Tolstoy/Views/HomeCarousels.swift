@@ -27,8 +27,6 @@ struct ShelfRow: View {
     var shelf: Shelf? = nil
 
     @Environment(Library.self) private var library
-    @Environment(ConversionQueue.self) private var conversion
-    @Environment(SpeechPlayer.self) private var player
 
     var body: some View {
         let items = library.items(filter)
