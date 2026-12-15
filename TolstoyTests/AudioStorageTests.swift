@@ -312,6 +312,7 @@ final class AudioFolderTests: XCTestCase {
 }
 
 /// 0.57.2: an .mp4 audiobook (an "MPEG-4 movie" holding sound) imports and is treated as the book's sound file.
+@MainActor
 final class Mp4AudiobookTests: XCTestCase {
     func testMp4IsAnAudiobookFile() {
         XCTAssertTrue(AudiobookReader.extensions.contains("mp4"))
