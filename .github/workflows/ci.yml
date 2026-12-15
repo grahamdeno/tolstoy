@@ -60,9 +60,27 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             | tee xcodebuild.log | grep -E '(Test Case|Executed|error:|BUILD|TEST)' || true
           grep -qF "TEST SUCCEEDED" xcodebuild.log
+      # 0.61.0: the same Release build for a real iPhone that the TestFlight workflow archives, unsigned and kept
+      # on this runner, so code that only fails in Release (optimized) is caught here and not at upload.
+      # Nothing is signed, exported, uploaded or deployed.
+      - name: Release build like TestFlight
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Tolstoy.xcodeproj \
+            -scheme Tolstoy \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/release" \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee release.log | grep -E '(error:|BUILD)' || true
+          grep -qF "BUILD SUCCEEDED" release.log
       - name: Upload log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: xcodebuild-log
-          path: xcodebuild.log
+          if-no-files-found: ignore
+          path: |
+            xcodebuild.log
+            release.log
