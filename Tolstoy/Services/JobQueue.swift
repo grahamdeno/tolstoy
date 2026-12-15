@@ -192,7 +192,9 @@ final class JobQueue {
             BookFinder.removeDownload(file)
             AudioStorage.shared.restoreFailed(bookID)
             if let i = downloads.firstIndex(where: { $0.id == ticket.jobID }) {
-                downloads[i].state = library.book(id: bookID) == nil ? .failed("The book is gone.") : .done("Already on the phone.", bookID)
+                downloads[i].state = library.book(id: bookID) == nil ? .failed("The book is gone.")
+                    : AudioStorage.shared.isRemoved(bookID) ? .failed("Couldn't put this audiobook back. Check its source in Settings → Storage.")
+                    : .done("Already on the phone.", bookID)
             }
             return
         }

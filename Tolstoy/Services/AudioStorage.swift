@@ -183,8 +183,26 @@ final class AudioStorage {
     func reload() {
         guard let library else { return }
         sources = library.store.loadAudioSources()
+        clearStaleStaging()
         refreshRemoved()
         removeFinishedIfAsked()
+    }
+
+    /// A restore cut off when the app was closed leaves a hidden staging folder: clear it when none is running.
+    private func clearStaleStaging() {
+        guard let library, !JobQueue.shared.downloads.contains(where: { $0.restoreFor != nil && $0.isActive }) else { return }
+        for book in library.books where library.isAudio(book.id) {
+            let folder = library.store.folder(for: book.id)
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            for name in names where name.hasPrefix(".restoring-") {
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+            }
+        }
+    }
+
+    /// No sound file of the book is left at all (as opposed to one part missing from the reader's own copy).
+    private func nothingLeft(_ bookID: UUID) -> Bool {
+        library?.store.audioFiles(for: bookID).isEmpty ?? false
     }
 
     /// Removed when any of the book's sound files is missing (a half-finished restore counts as removed).
@@ -265,7 +283,8 @@ final class AudioStorage {
             let seconds = library.audioInfo(for: book.id)?.seconds ?? 0
             let opened = library.lastOpened[book.id]
             // An audiobook's chapter pages count as text, so "reading now" means actually started here.
-            let readingNow = library.isReadingNow(book.id) && opened != nil && seconds >= 30
+            let recent = opened.map { now.timeIntervalSince($0) < Double(StorageSuggestions.untouchedDays) * 86_400 } ?? false
+            let readingNow = library.isReadingNow(book.id) && recent && seconds >= 30
             return StorageSuggestions.Candidate(
                 id: book.id, canDownloadAgain: isTrusted(book.id), downloaded: !isRemoved(book.id),
                 finished: library.isFinished(book.id), readingNow: readingNow,
@@ -280,7 +299,8 @@ final class AudioStorage {
     /// Returns a line for the reader.
     @discardableResult
     func downloadAgain(_ bookID: UUID, play: Bool) -> String {
-        guard let library, let source = sources[bookID], let book = library.book(id: bookID) else {
+        guard let library, let source = sources[bookID], let book = library.book(id: bookID),
+              isTrusted(bookID) || nothingLeft(bookID) else {
             return "This audiobook isn't on the phone, and there's no free copy to download it from."
         }
         guard Connection.isOnline else { return "Not downloaded. Connect to download it." }
@@ -310,7 +330,8 @@ final class AudioStorage {
 
     /// Whether a fresh download may replace this book's sound: removed, downloadable again, not playing.
     func mayRestore(_ bookID: UUID) -> Bool {
-        isRemoved(bookID) && canDownloadAgain(bookID) && player?.isActive(for: bookID) != true
+        isRemoved(bookID) && canDownloadAgain(bookID) && (isTrusted(bookID) || nothingLeft(bookID))
+            && player?.isActive(for: bookID) != true
     }
 
     // MARK: Finding sources for imported copies

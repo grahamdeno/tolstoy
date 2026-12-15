@@ -628,7 +628,8 @@ enum Connection {
                 guard let self else { return }
                 self.lock.withLock {
                     self._online = path.status == .satisfied
-                    self._expensive = path.isExpensive
+                    // Cellular only: a personal hotspot is expensive but a Wi-Fi-only download still uses it.
+                    self._expensive = path.usesInterfaceType(.cellular) && !path.usesInterfaceType(.wifi)
                 }
             }
             monitor.start(queue: DispatchQueue(label: "com.grahamdeno.tolstoy.connection"))
