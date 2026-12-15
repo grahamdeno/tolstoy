@@ -123,32 +123,38 @@ struct TidyTitlesSheet: View {
                     Text("Every title looks tidy.").foregroundStyle(Theme.secondary)
                 } else {
                     Section {
-                        ForEach(items, id: \.id) { item in
-                            Button {
-                                if chosen.contains(item.id) { chosen.remove(item.id) } else { chosen.insert(item.id) }
-                            } label: {
-                                HStack(spacing: 12) {
+                        // 0.61.6: each new title can be edited in place; editing one ticks it.
+                        ForEach($items, id: \.id) { $item in
+                            HStack(spacing: 12) {
+                                Button {
+                                    if chosen.contains(item.id) { chosen.remove(item.id) } else { chosen.insert(item.id) }
+                                } label: {
                                     Image(systemName: chosen.contains(item.id) ? "checkmark.circle.fill" : "circle")
+                                        .font(.title3)
                                         .foregroundStyle(chosen.contains(item.id) ? Theme.accent : Theme.secondary)
-                                        .accessibilityHidden(true)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(item.new).font(.system(.body, design: .serif)).foregroundStyle(Theme.ink)
-                                        Text("Was: \(item.old)").font(.footnote).foregroundStyle(Theme.secondary)
-                                    }
-                                    Spacer(minLength: 0)
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
                                 }
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel(chosen.contains(item.id) ? "Rename \(item.old), on" : "Rename \(item.old), off")
+                                VStack(alignment: .leading, spacing: 2) {
+                                    TextField("Title", text: $item.new, axis: .vertical)
+                                        .font(.system(.body, design: .serif))
+                                        .foregroundStyle(Theme.ink)
+                                        .submitLabel(.done)
+                                        .onChange(of: item.new) { _, _ in chosen.insert(item.id) }
+                                        .accessibilityLabel("New title for \(item.old)")
+                                    Text("Was: \(item.old)").font(.footnote).foregroundStyle(Theme.secondary)
+                                }
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("\(item.new), was \(item.old)")
-                            .accessibilityAddTraits(chosen.contains(item.id) ? .isSelected : [])
+                            .frame(minHeight: 44)
                         }
                     } footer: {
-                        Text("Only the names change. Your places, notes, shelves and links stay. Edit any one from its book's menu, under Edit details.")
+                        Text("Tap a title to change it before you apply. Only the names change. Your places, notes, shelves and links stay.")
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Tidy titles")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -171,7 +177,9 @@ struct TidyTitlesSheet: View {
     private func apply() {
         var old: [UUID: String] = [:]
         for item in items where chosen.contains(item.id) {
-            old.merge(library.renameWithCopies(item.id, to: item.new, alsoPartner: true)) { a, _ in a }
+            let name = item.new.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, name != item.old else { continue }
+            old.merge(library.renameWithCopies(item.id, to: name, alsoPartner: true)) { a, _ in a }
         }
         undo = old
         Haptics.success()
