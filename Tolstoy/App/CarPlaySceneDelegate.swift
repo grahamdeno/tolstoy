@@ -8,10 +8,13 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private var interface: CPInterfaceController?
     /// The four tabs, kept so their rows can be updated in place (the chosen tab stays chosen).
     private var tabs: [CPListTemplate] = []
+    /// Refreshes rows every 2 seconds while an audiobook is downloading again, so the percent moves (0.61.0).
+    private var progressTimer: Timer?
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene,
                                   didConnect interfaceController: CPInterfaceController) {
         interface = interfaceController
+        PlayerHub.carPlayConnected = true
         interfaceController.setRootTemplate(rootTemplate(), animated: false, completion: nil)
     }
 
@@ -19,6 +22,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                                   didDisconnectInterfaceController interfaceController: CPInterfaceController) {
         interface = nil
         tabs = []
+        PlayerHub.carPlayConnected = false
+        progressTimer?.invalidate()
+        progressTimer = nil
     }
 
     /// Each time the car shows Tolstoy, the lists are brought up to date (books added or finished on the phone).
@@ -48,6 +54,15 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         guard let library = PlayerHub.library, !tabs.isEmpty else { return }
         for (template, list) in zip(tabs, CarPlayLists.make(library: library)) {
             template.updateSections([section(for: list, library: library)])
+        }
+        let downloading = JobQueue.shared.downloads.contains { $0.restoreFor != nil && $0.isActive }
+        if downloading, progressTimer == nil {
+            progressTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refresh() }
+            }
+        } else if !downloading, let timer = progressTimer {
+            timer.invalidate()
+            progressTimer = nil
         }
     }
 
@@ -83,6 +98,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private func play(_ bookID: UUID) {
         guard let player = PlayerHub.player, let library = PlayerHub.library else { return }
         let listeningID = library.pairedAudio(forText: bookID) ?? bookID
+        if !player.isActive(for: listeningID) { PlayerHub.markAskedAway(bookID) }
         if player.isActive(for: listeningID) {
             // Already loaded: carry on from where it paused (with smart rewind), rather than starting again.
             if !player.isPlaying { player.resume() }
@@ -167,6 +183,10 @@ enum CarPlayLists {
         let place = library.section(for: book.id, page: book.position.page).map { found in
             library.hasChapters(book.id) ? found.section.title : "\(library.unitName(for: book.id)) \(book.position.page + 1) of \(book.pageCount)"
         } ?? ""
+        let audioID = library.pairedAudio(forText: book.id) ?? book.id
+        if let status = AudioStorage.shared.carStatus(audioID) {
+            return place.isEmpty ? status : "\(status) · \(place)"
+        }
         let narrator = library.isAudio(book.id) || library.pairedAudio(forText: book.id) != nil
         return narrator ? (place.isEmpty ? "Narrated" : "\(place) · narrated") : place
     }

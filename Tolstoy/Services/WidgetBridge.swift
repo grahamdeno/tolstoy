@@ -64,10 +64,28 @@ enum PlayerHub {
     static weak var player: SpeechPlayer?
     static weak var library: Library?
 
+    /// Whether Tolstoy is on a car's screen now (0.61.0).
+    static var carPlayConnected = false
+    private static var askedAwayAt: Date?
+
+    /// Keep listening was pressed in the last `seconds` (0.61.0), so a removed audiobook may start once downloaded.
+    static func lastAskedAway(within seconds: TimeInterval) -> Bool {
+        askedAwayAt.map { Date().timeIntervalSince($0) < seconds } ?? false
+    }
+
+    /// Marks a removed audiobook (or a paired ebook's removed narrator) as asked for away from the app.
+    static func markAskedAway(_ id: UUID) {
+        let audioID = library?.pairedAudio(forText: id) ?? id
+        guard AudioStorage.shared.isRemoved(audioID) else { return }
+        askedAwayAt = Date()
+        AudioStorage.shared.askFromAway(audioID)
+    }
+
     static func toggleLast() {
         guard let player else { return }
         if let id = player.bookID ?? WidgetSnapshot.load()?.bookID ?? library?.mostRecentlyOpened?.id,
            library?.book(id: id) != nil {
+            if !player.isPlaying { markAskedAway(id) }
             player.toggle(bookID: id)
         }
     }

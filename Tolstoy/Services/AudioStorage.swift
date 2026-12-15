@@ -177,6 +177,12 @@ final class AudioStorage {
     private weak var player: SpeechPlayer?
     /// Books to play as soon as their audio is back, and when that was asked.
     @ObservationIgnored private var playWhenReady: [UUID: Date] = [:]
+    /// Asked for from the car or Keep listening (0.61.0): these may start when ready with the app in the background,
+    /// still only within 10 minutes and only when nothing else is playing.
+    @ObservationIgnored private var askedAway: Set<UUID> = []
+
+    /// Marks the next download of this book as asked for from CarPlay or Keep listening.
+    func askFromAway(_ bookID: UUID) { askedAway.insert(bookID) }
 
     func bind(library: Library, settings: AppSettings, player: SpeechPlayer) {
         self.library = library
@@ -314,6 +320,19 @@ final class AudioStorage {
     /// Starts downloading a removed audiobook again; `play` starts it at the saved place when it's back.
     /// Returns a line for the reader.
     @discardableResult
+    /// One line for CarPlay rows (0.61.0): nil when the audiobook is on the phone.
+    func carStatus(_ bookID: UUID) -> String? {
+        if let job = JobQueue.shared.downloads.last(where: { $0.restoreFor == bookID && $0.isActive }) {
+            let percent = job.fraction.map { " \(Int(($0 * 100).rounded(.down)))%" } ?? ""
+            return "Downloading\(percent) · plays when ready"
+        }
+        guard isRemoved(bookID) else { return nil }
+        if inFolder(bookID) { return "In your folder" }
+        guard sources[bookID] != nil else { return "Not on the phone" }
+        if settings?.downloadsWiFiOnly == true && Connection.isExpensive { return "Downloads on Wi-Fi" }
+        return "Not downloaded"
+    }
+
     func downloadAgain(_ bookID: UUID, play: Bool) -> String {
         if inFolder(bookID) { return fetchFromFolder(bookID, play: play) }
         guard let library, let source = sources[bookID], let book = library.book(id: bookID),
@@ -334,14 +353,17 @@ final class AudioStorage {
     /// and nothing else is playing, so audio never starts on its own long after the tap.
     func restored(_ bookID: UUID) {
         refreshRemoved()
+        let away = askedAway.remove(bookID) != nil
         guard let asked = playWhenReady.removeValue(forKey: bookID), Date().timeIntervalSince(asked) < 600,
-              UIApplication.shared.applicationState == .active, player?.isPlaying != true,
+              UIApplication.shared.applicationState == .active || (away && (PlayerHub.carPlayConnected || PlayerHub.lastAskedAway(within: 600))),
+              player?.isPlaying != true,
               let seconds = library?.audioInfo(for: bookID)?.seconds else { return }
         player?.playNarrator(bookID: bookID, atSeconds: seconds)
     }
 
     func restoreFailed(_ bookID: UUID) {
         playWhenReady.removeValue(forKey: bookID)
+        askedAway.remove(bookID)
         refreshRemoved()
     }
 
