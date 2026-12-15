@@ -8,6 +8,7 @@ struct EditionsView: View {
     @State private var rows: [Library.EditionRow]?
     @State private var finding: Target?
     @State private var cheap: Target?
+    @State private var asking: Library.EditionRow?
 
     struct Target: Identifiable { let id: UUID; var show: FindEditionSheet.Show = .all }
 
@@ -34,8 +35,12 @@ struct EditionsView: View {
                                     Button("It's fine") { mark(row, ok: true) }
                                         .buttonStyle(.tolstoySecondary)
                                 }
-                                Button("Find a cheap copy") { cheap = Target(id: row.id) }
-                                    .buttonStyle(.tolstoyQuiet)
+                                ButtonRow {
+                                    Button("Ask Claude", systemImage: "sparkles") { asking = row }
+                                        .buttonStyle(.tolstoyQuiet)
+                                    Button("Find a cheap copy") { cheap = Target(id: row.id) }
+                                        .buttonStyle(.tolstoyQuiet)
+                                }
                             }
                             .padding(.vertical, 6)
                         }
@@ -70,6 +75,7 @@ struct EditionsView: View {
         .navigationTitle("Check editions")
         .task { rows = await library.editionRows() }
         .sheet(item: $finding, onDismiss: reload) { FindEditionSheet(bookID: $0.id, prefer: $0.show) }
+        .sheet(item: $asking) { row in EditionAdviceSheet(row: row).claudeAccessGate() }
         .sheet(item: $cheap) { CheapCopySheet(bookID: $0.id).claudeAccessGate() }
     }
 

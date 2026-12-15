@@ -578,6 +578,10 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.61.5 Ask Claude about an edition (asked by Graham 2026-12-15)
+
+- Check editions: Ask Claude on each mismatch sends only the facts shown (never text); Claude searches the web and returns a short verdict, one thing to do with a link, and the sources it used. Unsure answers say so. The sheet lists exactly what's sent.
+
 ## v0.61.4 You: Settings gear, Numbers and Insights up top (approved by Graham 2026-12-15)
 
 - Settings is a gear at the top right of You; Your numbers and Insights are two tiles right under This week.

@@ -120,6 +120,8 @@ extension Library {
         let markedFine: Bool
         /// Which kind to look for when fixing: the copy that doesn't match.
         let lookFor: FindEditionSheet.Show
+        /// What was found, for Ask Claude (0.61.5).
+        var facts = EditionCheck.Facts()
     }
 
     /// Every linked book with more than one copy, checked. Counting the text's length runs off the main actor.
@@ -183,7 +185,8 @@ extension Library {
             let verdict = EditionCheck.verdict(input.facts)
             let audioOff: Bool = EditionCheck.audioVersusText(input.facts).map { if case .different = $0 { return true } else { return false } } ?? false
             return EditionRow(id: input.id, title: input.title, copies: copiesByID[input.id] ?? [], verdict: verdict,
-                              markedFine: editionOK.contains(input.id), lookFor: audioOff ? .audiobooks : .ebooks)
+                              markedFine: editionOK.contains(input.id), lookFor: audioOff ? .audiobooks : .ebooks,
+                              facts: input.facts)
         }
         .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }

@@ -44,3 +44,23 @@ final class AudibleBackupTests: XCTestCase {
         XCTAssertEqual(byASIN["B0CCCCCCCC"]?.keeps, false)
     }
 }
+
+/// 0.61.5: Ask Claude about an edition.
+final class EditionAdviceTests: XCTestCase {
+    func testParsesAndDropsBadLinks() {
+        let reply = #"Here: {"verdict":"Abridged.","todo":"Get the full one","link":"https://librivox.org/x","sources":[{"title":"A","url":"https://a.org/1"},{"title":"B","url":"javascript:x"}],"sure":true}"#
+        let advice = EditionAdvice.parse(reply)
+        XCTAssertEqual(advice?.sources.count, 1)
+        XCTAssertNotNil(advice?.actionLink)
+        XCTAssertEqual(advice?.sure, true)
+    }
+
+    func testFactsCarryNoText() {
+        var f = EditionCheck.Facts()
+        f.audioSeconds = 4 * 3600
+        f.textSeconds = 35 * 3600
+        let text = EditionAdvice.facts(title: "Anna Karenina", author: "Leo Tolstoy", copies: ["Audiobook", "EPUB"], facts: f, reasons: ["Shorter."])
+        XCTAssertTrue(text.contains("4.0 hours"))
+        XCTAssertTrue(text.contains("Leo Tolstoy"))
+    }
+}
