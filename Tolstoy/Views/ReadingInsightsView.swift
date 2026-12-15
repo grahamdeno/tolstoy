@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 struct ReadingInsightsView: View {
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
+    @State private var goNumbers = false
+    @State private var goInsights = false
 
     var body: some View {
         let week = library.activityWithAudible.week()
@@ -49,6 +51,23 @@ struct ReadingInsightsView: View {
                     }
                 }
 
+                // 0.61.4: Your numbers and Insights up top as two tiles; Settings is the gear at the top right.
+                Section {
+                    HStack(spacing: 10) {
+                        // Buttons, not links: two links in one list row would both open.
+                        Button { goNumbers = true } label: {
+                            YouTile(title: "Your numbers", detail: "This year, finished, Audible", systemImage: "chart.bar")
+                        }
+                        .buttonStyle(.borderless)
+                        Button { goInsights = true } label: {
+                            YouTile(title: "Insights", detail: "Flow, worth it, connections", systemImage: "sparkle.magnifyingglass")
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                }
+
                 Section {
                     SuggestNextCard()
                 } header: {
@@ -60,25 +79,21 @@ struct ReadingInsightsView: View {
                     Text("You as a reader")
                 }
 
-                Section {
-                    NavigationLink { YourNumbersView() } label: {
-                        YouRow(title: "Your numbers", detail: "This year, when you read, finished, Audible, share your year",
-                               systemImage: "chart.bar")
-                    }
-                    NavigationLink { InsightsView() } label: {
-                        YouRow(title: "Insights", detail: "Findings, flow, what's worth your time, connections",
-                               systemImage: "sparkle.magnifyingglass")
-                    }
-                    NavigationLink { SettingsView() } label: {
-                        YouRow(title: "Settings", detail: "Appearance, voice, daily goal, backup, privacy",
-                               systemImage: "gearshape")
-                    }
-                }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.ground)
             .navigationTitle("You")
             .navigationBarTitleDisplayMode(.large)
+            .navigationDestination(isPresented: $goNumbers) { YourNumbersView() }
+            .navigationDestination(isPresented: $goInsights) { InsightsView() }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink { SettingsView() } label: {
+                        Image(systemName: "gearshape").frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Settings")
+                }
+            }
         }
     }
 
@@ -94,6 +109,27 @@ struct ReadingInsightsView: View {
         let minutes = Int((seconds / 60).rounded())
         if minutes < 60 { return "\(minutes) min" }
         return "\(minutes / 60) h \(minutes % 60) m"
+    }
+}
+
+/// A tile on You that opens a page (0.61.4): an icon, a title and a short line, the whole tile one target.
+struct YouTile: View {
+    let title: String
+    let detail: String
+    let systemImage: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: systemImage).font(.title3).foregroundStyle(Theme.accent).accessibilityHidden(true)
+            Text(title).font(.headline).foregroundStyle(Theme.ink)
+            Text(detail).font(.footnote).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(detail)
     }
 }
 

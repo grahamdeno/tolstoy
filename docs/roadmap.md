@@ -578,6 +578,10 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.61.4 You: Settings gear, Numbers and Insights up top (approved by Graham 2026-12-15)
+
+- Settings is a gear at the top right of You; Your numbers and Insights are two tiles right under This week.
+
 ## v0.61.3 Now reading row, Audible books not backed up yet (asked by Graham 2026-12-15)
 
 - Library: a Now reading row above Reading order, every book in progress in any format (audiobook, ebook, PDF, print), last opened first; See all opens the list.
