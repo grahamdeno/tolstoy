@@ -40,7 +40,9 @@ struct CheapCopySheet: View {
                 }
                 if let problem { Label(problem, systemImage: "exclamationmark.circle").foregroundStyle(Theme.warning) }
                 if searched, offers.isEmpty, problem == nil, !searching {
-                    Text("No copy that plays in Tolstoy was found. Try Ebook or Both. Most new audiobooks are sold only with copy protection.").foregroundStyle(Theme.secondary)
+                    Text(want == .both
+                         ? "No copy that plays in Tolstoy was found. Most new books, audiobooks and study Bibles are sold only with copy protection."
+                         : "No copy that plays in Tolstoy was found. Try Both. Most new books and audiobooks are sold only with copy protection.").foregroundStyle(Theme.secondary)
                 }
                 ForEach(offers) { offer in
                     if let link = offer.link {
@@ -89,8 +91,13 @@ struct CheapCopySheet: View {
             defer { searching = false; searched = true }
             do {
                 let reply = try await ClaudeChat(apiKey: key, model: .accurate).findCopies(title: book.title, author: author, want: wanted)
-                offers = CopyFinder.parse(reply)
-                if offers.isEmpty, !reply.isEmpty { problem = "Claude couldn't put the results together. Try again." }
+                if let found = CopyFinder.read(reply) {
+                    offers = found
+                    // 0.61.1: an honest "none" is an answer, not a failure; the no-copy line below says so.
+                } else {
+                    offers = []
+                    problem = "Claude couldn't put the results together. Try again."
+                }
             } catch is CancellationError {
             } catch {
                 problem = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription

@@ -43,3 +43,19 @@ final class AudiobookShadowTests: XCTestCase {
         XCTAssertTrue(prompt.contains("The chapter's text is included"))
     }
 }
+
+/// 0.61.1: "no DRM-free copy" is an answer, not a failure.
+final class CopyFinderReadTests: XCTestCase {
+    func testEmptyOffersIsAnAnswer() {
+        XCTAssertEqual(CopyFinder.read(#"Nothing DRM-free. {"offers":[]}"#)?.count, 0)
+    }
+
+    func testBracesBeforeTheJSONAreSkipped() {
+        let reply = #"I checked {a few} stores. {"offers":[{"store":"Libro.fm","kind":"audiobook","price":"$5","drmFree":true,"url":"https://libro.fm/x"}]}"#
+        XCTAssertEqual(CopyFinder.read(reply)?.count, 1)
+    }
+
+    func testGarbageIsNil() {
+        XCTAssertNil(CopyFinder.read("no json here"))
+    }
+}

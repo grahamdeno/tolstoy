@@ -578,6 +578,10 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.61.1 Find a cheap copy says "none found" plainly
+
+- When Claude finds no copy without copy protection (as for a study Bible), the sheet says no copy was found instead of "Claude couldn't put the results together". The answer's JSON is read from {"offers" on, so braces in words before it don't break it.
+
 ## v0.61.0 Removed audiobooks in the car (approved by Graham 2026-12-15)
 
 - CarPlay rows say "Not downloaded", "Downloading 34% · plays when ready", "Downloads on Wi-Fi" or "In your folder" for audiobooks whose sound was removed; rows refresh every 2 seconds while downloading.

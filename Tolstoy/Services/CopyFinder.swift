@@ -55,16 +55,21 @@ enum CopyFinder {
         """
     }
 
-    /// Offers one by one: a bad entry is dropped, not the whole answer.
-    static func parse(_ reply: String) -> [Offer] {
+    /// Offers one by one: a bad entry is dropped, not the whole answer. Empty when there are none.
+    static func parse(_ reply: String) -> [Offer] { read(reply) ?? [] }
+
+    /// Nil only when the reply holds no readable answer; an empty list means Claude found no DRM-free copy (0.61.1).
+    /// The JSON is looked for from `{"offers"` on, so braces in any words before it don't get in the way.
+    static func read(_ reply: String) -> [Offer]? {
         struct Loose: Decodable { let offers: [Item] }
         struct Item: Decodable {
             let offer: Offer?
             init(from decoder: Decoder) throws { offer = try? Offer(from: decoder) }
         }
-        guard let start = reply.firstIndex(of: "{"), let end = reply.lastIndex(of: "}"), start < end,
+        let marker = reply.range(of: #"\{\s*"offers""#, options: .regularExpression)?.lowerBound
+        guard let start = marker ?? reply.firstIndex(of: "{"), let end = reply.lastIndex(of: "}"), start < end,
               let data = String(reply[start...end]).data(using: .utf8),
-              let loose = try? JSONDecoder().decode(Loose.self, from: data) else { return [] }
+              let loose = try? JSONDecoder().decode(Loose.self, from: data) else { return nil }
         // Only copies that would play in Tolstoy: copy-protected ones are left out.
         return loose.offers.compactMap(\.offer).filter { $0.link != nil && $0.drmFree }
     }
