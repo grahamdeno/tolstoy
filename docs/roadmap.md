@@ -578,6 +578,13 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.60.0 Chat replies read aloud, keyboard away (asked by Graham 2026-12-15)
+
+- Listen under every reply in the author, Jung, notes and library chats, read by a Kokoro natural voice on the phone (no Google characters, nothing sent); touch and hold to choose the voice. Read in short pieces, each made while the last plays. Offers the voice download if it isn't on the phone.
+- Hide keyboard above the keyboard, and scrolling the conversation puts it away.
+- Replies show their Markdown as formatting instead of raw ** marks.
+- Kokoro: new reading methods added beside the existing sample code, which is unchanged.
+
 ## Dated checks
 
 - **2027-01-14: Natural voices (Kokoro).** Graham kept it on 2026-12-14. Check whether it's still used now that Google voices exist; if not, propose removing it and the speech-swift dependency.

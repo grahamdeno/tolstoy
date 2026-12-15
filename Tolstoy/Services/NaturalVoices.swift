@@ -35,6 +35,8 @@ final class NaturalVoices {
     private(set) var state: State = .notDownloaded
     private(set) var speaking: String?
     private(set) var rendering: String?
+    /// The chat reply being read aloud, by id (0.60.0).
+    fileprivate(set) var reading: String?
     private var model: KokoroTTSModel?
     /// Set while a voice is being made; cleared only when that work returns, so two never run at once.
     private(set) var busy = false
@@ -126,4 +128,118 @@ final class NaturalVoices {
     }
 
     var downloadedBefore: Bool { UserDefaults.standard.bool(forKey: "naturalVoicesDownloaded") }
+}
+
+// MARK: - Reading chat replies aloud (0.60.0)
+//
+// Added beside the samples above, which are unchanged: a reply is read sentence by sentence (Kokoro takes short
+// pieces), each made while the one before plays, so there's no pause between them. Runs on the phone; no text is sent.
+
+extension NaturalVoices {
+    /// The Kokoro voice chosen for chat replies (kept in UserDefaults; Heart unless changed).
+    static var chatVoice: Voice {
+        get {
+            let id = UserDefaults.standard.string(forKey: "chatVoice") ?? "af_heart"
+            return voices.first { $0.id == id } ?? voices[0]
+        }
+        set { UserDefaults.standard.set(newValue.id, forKey: "chatVoice") }
+    }
+
+    /// Plain words to read: Markdown marks, figure tokens and bare links taken out.
+    nonisolated static func spokenText(_ text: String) -> String {
+        var t = FigureMarkup.plainText(text)
+        // [label](link) → label
+        t = t.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"https?://\S+"#, with: "", options: .regularExpression)
+        // Heading marks, list bullets and emphasis.
+        t = t.replacingOccurrences(of: #"(?m)^\s{0,3}#{1,6}\s*"#, with: "", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"(?m)^\s*[-*•]\s+"#, with: "", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"[*_`~]+"#, with: "", options: .regularExpression)
+        return t.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Short pieces for Kokoro: whole sentences, joined up to about 220 characters; a longer sentence is cut at
+    /// commas, then at spaces.
+    nonisolated static func pieces(_ text: String, limit: Int = 220) -> [String] {
+        var sentences: [String] = []
+        text.enumerateSubstrings(in: text.startIndex..., options: .bySentences) { s, _, _, _ in
+            if let s = s?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty { sentences.append(s) }
+        }
+        var out: [String] = []
+        var current = ""
+        func flush() { if !current.isEmpty { out.append(current); current = "" } }
+        for sentence in sentences {
+            if sentence.count > limit {
+                flush()
+                var piece = ""
+                for word in sentence.split(separator: " ") {
+                    if piece.count + word.count + 1 > limit { out.append(piece); piece = "" }
+                    piece += (piece.isEmpty ? "" : " ") + word
+                }
+                if !piece.isEmpty { out.append(piece) }
+            } else if current.count + sentence.count + 1 > limit {
+                flush()
+                current = sentence
+            } else {
+                current += (current.isEmpty ? "" : " ") + sentence
+            }
+        }
+        flush()
+        return out
+    }
+
+    /// Reads a whole reply in a voice, replacing anything already playing. `id` names what's being read, so a
+    /// button can show Stop for its own reply.
+    func read(_ text: String, id: String, voice: Voice) async {
+        guard let model else { return }
+        stop()
+        let pieces = Self.pieces(Self.spokenText(text))
+        guard !pieces.isEmpty else { return }
+        reading = id
+        rendering = voice.id
+        let voiceID = voice.id
+        var next: Task<[Float], Never>? = Task.detached(priority: .userInitiated) {
+            (try? model.synthesize(text: pieces[0], voice: voiceID)) ?? []
+        }
+        for i in pieces.indices {
+            guard reading == id, let task = next else { return }
+            let samples = await task.value
+            // Start making the next piece while this one plays.
+            next = i + 1 < pieces.count ? Task.detached(priority: .userInitiated) {
+                (try? model.synthesize(text: pieces[i + 1], voice: voiceID)) ?? []
+            } : nil
+            guard reading == id else { return }
+            rendering = nil
+            await playAndWait(samples)
+        }
+        if reading == id { reading = nil }
+    }
+
+    /// Stops a reply being read (and anything else this plays).
+    func stopReading() {
+        reading = nil
+        stop()
+    }
+
+    private func playAndWait(_ samples: [Float]) async {
+        guard !samples.isEmpty,
+              let format = AVAudioFormat(standardFormatWithSampleRate: 24_000, channels: 1),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else { return }
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+        samples.withUnsafeBufferPointer { source in
+            buffer.floatChannelData?[0].update(from: source.baseAddress!, count: samples.count)
+        }
+        if !attached {
+            engine.attach(node)
+            engine.connect(node, to: engine.mainMixerNode, format: format)
+            attached = true
+        }
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        if !engine.isRunning { try? engine.start() }
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            node.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { _ in done.resume() }
+            node.play()
+        }
+    }
 }

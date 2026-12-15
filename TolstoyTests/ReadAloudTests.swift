@@ -1,0 +1,31 @@
+import XCTest
+@testable import Tolstoy
+
+/// 0.60.0: chat replies read aloud with Kokoro, in short pieces.
+final class ReadAloudTests: XCTestCase {
+    func testSpokenTextDropsMarkdown() {
+        let reply = "**1. The order matters:** connection, then *collaboration*.\n- See [the book](https://example.com) here."
+        XCTAssertEqual(NaturalVoices.spokenText(reply), "1. The order matters: connection, then collaboration.\nSee the book here.")
+    }
+
+    func testPiecesKeepSentencesAndStayShort() {
+        let text = String(repeating: "This is a sentence of moderate length. ", count: 20)
+        let pieces = NaturalVoices.pieces(text)
+        XCTAssertTrue(pieces.count > 1)
+        XCTAssertTrue(pieces.allSatisfy { $0.count <= 220 })
+        XCTAssertTrue(pieces.allSatisfy { $0.hasSuffix(".") })
+        XCTAssertEqual(pieces.joined(separator: " ").split(separator: " ").count, text.split(separator: " ").count)
+    }
+
+    func testAVeryLongSentenceIsCutAtSpaces() {
+        let long = (0..<120).map { "word\($0)" }.joined(separator: " ")
+        let pieces = NaturalVoices.pieces(long)
+        XCTAssertTrue(pieces.count >= 3)
+        XCTAssertTrue(pieces.allSatisfy { $0.count <= 220 })
+    }
+
+    func testMarkdownShowsAsFormatting() {
+        let shown = ReplyText.attributed("**Bold** and *italic*")
+        XCTAssertEqual(String(shown.characters), "Bold and italic")
+    }
+}

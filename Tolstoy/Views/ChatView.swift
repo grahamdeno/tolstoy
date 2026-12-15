@@ -83,6 +83,7 @@ struct ChatView: View {
                         if now { withAnimation { proxy.scrollTo("thinking", anchor: .bottom) } }
                     }
                 }
+                .scrollDismissesKeyboard(.interactively)
 
                 if let quote {
                     HStack(alignment: .top, spacing: 8) {
@@ -199,6 +200,13 @@ struct ChatView: View {
         VStack(spacing: 6) {
             HStack(alignment: .bottom, spacing: 10) {
                 TextField("Ask \(persona.displayName(authorName: authorName))", text: $draft, axis: .vertical)
+                    // 0.60.0: put the keyboard away to read or follow a reply being read aloud.
+                    .toolbar {
+                        ToolbarItemGroup(placement: .keyboard) {
+                            Spacer()
+                            Button("Hide keyboard", systemImage: "keyboard.chevron.compact.down") { inputFocused = false }
+                        }
+                    }
                     .lineLimit(1...5)
                     .focused($inputFocused)
                     .padding(.horizontal, 12)
@@ -278,28 +286,34 @@ private struct MessageBubble: View {
 
     var body: some View {
         let fromReader = message.speaker == .reader
-        VStack(alignment: fromReader ? .trailing : .leading, spacing: 4) {
-            if !fromReader {
-                Text("\((message.persona ?? .author).displayName(authorName: authorName)) (imagined)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.accent)
+        VStack(alignment: fromReader ? .trailing : .leading, spacing: 2) {
+            VStack(alignment: fromReader ? .trailing : .leading, spacing: 4) {
+                if !fromReader {
+                    Text("\((message.persona ?? .author).displayName(authorName: authorName)) (imagined)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+                ReplyText(text: message.text)
+                    .font(fromReader ? .body : .system(.body, design: .serif))
+                    .foregroundStyle(fromReader ? Theme.onAccent : Theme.ink)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(fromReader ? Theme.accent : Theme.surface)
+                    )
             }
-            Text(message.text)
-                .font(fromReader ? .body : .system(.body, design: .serif))
-                .foregroundStyle(fromReader ? Theme.onAccent : Theme.ink)
-                .textSelection(.enabled)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(fromReader ? Theme.accent : Theme.surface)
-                )
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(fromReader
+                ? "You: \(message.text)"
+                : "\((message.persona ?? .author).displayName(authorName: authorName)), imagined: \(message.text)")
+            if !fromReader {
+                // 0.60.0: read aloud in a natural voice on the phone.
+                ReadAloudButton(text: message.text, id: message.id.uuidString)
+            }
         }
         .frame(maxWidth: .infinity, alignment: fromReader ? .trailing : .leading)
         .padding(fromReader ? .leading : .trailing, 40)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(fromReader
-            ? "You: \(message.text)"
-            : "\((message.persona ?? .author).displayName(authorName: authorName)), imagined: \(message.text)")
     }
 }

@@ -46,9 +46,17 @@ struct LibraryChatView: View {
                 if let last = messages.last { withAnimation { scroller.scrollTo(last.id, anchor: .bottom) } }
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: 8) {
                 TextField("Ask about your library", text: $draft, axis: .vertical)
+                    // 0.60.0: put the keyboard away to read or follow a reply being read aloud.
+                    .toolbar {
+                        ToolbarItemGroup(placement: .keyboard) {
+                            Spacer()
+                            Button("Hide keyboard", systemImage: "keyboard.chevron.compact.down") { typing = false }
+                        }
+                    }
                     .lineLimit(1...5)
                     .focused($typing)
                     .padding(.horizontal, 14).padding(.vertical, 10)
@@ -98,11 +106,12 @@ struct LibraryChatView: View {
                 .textSelection(.enabled)
         } else {
             VStack(alignment: .leading, spacing: 10) {
-                Text(message.text)
+                ReplyText(text: message.text)
                     .font(.system(.body, design: .serif))
                     .foregroundStyle(Theme.ink)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
+                ReadAloudButton(text: message.text, id: message.id.uuidString)
                 if message.proposalFirst != nil || message.proposalLast != nil {
                     ProposalCard(message: message) { updated in
                         if let i = messages.firstIndex(where: { $0.id == updated.id }) {

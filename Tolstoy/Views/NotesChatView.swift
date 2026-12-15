@@ -37,15 +37,20 @@ struct NotesChatView: View {
                         }
                     }
                     ForEach(messages) { message in
-                        Text(message.text)
-                            .font(message.fromReader ? .body : .system(.body, design: .serif))
-                            .foregroundStyle(Theme.ink)
-                            .padding(12)
-                            .frame(maxWidth: .infinity, alignment: message.fromReader ? .trailing : .leading)
-                            .background(message.fromReader ? Theme.ink.opacity(0.08) : Theme.surface,
-                                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .textSelection(.enabled)
-                            .id(message.id)
+                        VStack(alignment: .leading, spacing: 2) {
+                            ReplyText(text: message.text)
+                                .font(message.fromReader ? .body : .system(.body, design: .serif))
+                                .foregroundStyle(Theme.ink)
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: message.fromReader ? .trailing : .leading)
+                                .background(message.fromReader ? Theme.ink.opacity(0.08) : Theme.surface,
+                                            in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .textSelection(.enabled)
+                            if !message.fromReader {
+                                ReadAloudButton(text: message.text, id: message.id.uuidString)
+                            }
+                        }
+                        .id(message.id)
                     }
                     if sending {
                         HStack(spacing: 8) { ProgressView(); Text("Thinking…") }.foregroundStyle(Theme.secondary)
@@ -60,9 +65,17 @@ struct NotesChatView: View {
                 if let last = messages.last { withAnimation { scroller.scrollTo(last.id, anchor: .bottom) } }
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: 8) {
                 TextField("Ask about your notes", text: $draft, axis: .vertical)
+                    // 0.60.0: put the keyboard away to read or follow a reply being read aloud.
+                    .toolbar {
+                        ToolbarItemGroup(placement: .keyboard) {
+                            Spacer()
+                            Button("Hide keyboard", systemImage: "keyboard.chevron.compact.down") { typing = false }
+                        }
+                    }
                     .lineLimit(1...5)
                     .focused($typing)
                     .padding(.horizontal, 14).padding(.vertical, 10)
