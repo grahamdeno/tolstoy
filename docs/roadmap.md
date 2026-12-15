@@ -578,6 +578,11 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.61.3 Now reading row, Audible books not backed up yet (asked by Graham 2026-12-15)
+
+- Library: a Now reading row above Reading order, every book in progress in any format (audiobook, ebook, PDF, print), last opened first; See all opens the list.
+- Not backed up yet: Audible books you bought (or Audible Originals), still active, not returned, with no audiobook in Tolstoy, matched by the ASIN in a backup's file name or by title and author. Shown on Home under Needs you and in You > Audible, newest bought first, with a started mark. Each drops off once brought in. Needs a fresh import of the export to read the ownership columns. Dropped: an On Audible card and cover mark (Graham, 2026-12-15).
+
 ## v0.61.2 Recent Audible listening on Now reading (asked by Graham 2026-12-15)
 
 - Importing an Audible export puts library books heard there in the last 14 days, not finished, on Now reading by themselves, with a note naming them and Undo. Books taken off with Not now stay off. Audible-only titles (not in the library) aren't shown; Tolstoy sees Audible only through the export.

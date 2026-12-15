@@ -56,7 +56,7 @@ struct CollectionView: View {
                     switch filter {
                     case .shelf(let id): library.move(bookID: book.id, toShelf: id)
                     case .kind(let kind): library.setKind(kind, for: book.id)
-                    case .all, .mostWanted, .finished: break
+                    case .all, .mostWanted, .finished, .readingNow: break
                     }
                 }
                 if outcome.added.count == 1, outcome.decisions.isEmpty, let only = outcome.added.first { openedBookID = only.id }
@@ -87,7 +87,7 @@ struct CollectionView: View {
         .navigationTitle(library.title(for: filter))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                if filter != .mostWanted {
+                if filter != .mostWanted && filter != .readingNow {
                     Menu {
                         Picker("Sort", selection: Binding(get: { library.sort }, set: { library.sort = $0 })) {
                             ForEach(LibrarySort.allCases) { Text($0.label).tag($0) }
@@ -164,6 +164,7 @@ struct CollectionView: View {
         case .kind(let kind): return "No \(kind.pluralTitle.lowercased()) yet. Anything you add here is filed as a \(kind.title.lowercased())."
         case .shelf: return "Nothing on this shelf yet."
         case .finished: return "Nothing finished yet. Books you finish, or mark finished from their menu, show here."
+        case .readingNow: return "Books you open, play or start reading in print show here until you finish them or choose Not now."
         }
     }
 }

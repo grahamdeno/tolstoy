@@ -29,6 +29,13 @@ struct AudibleSection: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
+                let missing = library.audibleNotBackedUp.count
+                if missing > 0 {
+                    NavigationLink { AudibleBackupView() } label: {
+                        LabeledContent("Not backed up yet", value: "\(missing)")
+                    }
+                    .frame(minHeight: 44)
+                }
                 Button("Match with your library") { matching = true }
                     .frame(minHeight: 44)
                     .accessibilityHint("Marks books you finished on Audible as finished here, and puts started ones on Now reading. You choose which.")

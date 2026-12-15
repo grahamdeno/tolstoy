@@ -241,6 +241,10 @@ struct LibraryView: View {
                     .padding(.horizontal, 16)
                 }
 
+                // 0.61.3: everything in progress, any format, above the reading order.
+                if !library.items(.readingNow).isEmpty {
+                    ShelfRow(title: "Now reading", filter: .readingNow, systemImage: "book", dialogs: $dialogs)
+                }
                 if !library.items(.mostWanted).isEmpty {
                     ShelfRow(title: "Reading order", filter: .mostWanted, systemImage: "list.number", dialogs: $dialogs)
                 }

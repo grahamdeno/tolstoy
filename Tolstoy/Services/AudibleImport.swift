@@ -19,6 +19,10 @@ struct AudibleData: Codable, Equatable {
         /// and whether the book was returned to Audible.
         var speed: Double?
         var returned: Bool?
+        /// From 0.61.3, from Library.csv: when it was bought, and whether it's a book of the reader's own to keep
+        /// (bought or an Audible Original, still active, an audiobook), so it can be backed up.
+        var bought: Date?
+        var keeps: Bool?
     }
     var titles: [Title] = []
     /// Seconds listened each day, keyed "yyyy-MM-dd" (UTC days).
@@ -165,6 +169,11 @@ enum AudibleImport {
             let positionCol = dateCol == nil ? nil : containing(["start position"])
             let speedCol = durationCol == nil ? nil : containing(["narration speed", "playback speed", "listening speed"])
             let returnCol = containing(["return reason", "return close date", "audible return"])
+            // Ownership (0.61.3), in the library table only.
+            let acquisitionCol = exact(["acquisition method"])
+            let ownershipCol = exact(["ownership"])
+            let mediaCol = exact(["media type"])
+            let purchaseCol = acquisitionCol == nil ? nil : exact(["purchase date"])
             let lengthHeader = lengthCol.map { header[$0] } ?? ""
             let lengthInMs = lengthHeader.range(of: #"(\bms\b|\(ms\)|milli)"#, options: .regularExpression) != nil
             // Amazon's Library.csv says "Length in Minutes" and gives bare numbers ("288").
@@ -218,6 +227,13 @@ enum AudibleImport {
                     }
                 }
                 if returnCol != nil { entry.returned = true }
+                if acquisitionCol != nil {
+                    let how = (value(acquisitionCol) ?? "").lowercased()
+                    let active = (value(ownershipCol) ?? "active").lowercased() != "revoked"
+                    let audio = (value(mediaCol) ?? "audiobook").lowercased() == "audiobook"
+                    entry.keeps = ["purchase", "audiblecomplimentaryoriginal"].contains(how) && active && audio
+                    if let raw = value(purchaseCol), let date = dates.date(raw) { entry.bought = date }
+                }
                 if let title { keyForTitle[Self.norm(title)] = keyForTitle[Self.norm(title)] ?? key }
                 if let raw = value(durationCol), let amount = AudibleImport.seconds(raw, milliseconds: milliseconds), amount > 0 {
                     let rawDate = value(dateCol)

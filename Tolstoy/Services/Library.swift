@@ -1414,6 +1414,10 @@ final class Library {
     }
 
     func items(_ filter: LibraryFilter) -> [Book] {
+        if filter == .readingNow {
+            return shelfBooks.filter { isReadingNow($0.id) && lastOpened[$0.id] != nil }
+                .sorted { (lastOpened[$0.id] ?? .distantPast) > (lastOpened[$1.id] ?? .distantPast) }
+        }
         let finished = Set(activity.finished.keys.compactMap(UUID.init(uuidString:)))
         let found = LibraryFilter.items(shelfBooks, filter: filter, shelves: shelves, kindOf: kind(of:), wants: wants, finished: finished)
         return filter == .mostWanted ? found : LibrarySort.sorted(found, by: sort, wants: wants)
@@ -1424,6 +1428,7 @@ final class Library {
         case .all: return "All"
         case .mostWanted: return "Reading order"
         case .finished: return "Finished"
+        case .readingNow: return "Now reading"
         case .kind(let kind): return kind.pluralTitle
         case .shelf(let id): return shelves.first { $0.id == id }?.name ?? "Shelf"
         }

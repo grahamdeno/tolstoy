@@ -24,6 +24,9 @@ struct HomeView: View {
     @State private var bookLeft: Double?
     @State private var narrated = false
     @State private var linkable: [(text: UUID, audio: UUID)] = []
+    /// Audible books of the reader's own not in Tolstoy as audiobooks yet (0.61.3).
+    @State private var notBackedUp = 0
+    @State private var goBackup = false
     @State private var unsolvedEditions = 0
     @State private var lastChat: LastChat?
     @State private var chatOpen: LastChat?
@@ -91,6 +94,8 @@ struct HomeView: View {
             }
             .navigationDestination(isPresented: $goTalk) { TalkView(embedded: true, preselect: current?.id).claudeAccessGate() }
             .navigationDestination(isPresented: $goShort) { ShortReadsView() }
+            .navigationDestination(isPresented: $goBackup) { AudibleBackupView() }
+            .onChange(of: goBackup) { _, open in if !open { Task { await lookForWork() } } }
             .navigationDestination(isPresented: $goEditions) { EditionsView().claudeAccessGate() }
             .navigationDestination(isPresented: $goMissing) { MissingAudiobooksView().claudeAccessGate() }
             .onChange(of: goMissing) { _, open in if !open { Task { await lookForWork() } } }
@@ -117,6 +122,7 @@ struct HomeView: View {
             }
             .task(id: placeKey) { await measure() }
             .task(id: library.books.count) { await lookForWork() }
+            .task(id: library.audible?.imported) { notBackedUp = library.audibleNotBackedUp.count }
             .onAppear { route = AudioRoute.current(); loadChat() }
         }
     }
@@ -360,9 +366,14 @@ struct HomeView: View {
     private var needsYou: some View {
         let titles = library.titlesToTidy.count
         let shelves = shelfSuggestions.pending.count
-        if !linkable.isEmpty || unsolvedEditions > 0 || titles > 0 || shelves > 0 {
+        if !linkable.isEmpty || unsolvedEditions > 0 || titles > 0 || shelves > 0 || notBackedUp > 0 {
             header("Needs you", "hand.point.up.left")
             VStack(spacing: 0) {
+                if notBackedUp > 0 {
+                    needRow("icloud.and.arrow.up", "\(Plural.count(notBackedUp, "Audible book", "Audible books")) not backed up", "See") {
+                        goBackup = true
+                    }
+                }
                 if !linkable.isEmpty {
                     needRow("link", "\(Plural.count(linkable.count, "audiobook", "audiobooks")) to link", "Review") {
                         goMissing = true
@@ -405,6 +416,7 @@ struct HomeView: View {
     }
 
     private func lookForWork() async {
+        notBackedUp = library.audibleNotBackedUp.count
         linkable = library.booksMissingAudiobooks.compactMap { b -> (text: UUID, audio: UUID)? in
             library.audiobookYouHave(for: b.id).map { (text: b.id, audio: $0) }
         }

@@ -102,6 +102,7 @@ struct ShelfRow: View {
         case .all: return "Nothing here yet. Add a PDF, EPUB or audiobook with the Add button."
         case .mostWanted: return "Books you haven't finished appear here, in the order you choose."
         case .finished: return "Nothing finished yet."
+        case .readingNow: return "Nothing in progress."
         }
     }
 }
