@@ -4,6 +4,8 @@ import UniformTypeIdentifiers
 /// A book's highlights and saved moments, with a gentle "revisit three passages" from books you've finished.
 struct NotesView: View {
     let bookID: UUID
+    /// Pushed from the Notes tab (0.61.0): no own navigation stack and no Done button; the title is the book's.
+    var pushed = false
 
     @Environment(Library.self) private var library
     @Environment(SpeechPlayer.self) private var player
@@ -24,7 +26,10 @@ struct NotesView: View {
     @State private var sharing: ShareText?
 
     var body: some View {
-        NavigationStack {
+        if pushed { content } else { NavigationStack { content } }
+    }
+
+    @ViewBuilder private var content: some View {
             let notes = shown
             List {
                 if canRevisit {
@@ -78,10 +83,12 @@ struct NotesView: View {
                     }
                 }
             }
-            .navigationTitle("Notes")
+            .navigationTitle(pushed ? (library.book(id: bookID)?.title ?? "Notes") : "Notes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                if !pushed {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     if !notes.isEmpty {
                         ShareLink(item: NoteSharing.all(notes, bookID: bookID, library: library)) {
@@ -107,7 +114,6 @@ struct NotesView: View {
                 Text(note.note == nil ? "The passage stays in the book." : "Your note goes with it. The passage stays in the book.")
             }
             .task { canRevisit = !library.revisitPicks(count: 1).isEmpty }
-        }
     }
 
     private var shown: [ReadingNote] {

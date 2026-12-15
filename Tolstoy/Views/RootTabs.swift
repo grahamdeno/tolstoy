@@ -91,10 +91,11 @@ extension RootTabs {
 /// Every highlight and saved moment, by book: the notes that used to be reachable only from inside each book.
 struct AllNotesView: View {
     @Environment(Library.self) private var library
-    @State private var open: OpenBook?
     /// Searches every note's passage and your own words, on the phone (0.54.0).
     @State private var query = ""
     @State private var revisiting = false
+    /// By book or newest first across books (0.61.0); remembered.
+    @AppStorage("notesNewest") private var newest = false
 
     struct OpenBook: Identifiable { let id: UUID }
 
@@ -124,6 +125,13 @@ struct AllNotesView: View {
                             Label("Revisit three passages", systemImage: "arrow.counterclockwise").frame(minHeight: 44)
                         }
                     }
+                    Picker("Show", selection: $newest) {
+                        Text("By book").tag(false)
+                        Text("Newest").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 }
                 if !words.isEmpty {
                     let hits: [(book: Book, note: ReadingNote)] = books.flatMap { entry -> [(book: Book, note: ReadingNote)] in
@@ -136,23 +144,14 @@ struct AllNotesView: View {
                     if hits.isEmpty {
                         Text("No notes match “\(words)”.").foregroundStyle(Theme.secondary)
                     }
-                    ForEach(hits, id: \.note.id) { hit in
-                        Button { open = OpenBook(id: hit.book.id) } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(hit.note.text).font(.system(.body, design: .serif)).foregroundStyle(Theme.ink).lineLimit(4)
-                                if let own = hit.note.note, !own.isEmpty {
-                                    Text(own).font(.subheadline).foregroundStyle(Theme.ink).lineLimit(2)
-                                }
-                                Text(hit.book.title).font(.caption).foregroundStyle(Theme.secondary)
-                            }
-                            .padding(.vertical, 4)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    ForEach(hits, id: \.note.id) { hit in noteLink(hit.note, in: hit.book) }
+                } else if newest {
+                    let all = books.flatMap { entry in entry.notes.map { (book: entry.book, note: $0) } }
+                        .sorted { $0.note.createdAt > $1.note.createdAt }
+                    ForEach(all, id: \.note.id) { item in noteLink(item.note, in: item.book) }
                 } else {
                 ForEach(books, id: \.book.id) { entry in
-                    Button { open = OpenBook(id: entry.book.id) } label: {
+                    NavigationLink { NotesView(bookID: entry.book.id, pushed: true) } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(entry.book.title).font(.headline).foregroundStyle(Theme.ink)
                             let highlights = entry.notes.filter { $0.kind == .highlight }.count
@@ -171,7 +170,6 @@ struct AllNotesView: View {
                         .padding(.vertical, 6)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
-                    .buttonStyle(.plain)
                     .accessibilityHint("Opens this book's notes.")
                 }
                 }
@@ -181,8 +179,24 @@ struct AllNotesView: View {
             .background(Theme.ground)
             .navigationTitle("Notes")
             .navigationBarTitleDisplayMode(.large)
-            .sheet(item: $open) { NotesView(bookID: $0.id) }
             .sheet(isPresented: $revisiting) { RevisitView() }
+        }
+    }
+
+    /// One note with its book and date; opens that book's notes (0.61.0).
+    private func noteLink(_ note: ReadingNote, in book: Book) -> some View {
+        NavigationLink { NotesView(bookID: book.id, pushed: true) } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(note.text).font(.system(.body, design: .serif)).foregroundStyle(Theme.ink).lineLimit(4)
+                if let own = note.note, !own.isEmpty {
+                    Text(own).font(.subheadline).foregroundStyle(Theme.ink).lineLimit(2)
+                }
+                Label("\(book.title) · \(note.createdAt.formatted(.relative(presentation: .named)))",
+                      systemImage: note.kind == .highlight ? "highlighter" : "bookmark")
+                    .font(.caption).foregroundStyle(Theme.secondary)
+            }
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         }
     }
 }
