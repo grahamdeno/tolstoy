@@ -41,7 +41,7 @@ struct BoundView: View {
                         Button {
                             playNext(next)
                         } label: {
-                            Label("Play \(next.title)", systemImage: "play.fill").frame(maxWidth: .infinity)
+                            Label("Play next: \(next.title)", systemImage: "play.fill").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.tolstoyPrimary)
                         .accessibilityHint("Starts the next book in your reading order")
@@ -49,7 +49,7 @@ struct BoundView: View {
                 }
                 if let next = nextBook {
                     NavigationLink(value: LibraryRoute.book(next.id)) {
-                        Text("Up next: \(next.title)").frame(maxWidth: .infinity, minHeight: 44)
+                        Text("Open \(next.title)").frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.tolstoyQuiet)
                 }

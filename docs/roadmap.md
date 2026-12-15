@@ -591,6 +591,8 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 
 - Notes tab: By book / Newest switch (remembered); Newest lists every note by date with its book; books' notes open by moving to them with a back button instead of a sheet (approved by Graham 2026-12-15).
 
+- End of book: "Play next: [title]" in the player and on the bound volume; the volume's second line reads "Open [title]"; the player's finished card adds "See the bound volume" (approved by Graham 2026-12-15).
+
 ## v0.60.0 Chat replies read aloud, keyboard away (asked by Graham 2026-12-15)
 
 - Listen under every reply in the author, Jung, notes and library chats, read by a Kokoro natural voice on the phone (no Google characters, nothing sent); touch and hold to choose the voice. Read in short pieces, each made while the last plays. Offers the voice download if it isn't on the phone.

@@ -168,6 +168,7 @@ struct PlayerView: View {
 
     @State private var sheet: PlayerSheet?
     @State private var chatOpen: ChatOpening?
+    @State private var showingBound = false
     @State private var saved = false
     /// Cleared once the listener picks a place or closes the offer.
     @State private var dozedHandled = false
@@ -203,11 +204,15 @@ struct PlayerView: View {
                     }
                     dismiss()
                 } label: {
-                    Label("Next: \(next.title)", systemImage: "play.fill").frame(maxWidth: .infinity)
+                    Label("Play next: \(next.title)", systemImage: "play.fill").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.tolstoyPrimary)
                 .accessibilityHint("Starts the next book in your reading order")
             }
+            // 0.61.0: the finished book's page, where its bound volume is.
+            Button("See the bound volume") { showingBound = true }
+                .buttonStyle(.tolstoyQuiet)
+                .frame(minHeight: 44)
         }
         .frame(maxWidth: .infinity)
     }
@@ -408,6 +413,24 @@ struct PlayerView: View {
         .bookActionAlerts(bookID: bookID, confirmReconvert: $confirmReconvert, confirmDelete: $confirmDelete) {
             // Close the screen behind first; the player goes with it. With nothing behind, just close the player.
             if let onDeleted { onDeleted() } else { dismiss() }
+        }
+        .sheet(isPresented: $showingBound) {
+            // A linked set's finish is kept on the ebook, so its volume is there.
+            let finishedID = library.pairedText(forAudio: bookID) ?? bookID
+            NavigationStack {
+                BookPageView(bookID: finishedID)
+                    .navigationDestination(for: LibraryRoute.self) { route in
+                        switch route {
+                        case .book(let id): BookPageView(bookID: id)
+                        case .reader(let id): BookView(bookID: id, onDeleted: { showingBound = false })
+                        case .collection(.mostWanted): WantListView()
+                        case .collection(let filter): CollectionView(filter: filter)
+                        }
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showingBound = false } }
+                    }
+            }
         }
         .sheet(item: $chatOpen) { opening in
             // A narrator's questions go to its ebook, where the text is.
