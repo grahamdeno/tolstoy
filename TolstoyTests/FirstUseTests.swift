@@ -218,11 +218,17 @@ final class ShelfOrderTests: XCTestCase {
         try store.saveWantOrder([placed.id])
         let library = Library(store: store)
         library.setFinished(done.id, true)
-        XCTAssertEqual(library.visibleWantOrder, [placed.id, new.id, old.id], "placed first, then newest added; finished left out")
+        XCTAssertEqual(library.visibleWantOrder, [new.id, old.id, placed.id], "new books first, newest added first; finished left out")
         XCTAssertTrue(library.isWanted(old.id))
         XCTAssertFalse(library.isWanted(done.id))
         library.moveWantToTop(old.id)
-        XCTAssertEqual(library.visibleWantOrder, [old.id, placed.id, new.id])
+        XCTAssertEqual(library.visibleWantOrder, [old.id, new.id, placed.id])
+        library.moveWantToBottom(old.id)
+        XCTAssertEqual(library.visibleWantOrder, [new.id, placed.id, old.id])
+        var added = Book(title: "Added", pageCount: 1); added.createdAt = Date(timeIntervalSince1970: 300)
+        try store.save(added)
+        let reopened = Library(store: store)
+        XCTAssertEqual(reopened.visibleWantOrder.first, added.id, "a book added later starts at the top")
     }
 
     func testSameRecordingUnderAnotherTitle() {

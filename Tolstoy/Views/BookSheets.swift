@@ -68,6 +68,9 @@ struct BookMoreItems: View {
                 if library.isWanted(bookID), library.wantAbove(bookID) != nil {
                     Button("Read next", systemImage: "arrow.up.to.line") { library.moveWantToTop(bookID) }
                 }
+                if library.isWanted(bookID), let place = library.wantRank(bookID), place < library.wantCountOnList {
+                    Button("Read last", systemImage: "arrow.down.to.line") { library.moveWantToBottom(bookID) }
+                }
                 Button("About this book", systemImage: "info.circle") { open(.details) }
                 Button("Edit details", systemImage: "pencil") { open(.edit) }
             }

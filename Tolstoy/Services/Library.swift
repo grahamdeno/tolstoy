@@ -32,21 +32,22 @@ final class Library {
     @ObservationIgnored private var findingAuthors = false
     /// A score per wanted book for sorting (higher is wanted more), from `wantOrder`.
     var wants: [UUID: Int] { WantList.scores(visibleWantOrder) }
-    /// The reading order: every unfinished book. The reader's saved order first; books not placed yet follow,
-    /// newest added first. Finished books leave it; a damaged book.json keeps its place in the saved order.
+    /// The reading order: every unfinished book. From 0.61.8 books not placed yet come first, newest added first,
+    /// so a book just added is in view; the reader's saved order follows. Finished books leave it; a damaged book.json keeps its place in the saved order.
     var visibleWantOrder: [UUID] {
         let unfinished = books.filter { !isFinished($0.id) }
         let known = Set(unfinished.map(\.id))
         let placed = wantOrder.filter { known.contains($0) }
         let placedSet = Set(placed)
         let rest = unfinished.filter { !placedSet.contains($0.id) }.sorted { $0.createdAt > $1.createdAt }.map(\.id)
-        return placed + rest
+        return rest + placed
     }
 
     /// Writes the whole reading order down before a move, so unplaced books keep the places they were shown in.
     private func placeAll() {
-        let saved = Set(wantOrder)
-        wantOrder += visibleWantOrder.filter { !saved.contains($0) }
+        let visible = visibleWantOrder
+        let shown = Set(visible)
+        wantOrder = visible + wantOrder.filter { !shown.contains($0) }
     }
     /// Books whose shelf suggestion the reader declined; automatic suggestions skip them.
     private(set) var declinedShelfSuggestions: Set<UUID> = []
@@ -1146,6 +1147,18 @@ final class Library {
         guard let i = wantOrder.firstIndex(of: bookID) else { return }
         wantOrder.remove(at: i)
         wantOrder.insert(bookID, at: 0)
+        saveWantOrder()
+    }
+
+    /// Moves a book to the bottom of the reading order (0.61.8): "Read last".
+    func moveWantToBottom(_ bookID: UUID) {
+        placeAll()
+        let shown = Set(visibleWantOrder)
+        guard let i = wantOrder.firstIndex(of: bookID), shown.contains(bookID) else { return }
+        wantOrder.remove(at: i)
+        // After the last book still in the order; books that didn't load keep their places after that.
+        let lastShown = wantOrder.lastIndex { shown.contains($0) } ?? -1
+        wantOrder.insert(bookID, at: lastShown + 1)
         saveWantOrder()
     }
 

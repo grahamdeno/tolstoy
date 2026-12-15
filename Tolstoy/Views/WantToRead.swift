@@ -142,6 +142,7 @@ struct WantMenu: View {
             }
             if let place = library.wantRank(bookID), place < library.wantCountOnList {
                 Button("Move down", systemImage: "arrow.down") { library.moveWantDown(bookID) }
+                Button("Read last", systemImage: "arrow.down.to.line") { library.moveWantToBottom(bookID); Haptics.success() }
             }
         }
     }
