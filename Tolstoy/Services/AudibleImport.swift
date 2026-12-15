@@ -64,7 +64,9 @@ enum AudibleImport {
     /// Not listening: wishes, reviews, account and billing, and (from the real export, 2026-12-15) searches, ad
     /// impressions and the cart, whose ASINs are books looked at, not books heard.
     static let skippedPaths = ["wishlist", "wish list", "review", "device", "membership", "credit", "payment", "address", "order", "gift",
-                               "searchdata", "search data", "impressions", "cart history"]
+                               "searchdata", "search data", "impressions", "cart history",
+                               // Collections lists how books were organised, including books removed from the library.
+                               "collections"]
 
     /// From a zip, a folder or a single CSV.
     static func read(_ url: URL) throws -> AudibleData {
@@ -149,6 +151,8 @@ enum AudibleImport {
             let finishedCol = containing(["is finished", "isfinished", "finished", "completed", "read status", "listening status"])
             let percentCol = containing(["percent complete", "percentage complete", "progress"])
             let lengthCol = dateCol != nil ? nil : (containing(["length", "runtime", "run time"]) ?? exact(["duration"]))
+            // Where a listen started in the book: two listens on one day with the same length are still two listens.
+            let positionCol = dateCol == nil ? nil : containing(["start position"])
             let lengthHeader = lengthCol.map { header[$0] } ?? ""
             let lengthInMs = lengthHeader.range(of: #"(\bms\b|\(ms\)|milli)"#, options: .regularExpression) != nil
             // Amazon's Library.csv says "Length in Minutes" and gives bare numbers ("288").
@@ -205,7 +209,8 @@ enum AudibleImport {
                 if let raw = value(durationCol), let amount = AudibleImport.seconds(raw, milliseconds: milliseconds), amount > 0 {
                     let rawDate = value(dateCol)
                     // The same listen in two tables (same title, time and length) counts once.
-                    if let rawDate, !seenEvents.insert("\(key)|\(rawDate)|\(Int(amount))").inserted {
+                    // Amazon repeats some rows word for word; those count once.
+                    if let rawDate, !seenEvents.insert("\(key)|\(rawDate)|\(value(positionCol) ?? "")|\(Int(amount))").inserted {
                         titles[key] = entry
                         continue
                     }

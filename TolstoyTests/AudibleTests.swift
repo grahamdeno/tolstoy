@@ -93,6 +93,9 @@ final class AudibleRealExportTests: XCTestCase {
     private let history = "\u{FEFF}ASIN,\"Book Length Milliseconds\",\"End Date\",\"Event Duration Milliseconds\",\"Product Name\",\"Start Date\",\"Start Position Milliseconds\"\n"
         + "B001,17280000,2026-08-26,46602,\"Fahrenheit 451\",2026-08-26,0\n"
         + "B001,17280000,2026-08-27,3600000,\"Fahrenheit 451\",2026-08-27,46602\n"
+        // Amazon's word-for-word repeat (counts once), and a different listen of the same length that day (counts).
+        + "B001,17280000,2026-08-27,3600000,\"Fahrenheit 451\",2026-08-27,46602\n"
+        + "B001,17280000,2026-08-27,3600000,\"Fahrenheit 451\",2026-08-27,9000000\n"
     private let search = "\u{FEFF}partition_date,ASIN,product_name\n2026-08-01,B999,Something\n"
 
     private func read() throws -> AudibleData {
@@ -118,7 +121,7 @@ final class AudibleRealExportTests: XCTestCase {
         let data = try read()
         let f = try XCTUnwrap(data.titles.first { $0.asin == "B001" })
         XCTAssertEqual(f.finished, true)
-        XCTAssertEqual(f.listened, 46.602 + 3600, accuracy: 0.01)
+        XCTAssertEqual(f.listened, 46.602 + 3600 + 3600, accuracy: 0.01)
         XCTAssertEqual(f.author, "Ray Bradbury")
         XCTAssertEqual(data.titles.first { $0.asin == "B002" }?.finished, false)
     }
