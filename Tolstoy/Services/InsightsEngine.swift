@@ -20,9 +20,24 @@ struct InsightsSnapshot: Sendable {
         /// Only in the imported Audible history (0.59.0): no notes, conversations or moods to weigh, so it's left
         /// out of the worth-it matrix and the stall map.
         var fromAudible = false
+        /// What the Audible history says about this book, for the worth-it score (0.59.0).
+        var audible: AudibleSignals?
 
         var started: Date? { sittings.map(\.start).min() }
         var hours: Double { sittings.reduce(0) { $0 + max(0, $1.end.timeIntervalSince($1.start)) } / 3600 }
+    }
+
+    /// Signs from the Audible history that a book was worth the time.
+    struct AudibleSignals: Sendable, Equatable {
+        var finished = false
+        /// Time heard over the book's length (above 1 means parts were heard again).
+        var heardOverLength: Double?
+        /// Days from the first listen to the finish.
+        var daysToFinish: Double?
+        /// Average playback speed over the time heard.
+        var speed: Double?
+        var returned = false
+        var lastListened: Date?
     }
 
     var books: [BookInfo]
@@ -69,10 +84,12 @@ extension Library {
             for t in audibleTitles {
                 let sittings = AudibleInsights.sittings(t)
                 let finished = AudibleInsights.finishedDate(t)
-                guard !sittings.isEmpty || finished != nil else { continue }
+                guard !sittings.isEmpty || finished != nil || t.returned == true else { continue }
+                let signals = AudibleInsights.signals(t, sittings: sittings, finished: finished)
                 if let id = matched[AudibleInsights.titleKey(t)], bookIDs.contains(id),
                    let i = all.firstIndex(where: { $0.id == id }) {
                     all[i].sittings += sittings
+                    all[i].audible = signals
                     if all[i].finished == nil { all[i].finished = finished }
                     if let first = sittings.map(\.start).min(), first < all[i].added { all[i].added = first }
                 } else if matched[AudibleInsights.titleKey(t)] == nil {
@@ -80,6 +97,7 @@ extension Library {
                     var info = InsightsSnapshot.BookInfo(id: UUID(), title: t.title, author: t.author, added: first, finished: finished)
                     info.sittings = sittings
                     info.fromAudible = true
+                    info.audible = signals
                     all.append(info)
                 }
             }
@@ -113,7 +131,8 @@ enum Insights {
         weekStarts(count: weeks, now: s.now).map { start in
             let t = start.addingTimeInterval(week)
             var up = 0, open = 0, done = 0
-            for b in s.books where b.added <= t {
+            // A book returned to Audible without a listen isn't waiting to be read.
+            for b in s.books where b.added <= t && !(b.audible?.returned == true && b.sittings.isEmpty) {
                 if let f = b.finished, f <= t { done += 1 }
                 else if let st = b.started, st <= t { open += 1 }
                 else { up += 1 }
@@ -181,18 +200,59 @@ enum Insights {
     // MARK: Worth-it matrix
 
     struct WorthPoint: Identifiable, Sendable {
+        enum Source: Sendable { case tolstoy, audible, both }
         var id: UUID
         var title: String
         var hours: Double
-        /// Highlights and saved moments, the reader's own messages in conversations, and shadow study answers.
-        var value: Int
+        /// The worth-it score (0.59.0): what was taken from the book here, plus signs from the Audible history.
+        var value: Double
+        /// Why, in plain words ("Finished in 9 days", "Slowed to 0.85× to take it in").
+        var reasons: [String]
+        var source: Source
+        var returned: Bool
+    }
+
+    /// The worth-it score and its reasons. In Tolstoy: one point for each highlight or saved moment, message of the
+    /// reader's own and shadow study answer. From Audible: finished (+3), heard again (+3), finished within two
+    /// weeks (+2) or a month (+1), slowed below normal speed (+2: the reader slows down to take a book in closely).
+    /// A book returned to Audible scores 0.
+    static func worthScore(_ b: InsightsSnapshot.BookInfo) -> (value: Double, reasons: [String]) {
+        if b.audible?.returned == true { return (0, ["Returned to Audible"]) }
+        var value = 0.0
+        var reasons: [String] = []
+        func plural(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
+        if !b.notes.isEmpty { value += Double(b.notes.count); reasons.append(plural(b.notes.count, "highlight or note", "highlights and notes")) }
+        if !b.readerMessages.isEmpty { value += Double(b.readerMessages.count); reasons.append(plural(b.readerMessages.count, "message of yours", "messages of yours")) }
+        if b.shadowAnswers > 0 { value += Double(b.shadowAnswers); reasons.append(plural(b.shadowAnswers, "shadow study answer", "shadow study answers")) }
+        if let a = b.audible {
+            if a.finished || b.finished != nil { value += 3; reasons.append("Finished") }
+            if let r = a.heardOverLength, r >= 1.2 { value += 3; reasons.append("Listened to again") }
+            if let d = a.daysToFinish {
+                if d <= 14 { value += 2; reasons.append("Finished in \(max(1, Int(d.rounded()))) days") }
+                else if d <= 31 { value += 1; reasons.append("Finished in \(Int(d.rounded())) days") }
+            }
+            if let speed = a.speed, speed < 0.98 {
+                value += 2
+                reasons.append("Slowed to \(String(format: "%.2g", speed))× to take it in")
+            }
+            if !a.finished, b.finished == nil, let r = a.heardOverLength, r < 0.5 {
+                reasons.append("Set aside about \(Int((r * 100).rounded()))% in")
+            }
+        } else if b.finished != nil {
+            value += 3; reasons.append("Finished")
+        }
+        return (value, reasons)
     }
 
     static func worth(_ s: InsightsSnapshot) -> [WorthPoint] {
         s.books.compactMap { b in
             let h = b.hours
-            guard h >= 0.25, !b.fromAudible else { return nil }
-            return WorthPoint(id: b.id, title: b.title, hours: h, value: b.notes.count + b.readerMessages.count + b.shadowAnswers)
+            guard h >= 0.25 || b.audible?.returned == true else { return nil }
+            let (value, reasons) = worthScore(b)
+            let source: WorthPoint.Source = b.fromAudible ? .audible
+                : (b.audible != nil ? .both : .tolstoy)
+            return WorthPoint(id: b.id, title: b.title, hours: max(h, 0.1), value: value, reasons: reasons,
+                              source: source, returned: b.audible?.returned == true)
         }
     }
 
@@ -378,7 +438,7 @@ enum Insights {
         if let band = stallBand(stalls(s, limit: 60), now: s.now) {
             out.append("Books you set aside were most often about \(Int(band.lowerBound * 100))% of the way in.")
         }
-        if let top = worth(s).filter({ $0.hours >= 1 }).max(by: { Double($0.value) / $0.hours < Double($1.value) / $1.hours }),
+        if let top = worth(s).filter({ $0.hours >= 1 }).max(by: { $0.value / $0.hours < $1.value / $1.hours }),
            top.value >= 3 {
             out.append("\(top.title) gave you the most to think about for the time spent.")
         }

@@ -186,3 +186,20 @@ final class AudibleInsightsTests: XCTestCase {
         XCTAssertNil(AudibleInsights.match(a, in: other))
     }
 }
+
+/// 0.59.0: speed and returns read from the real export's layout.
+final class AudibleSpeedReturnsTests: XCTestCase {
+    func testAverageSpeedAndReturns() throws {
+        let history = "\u{FEFF}ASIN,\"Event Duration Milliseconds\",\"Narration Speed\",\"Product Name\",\"Start Date\",\"Start Position Milliseconds\"\n"
+            + "B001,3600000,0.85,\"Slow Book\",2026-08-26,0\n"
+            + "B001,3600000,1.25,\"Slow Book\",2026-08-27,3600000\n"
+        let returns = "\u{FEFF}ASIN,\"Audible Return Reason\",\"Product Name\",\"Return Close Date\"\n"
+            + "B009,\"Didn't like it\",\"Gone Book\",2026-03-01\n"
+        let data = AudibleImport.parse([
+            (path: "Audible/Your Audible Library & Listening/Listening History.csv", text: history),
+            (path: "Audible/Your Audible Account & Membership/Content Returns.csv", text: returns),
+        ])
+        XCTAssertEqual(data.titles.first { $0.asin == "B001" }?.speed ?? 0, 1.05, accuracy: 0.001)
+        XCTAssertEqual(data.titles.first { $0.asin == "B009" }?.returned, true)
+    }
+}

@@ -37,6 +37,32 @@ final class InsightsTests: XCTestCase {
         XCTAssertEqual(w.first!.hours, 2, accuracy: 0.01)
     }
 
+    func testWorthScoreFromAudibleSigns() {
+        var b = book("Heard", added: 30, sittings: [(5, 120, 0.5)])
+        b.fromAudible = true
+        b.audible = .init(finished: true, heardOverLength: 1.4, daysToFinish: 9, speed: 0.85, returned: false)
+        let (value, reasons) = Insights.worthScore(b)
+        XCTAssertEqual(value, 3 + 3 + 2 + 2)
+        XCTAssertEqual(reasons, ["Finished", "Listened to again", "Finished in 9 days", "Slowed to 0.85× to take it in"])
+        let point = Insights.worth(InsightsSnapshot(books: [b], slots: [:], now: now)).first
+        XCTAssertEqual(point?.source, .audible)
+    }
+
+    func testReturnedScoresNothing() {
+        var b = book("Returned", added: 30, sittings: [(5, 120, 0.1)], notes: 3)
+        b.audible = .init(returned: true)
+        XCTAssertEqual(Insights.worthScore(b).value, 0)
+        XCTAssertEqual(Insights.worthScore(b).reasons, ["Returned to Audible"])
+    }
+
+    func testSetAsideAndNormalSpeedAddNothing() {
+        var b = book("Dropped", added: 30, sittings: [(5, 120, 0.1)])
+        b.audible = .init(finished: false, heardOverLength: 0.3, speed: 1.25)
+        let (value, reasons) = Insights.worthScore(b)
+        XCTAssertEqual(value, 0)
+        XCTAssertEqual(reasons, ["Set aside about 30% in"])
+    }
+
     func testStallBandNeedsFiveBooksAndAClearPeak() {
         let old = now.addingTimeInterval(-60 * Insights.day)
         let rows = (0..<6).map { Insights.StallRow(id: UUID(), title: "B\($0)", stops: [0.1, $0 < 5 ? 0.33 : 0.7], lastSitting: old) }

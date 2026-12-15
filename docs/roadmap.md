@@ -574,7 +574,9 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - You, Your numbers and Home's week include Audible listening by day and Audible-finished books (counted once when also finished here).
 - Insights: Audible days become sittings, joined to the library book with the same title and author, else shown under the Audible title (Kanban, river, books at once, time to finish). Not in the worth-it matrix or stall map.
 - Audible import fixes: repeated rows count once while distinct same-length listens count; Collections skipped.
-- Nothing new is stored; worked out on the phone.
+- Worth-it matrix, one combined score (Graham chose this 2026-12-15): Tolstoy notes, messages and answers count one each; Audible finished +3, heard again +3, finished within two weeks +2 or a month +1, slowed below 1× +2 (he slows down to take a book in closely); returned = 0. Shapes show the source (circle Tolstoy, diamond Audible, square both, cross returned); tap for reasons; filter All, Tolstoy, Audible.
+- Audible import now keeps each title's average speed and whether it was returned (Content Returns).
+- Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
 ## Dated checks
 

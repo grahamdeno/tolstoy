@@ -273,41 +273,111 @@ private struct LoadCard: View {
 private struct WorthCard: View {
     let points: [Insights.WorthPoint]
 
+    enum Filter: String, CaseIterable, Identifiable {
+        case all = "All", tolstoy = "Tolstoy", audible = "Audible"
+        var id: String { rawValue }
+    }
+
+    @State private var filter: Filter = .all
+    @State private var selected: Insights.WorthPoint?
+
+    private var shown: [Insights.WorthPoint] {
+        switch filter {
+        case .all: return points
+        case .tolstoy: return points.filter { $0.source != .audible }
+        case .audible: return points.filter { $0.source != .tolstoy }
+        }
+    }
+
+    private func symbol(_ p: Insights.WorthPoint) -> BasicChartSymbolShape {
+        if p.returned { return .cross }
+        switch p.source {
+        case .tolstoy: return .circle
+        case .audible: return .diamond
+        case .both: return .square
+        }
+    }
+
     var body: some View {
-        let midH = Insights.median(points.map(\.hours)) ?? 0
-        let midV = Insights.median(points.map { Double($0.value) }) ?? 0
-        let labelled = Set(points.sorted { Double($0.value) / $0.hours > Double($1.value) / $1.hours }.prefix(3).map(\.id)
-                            + points.sorted { $0.hours > $1.hours }.prefix(2).map(\.id))
+        let list = shown
+        let midH = Insights.median(list.map(\.hours)) ?? 0
+        let midV = Insights.median(list.map(\.value)) ?? 0
+        let labelled = Set(list.sorted { $0.value / $0.hours > $1.value / $1.hours }.prefix(3).map(\.id)
+                            + list.sorted { $0.hours > $1.hours }.prefix(2).map(\.id))
         InsightCard(title: "Worth-it matrix",
-                    caption: "Hours spent against what you got out of it: highlights, saved moments, your messages and shadow study answers.",
-                    summary: "\(points.count) books placed by time spent and what you took from them.") {
-            if points.count < 3 {
+                    caption: "Hours spent against what you got out of it: highlights, notes, conversations and answers here, and from Audible finishing, listening again, finishing quickly and slowing down to take it in. Returned books score nothing. Tap a book to see why.",
+                    summary: "\(list.count) books placed by time spent and what you took from them.") {
+            Picker("Show", selection: $filter) {
+                ForEach(Filter.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            if list.count < 3 {
                 NotEnough(text: "Appears once you've spent time with a few books.")
             } else {
                 Chart {
                     RuleMark(x: .value("", midH)).foregroundStyle(Ink.quiet).lineStyle(StrokeStyle(dash: [3, 3]))
                     RuleMark(y: .value("", midV)).foregroundStyle(Ink.quiet).lineStyle(StrokeStyle(dash: [3, 3]))
-                    ForEach(points) { p in
-                        PointMark(x: .value("Hours", p.hours), y: .value("Taken", p.value))
-                            .foregroundStyle(Ink.listen)
+                    ForEach(list) { p in
+                        PointMark(x: .value("Hours", p.hours), y: .value("Worth", p.value))
+                            .symbol(symbol(p))
+                            .foregroundStyle(p.id == selected?.id ? Theme.accent : Ink.listen)
+                            .symbolSize(p.id == selected?.id ? 120 : 50)
                             .annotation(position: .trailing, alignment: .leading) {
-                                if labelled.contains(p.id) {
+                                if labelled.contains(p.id) || p.id == selected?.id {
                                     Text(p.title).font(.caption2).foregroundStyle(Theme.ink).lineLimit(1).frame(maxWidth: 110, alignment: .leading)
                                 }
                             }
                     }
                 }
                 .chartXAxisLabel("hours spent")
-                .chartYAxisLabel("highlights, notes, conversations")
+                .chartYAxisLabel("worth it")
+                .chartOverlay { proxy in
+                    GeometryReader { geo in
+                        Rectangle().fill(.clear).contentShape(Rectangle())
+                            .onTapGesture { location in
+                                guard let frame = proxy.plotFrame else { return }
+                                let origin = geo[frame].origin
+                                let tap = CGPoint(x: location.x - origin.x, y: location.y - origin.y)
+                                selected = list.min { a, b in
+                                    distance(proxy, a, tap) < distance(proxy, b, tap)
+                                }
+                            }
+                    }
+                }
                 .frame(height: 240)
+                .accessibilityChildren {
+                    ForEach(list) { p in
+                        Rectangle().accessibilityLabel("\(p.title): \(String(format: "%.1f", p.hours)) hours, worth \(Int(p.value)). \(p.reasons.joined(separator: ", "))")
+                    }
+                }
                 HStack {
                     Text("Top left: rich for the time").font(.caption)
                     Spacer()
                     Text("Bottom right: time for little back").font(.caption)
                 }
                 .foregroundStyle(Theme.secondary)
+                Text("● Tolstoy  ◆ Audible  ■ both  ✕ returned")
+                    .font(.caption).foregroundStyle(Theme.secondary)
+                    .accessibilityLabel("Circles are books from Tolstoy, diamonds from Audible, squares both, crosses returned to Audible.")
+                if let p = selected {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(p.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text("\(String(format: "%.1f", p.hours)) hours · worth \(Int(p.value))")
+                            .font(.footnote).foregroundStyle(Theme.secondary)
+                        Text(p.reasons.isEmpty ? "Nothing noted yet: no highlights, conversations or finish." : p.reasons.joined(separator: " · "))
+                            .font(.footnote).foregroundStyle(Theme.ink)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
+                }
             }
         }
+    }
+
+    private func distance(_ proxy: ChartProxy, _ p: Insights.WorthPoint, _ tap: CGPoint) -> CGFloat {
+        guard let x = proxy.position(forX: p.hours), let y = proxy.position(forY: p.value) else { return .infinity }
+        return hypot(x - tap.x, y - tap.y)
     }
 }
 

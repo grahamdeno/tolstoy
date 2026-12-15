@@ -15,6 +15,10 @@ struct AudibleData: Codable, Equatable {
         var length: Double?
         /// Seconds heard by day ("yyyy-MM-dd", UTC), from 0.52.0, to find the day a book was finished.
         var daily: [String: Double]?
+        /// From 0.59.0: the playback speed, averaged over the time heard (below 1 means slowed down to take it in),
+        /// and whether the book was returned to Audible.
+        var speed: Double?
+        var returned: Bool?
     }
     var titles: [Title] = []
     /// Seconds listened each day, keyed "yyyy-MM-dd" (UTC days).
@@ -75,7 +79,10 @@ enum AudibleImport {
         FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder)
         func wanted(_ path: String) -> Bool {
             let lower = path.lowercased()
-            return lower.hasSuffix(".csv") && lower.contains("audible") && !skippedPaths.contains { lower.contains($0) }
+            guard lower.hasSuffix(".csv"), lower.contains("audible") else { return false }
+            // Returns sit with the account files but say which books weren't worth keeping (0.59.0).
+            if lower.contains("content returns") { return true }
+            return !skippedPaths.contains { lower.contains($0) }
         }
         if isFolder.boolValue {
             let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey])
@@ -127,6 +134,9 @@ enum AudibleImport {
         private var undated: Double = 0
         /// Events already counted, so a listen that appears in two of Amazon's tables counts once.
         private var seenEvents = Set<String>()
+        /// Speed times seconds, and seconds, by key: for each title's average speed.
+        private var speedWeighted: [String: Double] = [:]
+        private var speedSeconds: [String: Double] = [:]
         private let dates = DateReader()
 
         /// Lowercased, trimmed, single spaces: "Dune: Messiah" and "Dune: Children of Dune" stay apart.
@@ -153,6 +163,8 @@ enum AudibleImport {
             let lengthCol = dateCol != nil ? nil : (containing(["length", "runtime", "run time"]) ?? exact(["duration"]))
             // Where a listen started in the book: two listens on one day with the same length are still two listens.
             let positionCol = dateCol == nil ? nil : containing(["start position"])
+            let speedCol = durationCol == nil ? nil : containing(["narration speed", "playback speed", "listening speed"])
+            let returnCol = containing(["return reason", "return close date", "audible return"])
             let lengthHeader = lengthCol.map { header[$0] } ?? ""
             let lengthInMs = lengthHeader.range(of: #"(\bms\b|\(ms\)|milli)"#, options: .regularExpression) != nil
             // Amazon's Library.csv says "Length in Minutes" and gives bare numbers ("288").
@@ -205,6 +217,7 @@ enum AudibleImport {
                         entry.length = !lengthInMinutes && amount > 86_400 * 3 ? amount / 1000 : amount
                     }
                 }
+                if returnCol != nil { entry.returned = true }
                 if let title { keyForTitle[Self.norm(title)] = keyForTitle[Self.norm(title)] ?? key }
                 if let raw = value(durationCol), let amount = AudibleImport.seconds(raw, milliseconds: milliseconds), amount > 0 {
                     let rawDate = value(dateCol)
@@ -215,6 +228,10 @@ enum AudibleImport {
                         continue
                     }
                     entry.listened += amount
+                    if let raw = value(speedCol), let speed = Double(raw.replacingOccurrences(of: "x", with: "")), (0.3...4).contains(speed) {
+                        speedWeighted[key, default: 0] += speed * amount
+                        speedSeconds[key, default: 0] += amount
+                    }
                     if let rawDate, let date = dates.date(rawDate) {
                         let day = dates.day(date)
                         days[day, default: 0] += amount
@@ -230,6 +247,9 @@ enum AudibleImport {
 
         func result() -> AudibleData {
             var merged = titles
+            for (key, seconds) in speedSeconds where seconds > 0 {
+                merged[key]?.speed = (speedWeighted[key] ?? 0) / seconds
+            }
             // A title-only entry joins the ASIN entry with the same title.
             for (key, entry) in titles where key.hasPrefix("t:") {
                 if let target = titles.first(where: { !$0.key.hasPrefix("t:") && Self.norm($0.value.title) == key.dropFirst(2).description }) {
@@ -238,6 +258,8 @@ enum AudibleImport {
                     if t.author == nil { t.author = entry.author }
                     if entry.finished == true { t.finished = true } else if t.finished == nil { t.finished = entry.finished }
                     if t.length == nil { t.length = entry.length }
+                    if entry.returned == true { t.returned = true }
+                    if t.speed == nil { t.speed = entry.speed }
                     if let d = entry.daily { t.daily = (t.daily ?? [:]).merging(d, uniquingKeysWith: +) }
                     if let d = entry.lastListened, t.lastListened.map({ d > $0 }) ?? true { t.lastListened = d }
                     merged[target.key] = t

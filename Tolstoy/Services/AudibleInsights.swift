@@ -44,6 +44,20 @@ enum AudibleInsights {
         return out
     }
 
+    /// The signs of worth an Audible title carries.
+    static func signals(_ t: AudibleData.Title, sittings: [InsightsSnapshot.Stop], finished: Date?) -> InsightsSnapshot.AudibleSignals {
+        var s = InsightsSnapshot.AudibleSignals()
+        s.finished = finished != nil
+        if let length = t.length, length > 600 { s.heardOverLength = t.listened / length }
+        if let finished, let first = sittings.map(\.start).min(), finished >= first {
+            s.daysToFinish = finished.timeIntervalSince(first) / 86_400
+        }
+        s.speed = t.speed
+        s.returned = t.returned == true
+        s.lastListened = t.lastListened
+        return s
+    }
+
     static func titleKey(_ t: AudibleData.Title) -> String { t.asin ?? TitleMatch.key(t.title) }
 
     /// Sittings made from Audible's daily listening: one per day heard, at midday, as long as that day's listening.
