@@ -61,7 +61,10 @@ enum AudibleImport {
     }
 
     static let maxCSV = 20 * 1024 * 1024
-    static let skippedPaths = ["wishlist", "wish list", "review", "device", "membership", "credit", "payment", "address", "order", "gift"]
+    /// Not listening: wishes, reviews, account and billing, and (from the real export, 2026-12-15) searches, ad
+    /// impressions and the cart, whose ASINs are books looked at, not books heard.
+    static let skippedPaths = ["wishlist", "wish list", "review", "device", "membership", "credit", "payment", "address", "order", "gift",
+                               "searchdata", "search data", "impressions", "cart history"]
 
     /// From a zip, a folder or a single CSV.
     static func read(_ url: URL) throws -> AudibleData {
@@ -148,6 +151,8 @@ enum AudibleImport {
             let lengthCol = dateCol != nil ? nil : (containing(["length", "runtime", "run time"]) ?? exact(["duration"]))
             let lengthHeader = lengthCol.map { header[$0] } ?? ""
             let lengthInMs = lengthHeader.range(of: #"(\bms\b|\(ms\)|milli)"#, options: .regularExpression) != nil
+            // Amazon's Library.csv says "Length in Minutes" and gives bare numbers ("288").
+            let lengthInMinutes = !lengthInMs && lengthHeader.contains("minute")
             guard titleCol != nil || asinCol != nil else { return }
             // A table about books: it also names an author, an ASIN, or a listening amount.
             guard authorCol != nil || asinCol != nil || durationCol != nil || finishedCol != nil else { return }
@@ -189,9 +194,12 @@ enum AudibleImport {
                     let p = pct <= 1 ? pct * 100 : pct
                     if p >= 95 { entry.finished = true }
                 }
-                if let raw = value(lengthCol), let amount = AudibleImport.seconds(raw, milliseconds: lengthInMs), amount > 60 {
-                    // A typical value over a day is milliseconds, whatever the header says.
-                    entry.length = amount > 86_400 * 3 ? amount / 1000 : amount
+                if let raw = value(lengthCol), var amount = AudibleImport.seconds(raw, milliseconds: lengthInMs) {
+                    if lengthInMinutes && !raw.contains(":") && !raw.lowercased().contains("min") { amount *= 60 }
+                    if amount > 60 {
+                        // A typical value over three days is milliseconds, whatever the header says.
+                        entry.length = !lengthInMinutes && amount > 86_400 * 3 ? amount / 1000 : amount
+                    }
                 }
                 if let title { keyForTitle[Self.norm(title)] = keyForTitle[Self.norm(title)] ?? key }
                 if let raw = value(durationCol), let amount = AudibleImport.seconds(raw, milliseconds: milliseconds), amount > 0 {

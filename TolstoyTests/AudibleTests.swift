@@ -83,3 +83,47 @@ final class ISBNFinderTests: XCTestCase {
         XCTAssertEqual(ISBNFinder.identifiers(inOPF: opf).compactMap(ISBNFinder.packageISBN), ["9780140444179"])
     }
 }
+
+/// The real export's layout (Graham's, 2026-12-15): headers, BOM, "Length in Minutes" as bare numbers,
+/// "Is Finished" Yes/No, listening in "Event Duration Milliseconds", and search data that must be skipped.
+final class AudibleRealExportTests: XCTestCase {
+    private let library = "\u{FEFF}ASIN,\"Acquisition Method\",Authors,\"Is Finished\",\"Length in Minutes\",\"Product Name\",Title\n"
+        + "B001,Purchase,Ray Bradbury,Yes,288,\"Fahrenheit 451\",\"Fahrenheit 451\"\n"
+        + "B002,Purchase,Aldous Huxley,No,Not Available,\"Brave New World\",\"Brave New World\"\n"
+    private let history = "\u{FEFF}ASIN,\"Book Length Milliseconds\",\"End Date\",\"Event Duration Milliseconds\",\"Product Name\",\"Start Date\",\"Start Position Milliseconds\"\n"
+        + "B001,17280000,2026-08-26,46602,\"Fahrenheit 451\",2026-08-26,0\n"
+        + "B001,17280000,2026-08-27,3600000,\"Fahrenheit 451\",2026-08-27,46602\n"
+    private let search = "\u{FEFF}partition_date,ASIN,product_name\n2026-08-01,B999,Something\n"
+
+    private func read() throws -> AudibleData {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Audible-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let lib = folder.appendingPathComponent("Your Audible Library & Listening")
+        let extra = folder.appendingPathComponent("Additional Data/Digital.Audible.SearchData_Tommy_ASIN")
+        try FileManager.default.createDirectory(at: lib, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: extra, withIntermediateDirectories: true)
+        try Data(library.utf8).write(to: lib.appendingPathComponent("Library.csv"))
+        try Data(history.utf8).write(to: lib.appendingPathComponent("Listening History.csv"))
+        try Data(search.utf8).write(to: extra.appendingPathComponent("Digital.Audible.SearchData_Tommy_ASIN.csv"))
+        return try AudibleImport.read(folder)
+    }
+
+    func testLengthInMinutesIsMinutes() throws {
+        let data = try read()
+        XCTAssertEqual(data.titles.first { $0.asin == "B001" }?.length, 288 * 60)
+        XCTAssertNil(data.titles.first { $0.asin == "B002" }?.length)
+    }
+
+    func testFinishedAndListening() throws {
+        let data = try read()
+        let f = try XCTUnwrap(data.titles.first { $0.asin == "B001" })
+        XCTAssertEqual(f.finished, true)
+        XCTAssertEqual(f.listened, 46.602 + 3600, accuracy: 0.01)
+        XCTAssertEqual(f.author, "Ray Bradbury")
+        XCTAssertEqual(data.titles.first { $0.asin == "B002" }?.finished, false)
+    }
+
+    func testSearchDataIsNotListening() throws {
+        XCTAssertNil(try read().titles.first { $0.asin == "B999" })
+    }
+}
