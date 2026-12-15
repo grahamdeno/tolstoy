@@ -8,41 +8,68 @@ final class AudioMatchTests: XCTestCase {
                          download: URL(string: "https://archive.org/download/x/x.zip")!, sections: sections)
     }
 
-    func testMatchesWithinTwoPercentAndSameFiles() {
+    func testSeveralFilesMatchWithinOnePercentAndSameFiles() {
         XCTAssertTrue(AudioMatch.fits(found("A Confession", seconds: 10_000, sections: 12),
-                                      title: "Confession", author: "Tolstoy", duration: 10_150, parts: 12))
+                                      title: "Confession", author: "Tolstoy", duration: 10_080, parts: 12))
+        XCTAssertFalse(AudioMatch.fits(found("A Confession", seconds: 10_000, sections: 12),
+                                       title: "Confession", author: "Tolstoy", duration: 10_150, parts: 12))
     }
 
     func testLengthOffByMoreThanTwoPercentDoesNotMatch() {
         XCTAssertFalse(AudioMatch.fits(found("A Confession", seconds: 10_000, sections: 12),
-                                       title: "Confession", author: nil, duration: 10_300, parts: 12))
+                                       title: "Confession", author: "Tolstoy", duration: 10_300, parts: 12))
     }
 
     func testDifferentFileCountDoesNotMatch() {
         XCTAssertFalse(AudioMatch.fits(found("A Confession", seconds: 10_000, sections: 12),
-                                       title: "Confession", author: nil, duration: 10_000, parts: 11))
+                                       title: "Confession", author: "Tolstoy", duration: 10_000, parts: 11))
     }
 
     func testSeveralFilesNeedAKnownSectionCount() {
         XCTAssertFalse(AudioMatch.fits(found("A Confession", seconds: 10_000, sections: nil),
-                                       title: "Confession", author: nil, duration: 10_000, parts: 12))
+                                       title: "Confession", author: "Tolstoy", duration: 10_000, parts: 12))
     }
 
-    func testSingleFileMatchesOnLengthAndTitle() {
+    func testSingleFileNeedsHalfAPercentAndAnAuthor() {
         XCTAssertTrue(AudioMatch.fits(found("A Confession", seconds: 10_000, sections: 12),
-                                      title: "Confession", author: nil, duration: 10_000, parts: nil))
+                                      title: "Confession", author: "Leo Tolstoy", duration: 10_040, parts: nil))
+        XCTAssertFalse(AudioMatch.fits(found("A Confession", seconds: 10_000, sections: 12),
+                                       title: "Confession", author: "Leo Tolstoy", duration: 10_100, parts: nil))
+        XCTAssertFalse(AudioMatch.fits(found("A Confession", seconds: 10_000, sections: 12),
+                                       title: "Confession", author: nil, duration: 10_000, parts: nil))
+    }
+
+    func testAuthorsNeedTheSameLastName() {
+        XCTAssertFalse(AudioMatch.authorFits("Marcus Tullius Cicero", "Marcus Aurelius"))
+        XCTAssertTrue(AudioMatch.authorFits("Leo Tolstoy", "Tolstoy, Leo".components(separatedBy: ", ").reversed().joined(separator: " ")))
+        XCTAssertTrue(AudioMatch.authorFits("Marcus Aurelius", "Marcus Aurelius"))
+    }
+
+    func testSeveralFittingRecordingsMeansNoMatch() {
+        let a = found("A Confession", seconds: 10_000, sections: nil)
+        var b = a
+        b.id = "lv2"
+        XCTAssertNil(AudioMatch.only([a, b], title: "Confession", author: "Tolstoy", duration: 10_000, parts: nil))
+        XCTAssertEqual(AudioMatch.only([a], title: "Confession", author: "Tolstoy", duration: 10_000, parts: nil)?.id, "lv1")
     }
 
     func testOtherTitleOrAuthorDoesNotMatch() {
         XCTAssertFalse(AudioMatch.fits(found("War and Peace", seconds: 10_000, sections: nil),
-                                       title: "Confession", author: nil, duration: 10_000, parts: nil))
+                                       title: "Confession", author: "Tolstoy", duration: 10_000, parts: nil))
         XCTAssertFalse(AudioMatch.fits(found("A Confession", author: "Augustine of Hippo", seconds: 10_000, sections: nil),
                                        title: "Confession", author: "Leo Tolstoy", duration: 10_000, parts: nil))
     }
 
     func testNoLengthNeverMatches() {
         XCTAssertFalse(AudioMatch.fits(found("A Confession", seconds: nil, sections: nil),
-                                       title: "Confession", author: nil, duration: 10_000, parts: nil))
+                                       title: "Confession", author: "Tolstoy", duration: 10_000, parts: nil))
+    }
+
+    func testOnlyDownloadsOrConfirmedMatchesAreTrusted() {
+        let link = URL(string: "https://archive.org/download/a/a.zip")!
+        XCTAssertTrue(AudioSource(id: "lv1", download: link, match: .download, date: Date()).trusted)
+        XCTAssertFalse(AudioSource(id: "lv1", download: link, match: .title, date: Date()).trusted)
+        XCTAssertTrue(AudioSource(id: "lv1", download: link, match: .title, date: Date(), confirmed: true).trusted)
     }
 
     func testQueryDropsSubtitle() {
@@ -68,12 +95,23 @@ final class AudioRestoreTests: XCTestCase {
         XCTAssertEqual(merged.seconds, 150)
     }
 
-    func testDifferentChapterCountKeepsOldChaptersAndPlaceByTime() {
+    func testDifferentChapterCountKeepsOldChaptersScaledAndPlaceByTime() {
         let old = info([0, 100, 200], duration: 300, seconds: 250)
         let merged = AudioRestore.merged(old: old, new: info([0, 50, 100, 150], duration: 240))
-        XCTAssertEqual(merged.chapters, old.chapters)
+        XCTAssertEqual(merged.chapters.map(\.title), old.chapters.map(\.title))
+        XCTAssertEqual(merged.chapters.map { $0.start.rounded() }, [0, 80, 160])
         XCTAssertEqual(merged.seconds, 240, "The place is kept by time, within the new length.")
         XCTAssertEqual(merged.duration, 240)
+    }
+}
+
+final class TimingTests: XCTestCase {
+    func testTimingMovedWhenLengthOrChaptersShift() {
+        let a = AudioInfo(fileName: "x", duration: 100, chapters: [AudioChapter(title: "1", start: 0), AudioChapter(title: "2", start: 50)])
+        var b = a
+        XCTAssertFalse(Library.timingMoved(old: a, new: b))
+        b.chapters[1].start = 52
+        XCTAssertTrue(Library.timingMoved(old: a, new: b))
     }
 }
 
@@ -161,6 +199,27 @@ final class AudioFilesTests: XCTestCase {
         XCTAssertTrue(store.loadAudioSources().isEmpty)
         let names = try FileManager.default.contentsOfDirectory(atPath: root.path)
         XCTAssertTrue(names.contains { $0.hasPrefix("audio-sources.damaged-") }, "Set aside, never deleted.")
+    }
+
+    func testNarrationIsSetAsideNotDeleted() throws {
+        let store = BookStore(root: root)
+        let id = UUID()
+        let narration = store.folder(for: id).appendingPathComponent("narration")
+        try FileManager.default.createDirectory(at: narration, withIntermediateDirectories: true)
+        try Data("m".utf8).write(to: narration.appendingPathComponent("0.json"))
+        store.setAsideNarration(for: id)
+        let names = try FileManager.default.contentsOfDirectory(atPath: store.folder(for: id).path)
+        XCTAssertFalse(names.contains("narration"))
+        XCTAssertTrue(names.contains { $0.hasPrefix("narration.set-aside-") })
+    }
+
+    func testSourcesWithoutNewFieldsStillDecode() throws {
+        let json = #"{"id":"lv1","download":"https://archive.org/download/a/a.zip","match":"download","date":"2026-12-14T00:00:00Z"}"#
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        let source = try d.decode(AudioSource.self, from: Data(json.utf8))
+        XCTAssertNil(source.title)
+        XCTAssertTrue(source.trusted)
     }
 
     func testOldDownloadTicketsStillDecode() throws {

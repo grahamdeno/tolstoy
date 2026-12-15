@@ -620,11 +620,16 @@ enum Connection {
         let monitor = NWPathMonitor()
         private let lock = NSLock()
         private var _online = true
+        private var _expensive = false
         var online: Bool { lock.withLock { _online } }
+        var expensive: Bool { lock.withLock { _expensive } }
         init() {
             monitor.pathUpdateHandler = { [weak self] path in
                 guard let self else { return }
-                self.lock.withLock { self._online = path.status == .satisfied }
+                self.lock.withLock {
+                    self._online = path.status == .satisfied
+                    self._expensive = path.isExpensive
+                }
             }
             monitor.start(queue: DispatchQueue(label: "com.grahamdeno.tolstoy.connection"))
         }
@@ -633,6 +638,9 @@ enum Connection {
     private static let watch = Watch()
 
     static var isOnline: Bool { watch.online }
+
+    /// Cellular or a hotspot: a Wi-Fi-only download waits.
+    static var isExpensive: Bool { watch.expensive }
 
     /// Starts watching early, so the first answer is a real one.
     static func start() { _ = watch }

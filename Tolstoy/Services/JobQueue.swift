@@ -21,6 +21,8 @@ final class JobQueue {
         var title: String
         var isAudio: Bool
         var forBook: UUID?
+        /// Set when this downloads a removed audiobook's sound again (0.56.0).
+        var restoreFor: UUID? = nil
         var done: Int64 = 0
         var total: Int64 = 0
         var state: State = .downloading
@@ -33,6 +35,8 @@ final class JobQueue {
     /// The last thing that finished, for a one-line note on the Library.
     private(set) var lastFinished: (line: String, bookID: UUID)?
 
+    /// Downloads iOS kept going have been listed, so a restore can't be started twice at launch.
+    private var reconnected = false
     private weak var library: Library?
     private weak var settings: AppSettings?
 
@@ -45,8 +49,10 @@ final class JobQueue {
         BackgroundDownloads.shared.wake()
         Task {
             for ticket in await BackgroundDownloads.shared.reconnect() where !downloads.contains(where: { $0.id == ticket.jobID }) {
-                downloads.append(Download(id: ticket.jobID, title: ticket.title, isAudio: ticket.isAudio, forBook: ticket.forBook))
+                downloads.append(Download(id: ticket.jobID, title: ticket.title, isAudio: ticket.isAudio, forBook: ticket.forBook,
+                                          restoreFor: ticket.restoreFor))
             }
+            reconnected = true
         }
     }
 
@@ -75,18 +81,20 @@ final class JobQueue {
     /// 0.56.0: downloads a removed audiobook's free recording again, into the same book.
     @discardableResult
     func restore(_ bookID: UUID, title: String, from source: AudioSource) -> Bool {
-        if downloads.contains(where: { $0.forBook == bookID && $0.isActive }) { return true }
+        guard reconnected else { return false }
+        if downloads.contains(where: { $0.restoreFor == bookID && $0.isActive }) { return true }
         let found = BookFinder.Found(id: source.id, kind: .audiobook, title: title, author: "", seconds: nil,
                                      download: source.download)
         let ticket = DownloadTicket(jobID: UUID().uuidString, title: title, author: "", isAudio: true, forBook: bookID,
                                     seconds: nil, restoreFor: bookID)
         let cellular = !(settings?.downloadsWiFiOnly ?? false)
         guard BackgroundDownloads.shared.start(found, ticket: ticket, cellular: cellular) else { return false }
-        downloads.append(Download(id: ticket.jobID, foundID: nil, title: title, isAudio: true, forBook: bookID))
+        downloads.append(Download(id: ticket.jobID, foundID: nil, title: title, isAudio: true, forBook: bookID, restoreFor: bookID))
         return true
     }
 
     func cancel(_ id: String) {
+        if let bookID = downloads.first(where: { $0.id == id })?.restoreFor { AudioStorage.shared.restoreFailed(bookID) }
         BackgroundDownloads.shared.cancel(jobID: id)
         downloads.removeAll { $0.id == id }
     }
@@ -124,7 +132,8 @@ final class JobQueue {
     private func index(_ jobID: String, ticket: DownloadTicket? = nil) -> Int? {
         if let i = downloads.firstIndex(where: { $0.id == jobID }) { return i }
         guard let ticket else { return nil }
-        downloads.append(Download(id: ticket.jobID, title: ticket.title, isAudio: ticket.isAudio, forBook: ticket.forBook))
+        downloads.append(Download(id: ticket.jobID, title: ticket.title, isAudio: ticket.isAudio, forBook: ticket.forBook,
+                                  restoreFor: ticket.restoreFor))
         return downloads.count - 1
     }
 
@@ -178,6 +187,15 @@ final class JobQueue {
 
     private func restore(_ file: URL, bookID: UUID, ticket: DownloadTicket, library: Library) async {
         let state: Download.State
+        guard AudioStorage.shared.mayRestore(bookID) else {
+            // Already back, playing, or no longer downloadable: the fresh copy is simply dropped.
+            BookFinder.removeDownload(file)
+            AudioStorage.shared.restoreFailed(bookID)
+            if let i = downloads.firstIndex(where: { $0.id == ticket.jobID }) {
+                downloads[i].state = library.book(id: bookID) == nil ? .failed("The book is gone.") : .done("Already on the phone.", bookID)
+            }
+            return
+        }
         do {
             try await library.restoreAudio(from: file, for: bookID)
             state = .done("Downloaded again: \(ticket.title)", bookID)

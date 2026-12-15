@@ -16,6 +16,9 @@ struct StorageView: View {
         let canDownloadAgain: Bool
         let removed: Bool
         let made: Bool
+        /// A title match not yet confirmed: removing asks first, naming the LibriVox recording.
+        let needsConfirm: Bool
+        let sourceTitle: String?
     }
 
     @State private var rows: [Row] = []
@@ -23,6 +26,7 @@ struct StorageView: View {
     @State private var freeingUp = false
     @State private var findNote: String?
     @State private var note: String?
+    @State private var confirming: Row?
 
     var body: some View {
         @Bindable var settings = settings
@@ -45,8 +49,14 @@ struct StorageView: View {
                 Button {
                     Task {
                         let result = await storage.findSources()
-                        findNote = result.checked == 0 ? "Every audiobook has already been checked."
-                            : "Found free copies for \(result.matched) of \(Plural.count(result.checked, "audiobook", "audiobooks"))."
+                        if result.checked == 0 {
+                            findNote = "No imported audiobooks left to look up."
+                        } else if result.failed == result.checked {
+                            findNote = "Couldn't reach LibriVox. Check your connection and try again."
+                        } else {
+                            findNote = "Found free copies for \(result.matched) of \(Plural.count(result.checked, "audiobook", "audiobooks"))."
+                                + (result.failed > 0 ? " \(result.failed) couldn't be looked up; try again later." : "")
+                        }
                         reload()
                     }
                 } label: {
@@ -59,7 +69,7 @@ struct StorageView: View {
                 }
                 .disabled(storage.finding)
             } footer: {
-                Text(findNote ?? "Looks up each imported audiobook's title on LibriVox. Only titles are sent. A link is kept only when the length and number of files match.")
+                Text(findNote ?? "Looks up each imported audiobook's title on LibriVox. Only titles are sent. A link is kept only when exactly one recording has the same author, length and number of files, and you're asked before its first removal.")
             }
 
             Section {
@@ -76,6 +86,7 @@ struct StorageView: View {
             Section {
                 ForEach(rows) { row in
                     StorageRow(row: row, playing: player.isActive(for: row.id)) {
+                        if row.needsConfirm { confirming = row; return }
                         if storage.removeDownload(row.id) {
                             note = "Removed \(row.title). Play downloads it again."
                             reload()
@@ -94,13 +105,27 @@ struct StorageView: View {
         .task { reload() }
         .onChange(of: storage.removed) { _, _ in reload() }
         .sheet(isPresented: $freeingUp, onDismiss: reload) { FreeUpSpaceSheet() }
+        .confirmationDialog("Is this the same recording?", isPresented: Binding(get: { confirming != nil },
+                                                                              set: { if !$0 { confirming = nil } }),
+                            titleVisibility: .visible, presenting: confirming) { row in
+            Button("Yes, remove the download", role: .destructive) {
+                storage.confirm(row.id)
+                if storage.removeDownload(row.id) { note = "Removed \(row.title). Play downloads it again." }
+                reload()
+            }
+            Button("Keep it", role: .cancel) {}
+        } message: { row in
+            Text("Your copy of \(row.title) matched LibriVox's \(row.sourceTitle ?? "recording"). Removing it means Play downloads that recording, not your file. If yours is a different reader or edition, keep it.")
+        }
     }
 
     private func reload() {
         rows = library.books.filter { library.isAudio($0.id) }.map { book in
             Row(id: book.id, title: book.title, bytes: storage.bytes(book.id),
                 canDownloadAgain: storage.canDownloadAgain(book.id), removed: storage.isRemoved(book.id),
-                made: library.madeAudio.contains(book.id))
+                made: library.madeAudio.contains(book.id),
+                needsConfirm: storage.canDownloadAgain(book.id) && !storage.isTrusted(book.id),
+                sourceTitle: storage.sources[book.id]?.title)
         }
         .sorted { $0.bytes > $1.bytes }
         hasSuggestions = !storage.suggestions().isEmpty
@@ -120,7 +145,8 @@ private struct StorageRow: View {
     private var status: String {
         if row.removed { return "Not downloaded" }
         if row.made { return "Made with a Google voice · \(StorageView.size(row.bytes))" }
-        return (row.canDownloadAgain ? "Can download again" : "Only copy") + " · \(StorageView.size(row.bytes))"
+        let kind = row.needsConfirm ? "Matched on LibriVox" : row.canDownloadAgain ? "Can download again" : "Only copy"
+        return kind + " · \(StorageView.size(row.bytes))"
     }
 
     var body: some View {
@@ -138,8 +164,12 @@ private struct StorageRow: View {
         }
         .frame(minHeight: 44)
         .accessibilityElement(children: .combine)
-        .accessibilityAction(named: row.removed ? "Download" : "Remove download") {
-            if row.removed { download() } else if row.canDownloadAgain && !playing { remove() }
+        .accessibilityActions {
+            if row.removed {
+                Button("Download", action: download)
+            } else if row.canDownloadAgain && !playing {
+                Button("Remove download", action: remove)
+            }
         }
     }
 }

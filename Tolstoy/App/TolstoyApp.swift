@@ -66,6 +66,7 @@ struct TolstoyApp: App {
                         conversion.resumeIfPaused()
                         player.resumeIfWaiting()
                         backup.backUpIfDue(library: library)
+                        AudioStorage.shared.removeFinishedIfAsked()
                     }
                     if phase != .active { library.flushPositions() }
                 }

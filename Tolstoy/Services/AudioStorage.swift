@@ -23,20 +23,35 @@ struct AudioSource: Codable, Hashable {
     var download: URL
     var match: Match
     var date: Date
+    /// LibriVox's title and reader count line, shown before a matched copy is first removed.
+    var title: String? = nil
+    /// The reader confirmed a title match is their recording (needed before a `.title` copy can be removed).
+    var confirmed: Bool? = nil
+
+    /// Safe to remove without asking: downloaded here, or a title match the reader confirmed.
+    var trusted: Bool { match == .download || confirmed == true }
 }
 
 /// Whether a LibriVox recording is the same as an imported audiobook.
 enum AudioMatch {
-    /// Within 2% of the length, the same number of files when the book came in several, and a matching title.
+    /// Close enough to be the same recording: the title fits, both authors are known with the same last name, and
+    /// the length is within 1% for a book in several files (with the same number of files) or 0.5% for one file.
     static func fits(_ found: BookFinder.Found, title: String, author: String?, duration: Double, parts: Int?) -> Bool {
         guard found.kind == .audiobook, let seconds = found.seconds, seconds > 0, duration > 0 else { return false }
-        guard abs(Double(seconds) - duration) / duration <= 0.02 else { return false }
-        if let parts, parts > 1 {
+        let several = (parts ?? 1) > 1
+        guard abs(Double(seconds) - duration) / duration <= (several ? 0.01 : 0.005) else { return false }
+        if several {
             guard let sections = found.sections, sections == parts else { return false }
         }
         guard titleFits(found.title, title) else { return false }
-        if let author, !author.isEmpty, !found.author.isEmpty, !authorFits(found.author, author) { return false }
+        guard let author, !author.isEmpty, !found.author.isEmpty, authorFits(found.author, author) else { return false }
         return true
+    }
+
+    /// The one recording that fits, or none when none or several do (several versions of a title are common).
+    static func only(_ results: [BookFinder.Found], title: String, author: String?, duration: Double, parts: Int?) -> BookFinder.Found? {
+        let fitting = results.filter { fits($0, title: title, author: author, duration: duration, parts: parts) }
+        return fitting.count == 1 ? fitting[0] : nil
     }
 
     static func words(_ text: String) -> [String] {
@@ -54,9 +69,11 @@ enum AudioMatch {
         return short.allSatisfy(long.contains)
     }
 
-    /// Some name word in common (a last name is enough).
+    /// The same last name (the last word of the first author named).
     static func authorFits(_ a: String, _ b: String) -> Bool {
-        !Set(words(a).filter { $0.count > 2 }).isDisjoint(with: words(b).filter { $0.count > 2 })
+        func last(_ s: String) -> String? { words(s.components(separatedBy: CharacterSet(charactersIn: ",;&")).first ?? s).last }
+        guard let la = last(a), let lb = last(b) else { return false }
+        return la == lb
     }
 
     /// What's searched for: the title without a subtitle or a bracketed note.
@@ -76,7 +93,9 @@ enum AudioRestore {
         if new.chapters.count == old.chapters.count {
             result.chapters = zip(old.chapters, new.chapters).map { AudioChapter(title: $0.title, start: $1.start) }
         } else {
-            result.chapters = old.chapters
+            // Kept so the book's pages still match; moved in proportion to the new length.
+            let scale = old.duration > 0 ? new.duration / old.duration : 1
+            result.chapters = old.chapters.map { AudioChapter(title: $0.title, start: min($0.start * scale, max(new.duration - 1, 0))) }
         }
         result.seconds = max(0, min(old.seconds, new.duration))
         result.syncedTextPosition = old.syncedTextPosition
@@ -150,23 +169,33 @@ final class AudioStorage {
     private weak var library: Library?
     private weak var settings: AppSettings?
     private weak var player: SpeechPlayer?
-    /// Books to play as soon as their audio is back.
-    @ObservationIgnored private var playWhenReady: Set<UUID> = []
+    /// Books to play as soon as their audio is back, and when that was asked.
+    @ObservationIgnored private var playWhenReady: [UUID: Date] = [:]
 
     func bind(library: Library, settings: AppSettings, player: SpeechPlayer) {
         self.library = library
         self.settings = settings
         self.player = player
+        reload()
+    }
+
+    /// Reads sources and what's on the phone again, as after restoring a backup.
+    func reload() {
+        guard let library else { return }
         sources = library.store.loadAudioSources()
         refreshRemoved()
         removeFinishedIfAsked()
     }
 
+    /// Removed when any of the book's sound files is missing (a half-finished restore counts as removed).
     func refreshRemoved() {
         guard let library else { return }
         removed = Set(library.books.compactMap { book -> UUID? in
-            guard let url = library.audioFileURL(for: book.id) else { return nil }
-            return FileManager.default.fileExists(atPath: url.path) ? nil : book.id
+            guard let info = library.audioInfo(for: book.id) else { return nil }
+            let folder = library.store.folder(for: book.id)
+            let names = info.parts?.map(\.fileName) ?? [info.fileName]
+            let missing = names.contains { !FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path) }
+            return missing ? book.id : nil
         })
     }
 
@@ -174,12 +203,23 @@ final class AudioStorage {
 
     /// A known free source, and not one made here with a Google voice (that would cost money to make again).
     func canDownloadAgain(_ bookID: UUID) -> Bool {
-        sources[bookID] != nil && library?.madeAudio.contains(bookID) != true
+        guard let source = sources[bookID] else { return false }
+        return BookFinder.isAllowedDownload(source.download) && library?.madeAudio.contains(bookID) != true
     }
 
+    /// Removable without asking first: downloaded here, or a title match the reader confirmed.
+    func isTrusted(_ bookID: UUID) -> Bool { canDownloadAgain(bookID) && sources[bookID]?.trusted == true }
+
     func record(_ source: AudioSource, for bookID: UUID) {
-        guard library?.madeAudio.contains(bookID) != true else { return }
+        guard library?.madeAudio.contains(bookID) != true, BookFinder.isAllowedDownload(source.download) else { return }
         sources[bookID] = source
+        save()
+    }
+
+    /// The reader said a title match is their recording.
+    func confirm(_ bookID: UUID) {
+        guard sources[bookID] != nil else { return }
+        sources[bookID]?.confirmed = true
         save()
     }
 
@@ -195,10 +235,10 @@ final class AudioStorage {
 
     // MARK: Removing
 
-    /// Deletes only the sound files of an audiobook that can be downloaded again and isn't playing.
+    /// Deletes only the sound files of an audiobook that can be downloaded again, is trusted, and isn't playing.
     @discardableResult
     func removeDownload(_ bookID: UUID) -> Bool {
-        guard let library, canDownloadAgain(bookID), !isRemoved(bookID), player?.isActive(for: bookID) != true,
+        guard let library, isTrusted(bookID), !isRemoved(bookID), player?.isActive(for: bookID) != true,
               library.audioInfo(for: bookID) != nil else { return false }
         do {
             try library.store.removeAudioFiles(for: bookID)
@@ -213,7 +253,7 @@ final class AudioStorage {
     /// With "Remove finished audiobooks" on: finished a day ago or more, and can be downloaded again.
     func removeFinishedIfAsked(now: Date = Date()) {
         guard let library, settings?.removeFinishedAudio == true else { return }
-        for book in library.books where library.isAudio(book.id) && !isRemoved(book.id) && canDownloadAgain(book.id) {
+        for book in library.books where library.isAudio(book.id) && !isRemoved(book.id) && isTrusted(book.id) {
             guard let finished = library.finishedDate(book.id), now.timeIntervalSince(finished) >= 24 * 3600 else { continue }
             removeDownload(book.id)
         }
@@ -222,11 +262,14 @@ final class AudioStorage {
     func suggestions(now: Date = Date()) -> [StorageSuggestions.Suggestion] {
         guard let library else { return [] }
         let candidates = library.books.filter { library.isAudio($0.id) }.map { book in
-            StorageSuggestions.Candidate(
-                id: book.id, canDownloadAgain: canDownloadAgain(book.id), downloaded: !isRemoved(book.id),
-                finished: library.isFinished(book.id), readingNow: library.isReadingNow(book.id),
-                seconds: library.audioInfo(for: book.id)?.seconds ?? 0, lastOpened: library.lastOpened[book.id],
-                bytes: bytes(book.id))
+            let seconds = library.audioInfo(for: book.id)?.seconds ?? 0
+            let opened = library.lastOpened[book.id]
+            // An audiobook's chapter pages count as text, so "reading now" means actually started here.
+            let readingNow = library.isReadingNow(book.id) && opened != nil && seconds >= 30
+            return StorageSuggestions.Candidate(
+                id: book.id, canDownloadAgain: isTrusted(book.id), downloaded: !isRemoved(book.id),
+                finished: library.isFinished(book.id), readingNow: readingNow,
+                seconds: seconds, lastOpened: opened, bytes: bytes(book.id))
         }
         return StorageSuggestions.suggestions(candidates, now: now)
     }
@@ -241,48 +284,58 @@ final class AudioStorage {
             return "This audiobook isn't on the phone, and there's no free copy to download it from."
         }
         guard Connection.isOnline else { return "Not downloaded. Connect to download it." }
-        if play { playWhenReady.insert(bookID) }
-        let started = JobQueue.shared.restore(bookID, title: book.title, from: source)
-        return started ? "Downloading \(book.title). It plays when it's ready." : "This download couldn't start. Try again."
+        let waitsForWiFi = settings?.downloadsWiFiOnly == true && Connection.isExpensive
+        guard JobQueue.shared.restore(bookID, title: book.title, from: source) else {
+            return "This download couldn't start. Try again."
+        }
+        if waitsForWiFi { return "Not downloaded. It downloads when you're on Wi-Fi." }
+        if play { playWhenReady[bookID] = Date() }
+        return play ? "Downloading \(book.title). It plays when it's ready." : "Downloading \(book.title)."
     }
 
-    /// Called when the audio is back on the phone.
+    /// Called when the audio is back on the phone. Plays only if asked in the last 10 minutes, the app is open
+    /// and nothing else is playing, so audio never starts on its own long after the tap.
     func restored(_ bookID: UUID) {
-        removed.remove(bookID)
-        if playWhenReady.remove(bookID) != nil, let seconds = library?.audioInfo(for: bookID)?.seconds {
-            player?.playNarrator(bookID: bookID, atSeconds: seconds)
-        }
+        refreshRemoved()
+        guard let asked = playWhenReady.removeValue(forKey: bookID), Date().timeIntervalSince(asked) < 600,
+              UIApplication.shared.applicationState == .active, player?.isPlaying != true,
+              let seconds = library?.audioInfo(for: bookID)?.seconds else { return }
+        player?.playNarrator(bookID: bookID, atSeconds: seconds)
     }
 
     func restoreFailed(_ bookID: UUID) {
-        playWhenReady.remove(bookID)
+        playWhenReady.removeValue(forKey: bookID)
         refreshRemoved()
+    }
+
+    /// Whether a fresh download may replace this book's sound: removed, downloadable again, not playing.
+    func mayRestore(_ bookID: UUID) -> Bool {
+        isRemoved(bookID) && canDownloadAgain(bookID) && player?.isActive(for: bookID) != true
     }
 
     // MARK: Finding sources for imported copies
 
     /// Looks up each imported audiobook with no source on LibriVox (titles only are sent), and keeps a link only
     /// for a close match. Returns how many were matched and how many were looked up.
-    func findSources() async -> (matched: Int, checked: Int) {
-        guard let library, !finding else { return (0, 0) }
+    func findSources() async -> (matched: Int, checked: Int, failed: Int) {
+        guard let library, !finding else { return (0, 0, 0) }
         finding = true
         defer { finding = false }
-        var matched = 0, checked = 0
+        var matched = 0, checked = 0, failed = 0
         let books = library.books.filter { library.isAudio($0.id) && sources[$0.id] == nil && !library.madeAudio.contains($0.id) }
         for book in books {
             guard let info = library.audioInfo(for: book.id) else { continue }
             let query = AudioMatch.query(for: book.title)
             guard !query.isEmpty else { continue }
             checked += 1
-            let results = (try? await BookFinder.librivox(query)) ?? []
-            let author = library.author(of: book.id)
-            if let hit = results.first(where: {
-                AudioMatch.fits($0, title: book.title, author: author, duration: info.duration, parts: info.parts?.count)
-            }) {
-                record(AudioSource(id: hit.id, download: hit.download, match: .title, date: Date()), for: book.id)
+            guard let results = try? await BookFinder.librivox(query) else { failed += 1; continue }
+            if let hit = AudioMatch.only(results, title: book.title, author: library.author(of: book.id),
+                                         duration: info.duration, parts: info.parts?.count) {
+                record(AudioSource(id: hit.id, download: hit.download, match: .title, date: Date(),
+                                   title: "\(hit.title), \(hit.author)"), for: book.id)
                 matched += 1
             }
         }
-        return (matched, checked)
+        return (matched, checked, failed)
     }
 }

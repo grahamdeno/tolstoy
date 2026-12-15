@@ -79,6 +79,7 @@ final class Library {
 
     /// Reads the whole library from disk again, as after restoring a backup. Every cache is dropped.
     func reloadFromDisk() {
+        defer { AudioStorage.shared.reload() }
         // A restore brings its own authors file: forget the old names so they aren't saved over it.
         authors = [:]
         authorsLoaded = false
@@ -470,10 +471,12 @@ final class Library {
     /// The place is kept by time; chapter times follow the new files when the chapter count matches.
     func restoreAudio(from zip: URL, for bookID: UUID) async throws {
         defer { BookFinder.removeDownload(zip) }
-        guard let old = audioInfo(for: bookID) else { throw MultiPartError.noAudio }
+        guard audioInfo(for: bookID) != nil else { throw MultiPartError.noAudio }
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("unzip-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: temp) }
         let (files, _) = try await Self.unzipAudio(zip, into: temp)
+        // The zip isn't needed once unzipped: free its space before the files are placed.
+        BookFinder.removeDownload(zip)
         guard !files.isEmpty else { throw MultiPartError.noAudio }
         var sources: [AudioParts.Source] = []
         for file in files {
@@ -484,25 +487,60 @@ final class Library {
         let ordered = AudioParts.ordered(sources)
         let store = self.store
         let orderedURLs = ordered.map(\.url)
-        let names = try await Task.detached(priority: .userInitiated) { () throws -> [String] in
-            // Anything left of the old sound goes first, so the folder holds one set of files.
-            try store.removeAudioFiles(for: bookID)
-            var names: [String] = []
-            for (i, url) in orderedURLs.enumerated() {
-                let ext = url.pathExtension.lowercased()
-                let name = orderedURLs.count == 1 ? "source.\(ext.isEmpty ? "mp3" : ext)"
-                    : String(format: "part-%03d.", i + 1) + (ext.isEmpty ? "mp3" : ext)
-                try FileManager.default.copyItem(at: url, to: store.folder(for: bookID).appendingPathComponent(name))
-                names.append(name)
-            }
-            return names
-        }.value
+        let folder = store.folder(for: bookID)
+        // Staged beside the book first, checked, then swapped in; on any failure the staging folder goes and the
+        // book is left as it was (removed), never half-copied.
+        let staging = folder.appendingPathComponent(".restoring-\(UUID().uuidString)", isDirectory: true)
+        let names: [String]
+        do {
+            names = try await Task.detached(priority: .userInitiated) { () throws -> [String] in
+                try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+                var names: [String] = []
+                for (i, url) in orderedURLs.enumerated() {
+                    let ext = url.pathExtension.lowercased()
+                    let name = orderedURLs.count == 1 ? "source.\(ext.isEmpty ? "mp3" : ext)"
+                        : String(format: "part-%03d.", i + 1) + (ext.isEmpty ? "mp3" : ext)
+                    try FileManager.default.moveItem(at: url, to: staging.appendingPathComponent(name))
+                    names.append(name)
+                }
+                let placed = try FileManager.default.contentsOfDirectory(atPath: staging.path)
+                guard placed.count == names.count else { throw MultiPartError.noAudio }
+                return names
+            }.value
+        } catch {
+            try? FileManager.default.removeItem(at: staging)
+            throw error
+        }
+        // The book may have been deleted, or its sound put back, while this was downloading.
+        guard book(id: bookID) != nil, let old = audioInfo(for: bookID) else {
+            try? FileManager.default.removeItem(at: staging)
+            throw MultiPartError.noAudio
+        }
+        do {
+            try await Task.detached(priority: .userInitiated) {
+                try store.removeAudioFiles(for: bookID)
+                for name in names {
+                    try FileManager.default.moveItem(at: staging.appendingPathComponent(name), to: folder.appendingPathComponent(name))
+                }
+                try? FileManager.default.removeItem(at: staging)
+            }.value
+        } catch {
+            try? FileManager.default.removeItem(at: staging)
+            throw error
+        }
         let parts = AudioParts.parts(ordered, storedNames: names)
         let fresh = AudioInfo(fileName: names[0], duration: parts.reduce(0) { $0 + $1.duration },
                               chapters: AudioParts.chapters(ordered), parts: names.count > 1 ? parts : nil)
         let merged = AudioRestore.merged(old: old, new: fresh)
         try store.saveAudioInfo(merged, for: bookID)
         audioCache[bookID] = .some(merged)
+        // Follow-along maps hold times: set them aside (never deleted) if the timing moved.
+        if Self.timingMoved(old: old, new: merged) { store.setAsideNarration(for: bookID) }
+    }
+
+    nonisolated static func timingMoved(old: AudioInfo, new: AudioInfo) -> Bool {
+        if abs(old.duration - new.duration) > 1 || old.chapters.count != new.chapters.count { return true }
+        return zip(old.chapters, new.chapters).contains { abs($0.start - $1.start) > 1 }
     }
 
     /// Several audio files as one book: in order by folder, then track number or file name; one chapter each,

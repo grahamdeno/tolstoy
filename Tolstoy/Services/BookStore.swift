@@ -695,7 +695,7 @@ struct BookStore {
             setAside(audioSourcesURL)
             return [:]
         }
-        return Dictionary(uniqueKeysWithValues: raw.compactMap { key, value in UUID(uuidString: key).map { ($0, value) } })
+        return Dictionary(raw.compactMap { key, value in UUID(uuidString: key).map { ($0, value) } }, uniquingKeysWith: { a, _ in a })
     }
 
     func saveAudioSources(_ sources: [UUID: AudioSource]) throws {
@@ -725,6 +725,14 @@ struct BookStore {
         audioFiles(for: id).reduce(0) { total, url in
             total + Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         }
+    }
+
+    /// Moves a book's narration maps aside under a dated name (never deleted), when its audio's timing changed.
+    func setAsideNarration(for id: UUID) {
+        let narration = folder(for: id).appendingPathComponent("narration", isDirectory: true)
+        guard FileManager.default.fileExists(atPath: narration.path) else { return }
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        try? FileManager.default.moveItem(at: narration, to: folder(for: id).appendingPathComponent("narration.set-aside-\(stamp)"))
     }
 
     /// Deletes only the book's sound files. book.json, audio.json, the cover, notes and narration stay.
