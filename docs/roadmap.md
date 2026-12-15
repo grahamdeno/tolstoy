@@ -569,6 +569,13 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Progress (book X of Y, percent), Stop after this book, summary with reasons. Stops cleanly when free space is short.
 - Google Drive can't be picked as a folder in Files (tested 2026-12-15); from Drive the reader picks the files in a book's folder. iCloud Drive folders work whole.
 
+## v0.59.0 Audible history in Tolstoy's numbers and Insights (asked by Graham 2026-12-15)
+
+- You, Your numbers and Home's week include Audible listening by day and Audible-finished books (counted once when also finished here).
+- Insights: Audible days become sittings, joined to the library book with the same title and author, else shown under the Audible title (Kanban, river, books at once, time to finish). Not in the worth-it matrix or stall map.
+- Audible import fixes: repeated rows count once while distinct same-length listens count; Collections skipped.
+- Nothing new is stored; worked out on the phone.
+
 ## Dated checks
 
 - **2027-01-14: Natural voices (Kokoro).** Graham kept it on 2026-12-14. Check whether it's still used now that Google voices exist; if not, propose removing it and the speech-swift dependency.

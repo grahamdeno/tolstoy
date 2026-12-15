@@ -17,6 +17,9 @@ struct InsightsSnapshot: Sendable {
         var readerMessages: [Message] = []
         var shadowAnswers = 0
         var mood: [Double] = []
+        /// Only in the imported Audible history (0.59.0): no notes, conversations or moods to weigh, so it's left
+        /// out of the worth-it matrix and the stall map.
+        var fromAudible = false
 
         var started: Date? { sittings.map(\.start).min() }
         var hours: Double { sittings.reduce(0) { $0 + max(0, $1.end.timeIntervalSince($1.start)) } / 3600 }
@@ -44,6 +47,10 @@ extension Library {
         }
         let store = self.store
         let slots = activity.slots ?? [:]
+        // Audible history (0.59.0): its days become sittings, on the library book it matches or on its own.
+        let audibleTitles = audible?.titles ?? []
+        let matched = audibleMatchedBooks()
+        let bookIDs = Set(bases.map(\.id))
         return await Task.detached(priority: .userInitiated) {
             let infos = bases.map { base -> InsightsSnapshot.BookInfo in
                 var info = InsightsSnapshot.BookInfo(id: base.id, title: base.title, author: base.author,
@@ -58,7 +65,25 @@ extension Library {
                 info.mood = store.loadMood(for: base.id)?.coverLine ?? []
                 return info
             }
-            return InsightsSnapshot(books: infos, slots: slots, now: Date())
+            var all = infos
+            for t in audibleTitles {
+                let sittings = AudibleInsights.sittings(t)
+                let finished = AudibleInsights.finishedDate(t)
+                guard !sittings.isEmpty || finished != nil else { continue }
+                if let id = matched[AudibleInsights.titleKey(t)], bookIDs.contains(id),
+                   let i = all.firstIndex(where: { $0.id == id }) {
+                    all[i].sittings += sittings
+                    if all[i].finished == nil { all[i].finished = finished }
+                    if let first = sittings.map(\.start).min(), first < all[i].added { all[i].added = first }
+                } else if matched[AudibleInsights.titleKey(t)] == nil {
+                    let first = sittings.map(\.start).min() ?? finished ?? Date()
+                    var info = InsightsSnapshot.BookInfo(id: UUID(), title: t.title, author: t.author, added: first, finished: finished)
+                    info.sittings = sittings
+                    info.fromAudible = true
+                    all.append(info)
+                }
+            }
+            return InsightsSnapshot(books: all, slots: slots, now: Date())
         }.value
     }
 }
@@ -166,7 +191,7 @@ enum Insights {
     static func worth(_ s: InsightsSnapshot) -> [WorthPoint] {
         s.books.compactMap { b in
             let h = b.hours
-            guard h >= 0.25 else { return nil }
+            guard h >= 0.25, !b.fromAudible else { return nil }
             return WorthPoint(id: b.id, title: b.title, hours: h, value: b.notes.count + b.readerMessages.count + b.shadowAnswers)
         }
     }
@@ -219,7 +244,7 @@ enum Insights {
 
     /// Unfinished books with at least two sittings, most recent first, and where their sittings ended.
     static func stalls(_ s: InsightsSnapshot, limit: Int = 12) -> [StallRow] {
-        let rows = s.books.filter { $0.finished == nil && $0.sittings.count >= 2 }
+        let rows = s.books.filter { $0.finished == nil && $0.sittings.count >= 2 && !$0.fromAudible }
             .map { b in (b, b.sittings.map(\.end).max() ?? .distantPast) }
             .sorted { $0.1 > $1.1 }
             .prefix(limit)

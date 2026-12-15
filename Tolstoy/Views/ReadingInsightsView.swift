@@ -9,7 +9,7 @@ struct ReadingInsightsView: View {
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
-        let week = library.activity.week()
+        let week = library.activityWithAudible.week()
         // The total is the sum of the two rounded parts, so the three figures always add up.
         let weekListened = (week.reduce(0) { $0 + $1.day.listened } / 60).rounded() * 60
         let weekRead = (week.reduce(0) { $0 + $1.day.read } / 60).rounded() * 60
@@ -84,10 +84,10 @@ struct ReadingInsightsView: View {
 
     static func finishedTitles(library: Library, year: Int) -> [String] {
         let calendar = Calendar.current
-        return library.activity.finished
+        return library.activityWithAudible.finished
             .filter { calendar.component(.year, from: $0.value) == year }
             .sorted { $0.value < $1.value }
-            .compactMap { UUID(uuidString: $0.key).flatMap { library.book(id: $0)?.title } }
+            .compactMap { library.finishedTitle(forKey: $0.key) }
     }
 
     static func hours(_ seconds: Double) -> String {
@@ -122,11 +122,11 @@ struct YourNumbersView: View {
         let year = Calendar.current.component(.year, from: Date())
         List {
             Section {
-                LabeledContent("Listened this year", value: ReadingInsightsView.hours(library.activity.yearTotals().listened))
-                LabeledContent("Read this year", value: ReadingInsightsView.hours(library.activity.yearTotals().read))
+                LabeledContent("Listened this year", value: ReadingInsightsView.hours(library.activityWithAudible.yearTotals().listened))
+                LabeledContent("Read this year", value: ReadingInsightsView.hours(library.activityWithAudible.yearTotals().read))
                 // Shown once there's something to show: no zero on display.
-                if library.activity.finishedCount() > 0 {
-                    LabeledContent("Finished in \(String(year))", value: "\(library.activity.finishedCount())")
+                if library.activityWithAudible.finishedCount() > 0 {
+                    LabeledContent("Finished in \(String(year))", value: "\(library.activityWithAudible.finishedCount())")
                 }
             } header: {
                 Text("This year")
@@ -140,8 +140,8 @@ struct YourNumbersView: View {
 
             Section {
                 ShareLink(item: YearCardImage(year: year,
-                                              finished: library.activity.finishedCount(),
-                                              hours: library.activity.yearTotals().total / 3600,
+                                              finished: library.activityWithAudible.finishedCount(),
+                                              hours: library.activityWithAudible.yearTotals().total / 3600,
                                               titles: ReadingInsightsView.finishedTitles(library: library, year: year)),
                           preview: SharePreview("Your \(String(year)) in books", image: Image(systemName: "books.vertical"))) {
                     Label("Share your \(String(year)) in books", systemImage: "square.and.arrow.up")
@@ -175,7 +175,7 @@ struct DailyGoalSection: View {
                 Stepper("\(settings.dailyGoalMinutes) minutes a day", value: $settings.dailyGoalMinutes,
                         in: 5...180, step: 5)
                     .frame(minHeight: 44)
-                let today = library.activity.today().total / 60
+                let today = library.activityWithAudible.today().total / 60
                 ProgressView(value: min(today, Double(settings.dailyGoalMinutes)),
                              total: Double(settings.dailyGoalMinutes)) {
                     Text("Today: \(Int(today)) of \(settings.dailyGoalMinutes) minutes")
@@ -427,7 +427,7 @@ private struct StatsSections: View {
     @State private var longest: Book?
 
     var body: some View {
-        let activity = library.activity
+        let activity = library.activityWithAudible
         let weeks = ReadingStats.weeks(activity)
         let slots = ReadingStats.slots(activity)
         let months = ReadingStats.finishedByMonth(activity)

@@ -510,7 +510,7 @@ struct HomeView: View {
 
     @ViewBuilder
     private var thisWeek: some View {
-        let week = WeekSummary(activity: library.activity)
+        let week = WeekSummary(activity: library.activityWithAudible)
         if week.total > 0 {
             header("This week", "calendar")
             Button(action: openYou) {

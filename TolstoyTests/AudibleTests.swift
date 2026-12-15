@@ -130,3 +130,59 @@ final class AudibleRealExportTests: XCTestCase {
         XCTAssertNil(try read().titles.first { $0.asin == "B999" })
     }
 }
+
+/// 0.59.0: the Audible history in Tolstoy's own numbers and Insights.
+final class AudibleInsightsTests: XCTestCase {
+    private func title(_ name: String, asin: String, author: String = "Ray Bradbury", finished: Bool? = nil,
+                       length: Double? = 18_000, daily: [String: Double]) -> AudibleData.Title {
+        var t = AudibleData.Title(title: name, author: author, asin: asin)
+        t.listened = daily.values.reduce(0, +)
+        t.finished = finished
+        t.length = length
+        t.daily = daily
+        return t
+    }
+
+    func testDaysAndFinishedAreAdded() {
+        var activity = ReadingActivity()
+        activity.days["2026-12-01"] = .init(listened: 60, read: 30)
+        let a = title("Fahrenheit 451", asin: "B001", finished: true, daily: ["2026-12-01": 600, "2026-12-02": 17_000])
+        let data = AudibleData(titles: [a], days: ["2026-12-01": 600, "2026-12-02": 17_000], undated: 0, imported: Date())
+        let merged = AudibleInsights.merged(activity, audible: data, matched: [:])
+        XCTAssertEqual(merged.days["2026-12-01"]?.listened, 660)
+        XCTAssertEqual(merged.days["2026-12-01"]?.read, 30)
+        XCTAssertEqual(merged.days["2026-12-02"]?.listened, 17_000)
+        XCTAssertNotNil(merged.finished["audible:B001"])
+    }
+
+    func testAFinishInBothCountsOnceWithTheLibrarysDate() {
+        let id = UUID()
+        var activity = ReadingActivity()
+        let mine = Date(timeIntervalSince1970: 1_800_000_000)
+        activity.finished[id.uuidString] = mine
+        let a = title("Fahrenheit 451", asin: "B001", finished: true, daily: ["2026-12-01": 600])
+        let data = AudibleData(titles: [a], days: [:], undated: 0, imported: Date())
+        let merged = AudibleInsights.merged(activity, audible: data, matched: ["B001": id])
+        XCTAssertEqual(merged.finished.count, 1)
+        XCTAssertEqual(merged.finished[id.uuidString], mine)
+    }
+
+    func testSittingsFromDailyListening() {
+        let a = title("Fahrenheit 451", asin: "B001", length: 1000, daily: ["2026-12-02": 300, "2026-12-01": 200])
+        let s = AudibleInsights.sittings(a)
+        XCTAssertEqual(s.count, 2)
+        XCTAssertEqual(s[0].end.timeIntervalSince(s[0].start), 200)
+        XCTAssertEqual(s[1].at, 0.5, accuracy: 0.0001)
+        XCTAssertTrue(s[0].start < s[1].start)
+    }
+
+    func testMatchesALibraryBookByTitleAndAuthor() {
+        let book = UUID(), audio = UUID()
+        let a = title("Fahrenheit 451 (Unabridged)", asin: "B001", daily: [:])
+        let mine = [(id: audio, title: "Fahrenheit 451", author: Optional("Ray Bradbury"), isAudio: true),
+                    (id: book, title: "Fahrenheit 451", author: Optional("Ray Bradbury"), isAudio: false)]
+        XCTAssertEqual(AudibleInsights.match(a, in: mine), book, "The book is preferred to its audiobook.")
+        let other = [(id: book, title: "Fahrenheit 451", author: Optional("Someone Else"), isAudio: false)]
+        XCTAssertNil(AudibleInsights.match(a, in: other))
+    }
+}
