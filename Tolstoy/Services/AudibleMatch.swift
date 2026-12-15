@@ -113,6 +113,28 @@ extension Library {
         return changed
     }
 
+    /// 0.61.2: on import, library books heard on Audible in the last `days` days and not finished go on Now reading
+    /// by themselves (books taken off with Not now stay off). Returns each book and when it was last opened before,
+    /// for Undo.
+    @MainActor
+    func putRecentAudibleOnNowReading(within days: Int = 14, now: Date = Date()) async -> [(id: UUID, title: String, before: Date?)] {
+        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+        var changed: [(id: UUID, title: String, before: Date?)] = []
+        for m in await audibleMatches() where m.kind == .started {
+            guard let date = m.date, date >= cutoff, !notNow.contains(m.id), !isFinished(m.id) else { continue }
+            let before = lastOpened[m.id]
+            guard before.map({ $0 < date }) ?? true else { continue }
+            markOpened(m.id, at: date)
+            changed.append((m.id, m.title, before))
+        }
+        return changed
+    }
+
+    /// Undo for the above: puts back when each book was last opened (or none).
+    func undoRecentAudible(_ changed: [(id: UUID, title: String, before: Date?)]) {
+        for item in changed { restoreOpened(item.id, to: item.before) }
+    }
+
     func undoAudible(_ ids: [UUID]) {
         for id in ids { setFinished(id, false) }
     }

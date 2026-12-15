@@ -11,6 +11,8 @@ struct AudibleSection: View {
     @State private var showSteps = false
     @State private var confirmRemove = false
     @State private var matching = false
+    /// Books put on Now reading by the last import, for its note and Undo (0.61.2).
+    @State private var putOn: [(id: UUID, title: String, before: Date?)] = []
 
     var body: some View {
         Section {
@@ -60,6 +62,18 @@ struct AudibleSection: View {
                 .buttonStyle(.tolstoyPrimary)
                 .disabled(importing)
             }
+            if !putOn.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("On Now reading from your recent Audible listening: \(putOn.map(\.title).joined(separator: ", ")).")
+                        .font(.footnote).foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Undo") {
+                        library.undoRecentAudible(putOn)
+                        putOn = []
+                    }
+                    .frame(minHeight: 44)
+                }
+            }
             if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.warning) }
         } header: {
             Text("Audible")
@@ -77,6 +91,8 @@ struct AudibleSection: View {
             defer { importing = false }
             do {
                 _ = try await library.importAudible(from: url)
+                // Books heard in the last two weeks go on Now reading by themselves, with Undo.
+                putOn = await library.putRecentAudibleOnNowReading()
                 // Straight to the books it can update, when there are any.
                 if !(await library.audibleMatches()).isEmpty { matching = true }
             }

@@ -578,6 +578,10 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.61.2 Recent Audible listening on Now reading (asked by Graham 2026-12-15)
+
+- Importing an Audible export puts library books heard there in the last 14 days, not finished, on Now reading by themselves, with a note naming them and Undo. Books taken off with Not now stay off. Audible-only titles (not in the library) aren't shown; Tolstoy sees Audible only through the export.
+
 ## v0.61.1 Find a cheap copy says "none found" plainly
 
 - When Claude finds no copy without copy protection (as for a study Bible), the sheet says no copy was found instead of "Claude couldn't put the results together". The answer's JSON is read from {"offers" on, so braces in words before it don't break it.

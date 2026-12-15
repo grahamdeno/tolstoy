@@ -1329,6 +1329,12 @@ final class Library {
 
     // MARK: Last opened
 
+    /// Puts a book's last-opened time back (nil takes it off), for Undo (0.61.2).
+    func restoreOpened(_ bookID: UUID, to date: Date?) {
+        lastOpened[bookID] = date
+        try? store.saveRecents(lastOpened)
+    }
+
     func markOpened(_ bookID: UUID, at date: Date = Date()) {
         guard book(id: bookID) != nil else { return }
         lastOpened[bookID] = date
