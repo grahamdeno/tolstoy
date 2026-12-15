@@ -145,3 +145,17 @@ enum FolderIO {
         }
     }
 }
+
+/// An audiobook added from the reader's folder without downloading it (0.61.9). Its library entry has an audio.json
+/// whose file isn't on the phone yet (length 0, no chapters), so it shows as not downloaded; the first play copies
+/// (and, for pieces, joins) it from the folder, checks it, and fills in its length and chapters.
+struct FolderBook: Codable, Hashable {
+    /// Its name in the folder ("Title.m4b").
+    var name: String
+    /// Its file, or its pieces in order, relative to the folder.
+    var paths: [String]
+    /// Sizes from the folder listing (0 where the provider didn't say).
+    var sizes: [Int64]
+    /// `SplitImport.key`, also recorded in split-imports.json so Add from backup folders skips it.
+    var key: String
+}

@@ -36,6 +36,7 @@ struct StorageView: View {
     @State private var folderNote: String?
     @State private var removingFromPhone: Row?
 
+    @State private var addingFromFolder = false
     var body: some View {
         @Bindable var settings = settings
         Form {
@@ -97,6 +98,10 @@ struct StorageView: View {
                         .frame(minHeight: 44)
                     }
                     .disabled(storage.finding)
+                    // 0.61.9: books in the folder that aren't in the library, added without downloading.
+                    Button { addingFromFolder = true } label: {
+                        Label("Add books from this folder", systemImage: "plus.rectangle.on.folder").frame(minHeight: 44)
+                    }
                     Button("Choose another folder") { pickFolder() }
                         .frame(minHeight: 44)
                 } else {
@@ -144,6 +149,7 @@ struct StorageView: View {
             }
         }
         .settingsPage("Storage")
+        .sheet(isPresented: $addingFromFolder, onDismiss: reload) { AddFromFolderSheet() }
         .task { reload() }
         .onChange(of: storage.removed) { _, _ in reload() }
         .onChange(of: storage.busy) { _, _ in reload() }
@@ -387,4 +393,88 @@ struct FreeUpSpaceSheet: View {
 
 extension StorageSuggestions.Reason {
     static let allReasons: [StorageSuggestions.Reason] = [.finished, .notStarted, .untouched]
+}
+
+
+/// Add books from your folder (0.61.9): audiobooks there that aren't in the library, ticked to add. They're added
+/// without downloading and copied to the phone the first time they're played. Listing only; nothing is sent.
+struct AddFromFolderSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var storage = AudioStorage.shared
+    @State private var found: [AudioStorage.FolderCandidate]?
+    @State private var problems: [(name: String, reason: String)] = []
+    @State private var chosen: Set<String> = []
+    @State private var note: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let found {
+                    if let note { Text(note).foregroundStyle(Theme.secondary) }
+                    if !found.isEmpty {
+                        Section {
+                            ForEach(found) { item in
+                                Button {
+                                    if chosen.contains(item.id) { chosen.remove(item.id) } else { chosen.insert(item.id) }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: chosen.contains(item.id) ? "checkmark.circle.fill" : "circle")
+                                            .foregroundStyle(chosen.contains(item.id) ? Theme.accent : Theme.secondary)
+                                            .accessibilityHidden(true)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(item.title).foregroundStyle(Theme.ink).lineLimit(2)
+                                            Text([item.size > 0 ? StorageView.size(item.size) : nil,
+                                                  item.book.pieces.count > 1 ? "\(item.book.pieces.count) pieces" : nil]
+                                                .compactMap { $0 }.joined(separator: " · "))
+                                                .font(.footnote).foregroundStyle(Theme.secondary)
+                                        }
+                                        Spacer(minLength: 0)
+                                    }
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(chosen.contains(item.id) ? .isSelected : [])
+                            }
+                        } footer: {
+                            Text("Added to your library without downloading. Each shows as In your folder, and the first time you play it, it's copied to this iPhone and checked. Length and chapters show after that first play. Your folder is only read.")
+                        }
+                    }
+                    if !problems.isEmpty {
+                        Section("Can't add yet") {
+                            ForEach(problems.indices, id: \.self) { i in
+                                let p = problems[i]
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(p.name).foregroundStyle(Theme.ink)
+                                    Text(p.reason).font(.footnote).foregroundStyle(Theme.secondary)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    HStack(spacing: 10) { ProgressView(); Text("Looking in your folder…").foregroundStyle(Theme.secondary) }
+                }
+            }
+            .navigationTitle("Add from your folder")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(chosen.isEmpty ? "Add" : "Add \(chosen.count)") {
+                        let picked = (found ?? []).filter { chosen.contains($0.id) }
+                        storage.message = storage.addFromFolder(picked)
+                        dismiss()
+                    }
+                    .disabled(chosen.isEmpty)
+                }
+            }
+            .task {
+                let result = await storage.folderCandidates()
+                found = result.found
+                problems = result.problems
+                note = result.note
+                chosen = Set(result.found.map(\.id))
+            }
+        }
+    }
 }

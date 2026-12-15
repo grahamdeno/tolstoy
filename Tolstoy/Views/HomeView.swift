@@ -219,7 +219,7 @@ struct HomeView: View {
     private func progress(_ book: Book) -> Double {
         if let audioID = library.isAudio(book.id) ? book.id : library.pairedAudio(forText: book.id),
            let info = library.audioInfo(for: audioID), info.duration > 0 {
-            return min(1, info.seconds / info.duration)
+            return info.duration > 0 ? min(1, info.seconds / info.duration) : 0
         }
         guard book.pageCount > 0 else { return library.printCopy(book.id)?.fraction ?? 0 }
         return min(1, Double(book.position.page + 1) / Double(book.pageCount))

@@ -64,3 +64,17 @@ final class EditionAdviceTests: XCTestCase {
         XCTAssertTrue(text.contains("Leo Tolstoy"))
     }
 }
+
+/// 0.61.9: folder books round-trip and a damaged file is set aside.
+final class FolderBooksStoreTests: XCTestCase {
+    func testRoundTripAndDamaged() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BookStore(root: root)
+        let id = UUID()
+        try store.saveFolderBooks([id: FolderBook(name: "Walden.m4b", paths: ["Walden.m4b.part00", "Walden.m4b.part01"], sizes: [10, 5], key: "name:walden.m4b")])
+        XCTAssertEqual(store.loadFolderBooks()[id]?.paths.count, 2)
+        try Data("not json".utf8).write(to: store.folderBooksURL)
+        XCTAssertTrue(store.loadFolderBooks().isEmpty)
+    }
+}

@@ -608,6 +608,37 @@ final class Library {
     /// Imports an audiobook: copies the file, reads its chapters and cover, and makes a book with one page per
     /// chapter (each page holds the chapter's title). Nothing leaves the phone.
     @discardableResult
+    /// An audiobook entry for a book still in the reader's folder (0.61.9): an audio.json naming `fileName`, which
+    /// isn't on the phone, with no length or chapters until the first play fills them in.
+    func addFolderAudiobook(title: String, fileName: String, cover: URL?) throws -> Book {
+        let id = UUID()
+        do {
+            let book = Book(id: id, title: title, pageCount: 0)
+            try store.save(book)
+            let info = AudioInfo(fileName: fileName, duration: 0, chapters: [])
+            try store.saveAudioInfo(info, for: id)
+            if let cover { try? FolderIO.coordinatedCopy(from: cover, to: store.coverURL(for: id)) }
+            audioCache[id] = .some(info)
+            books.insert(book, at: 0)
+            return book
+        } catch {
+            try? store.delete(id: id)
+            throw error
+        }
+    }
+
+    /// After a folder audiobook's first copy to the phone: its length and chapters, and a page per chapter. The id,
+    /// title and date added stay, so its place in the reading order, shelves and notes are unchanged.
+    func finishFolderAudiobook(_ bookID: UUID, info: AudioInfo) throws {
+        guard let old = book(id: bookID) else { return }
+        var fresh = Book(id: bookID, title: old.title, pageCount: info.chapters.count, createdAt: old.createdAt)
+        for (i, chapter) in info.chapters.enumerated() { fresh.pages[i].text = chapter.title }
+        try store.saveAudioInfo(info, for: bookID)
+        audioCache[bookID] = .some(info)
+        try store.save(fresh)
+        if let i = books.firstIndex(where: { $0.id == bookID }) { books[i] = fresh }
+    }
+
     func importAudiobook(from url: URL) async throws -> Book {
         let id = UUID()
         let store = self.store

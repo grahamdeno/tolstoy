@@ -69,7 +69,7 @@ struct MiniPlayer: View {
     private var progress: Double {
         if let info = library.audioInfo(for: book.id), info.duration > 0 {
             let seconds = active && player.isNarrating ? player.audioSeconds : info.seconds
-            return min(max(seconds / info.duration, 0), 1)
+            return info.duration > 0 ? min(max(seconds / info.duration, 0), 1) : 0
         }
         return min(Double(position.page + 1) / Double(max(book.pageCount, 1)), 1)
     }

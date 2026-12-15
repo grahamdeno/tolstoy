@@ -578,6 +578,10 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.61.9 Add books from your folder without downloading (asked by Graham 2026-12-15)
+
+- Settings → Storage → Your folder → Add books from this folder: lists audiobooks in the folder (including byte pieces) that aren't in the library; ticked ones are added as In your folder, without downloading. First play copies or joins them, checks the size and length, and fills in length and chapters. After that they're ordinary audiobooks on the phone. Data change: new Books/folder-books.json; a placeholder audio.json with length 0 until first play; book.json rewritten once with a page per chapter (id, title, date added kept). Needs Opus/Fable data review before any App Store release.
+
 ## v0.61.8 Full book menu on paper books (asked by Graham 2026-12-15)
 
 - A book only on paper uses the same grouped menu as other books (Edit details, Read next, About, Listen log, Organize, Get, Delete), without the items that need text (Find in book, quote card, voice, text size, shadow study).

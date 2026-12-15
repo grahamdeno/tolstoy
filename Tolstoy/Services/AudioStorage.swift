@@ -169,6 +169,8 @@ final class AudioStorage {
     private(set) var folder = AudioFolderStore()
     /// Audiobooks being moved to, or copied back from, the folder.
     private(set) var busy: Set<UUID> = []
+    /// Audiobooks added from the folder without downloading, until their first play (0.61.9).
+    var folderBooks: [UUID: FolderBook] = [:]
     /// The last thing to tell the reader about storage (shown in Settings → Storage).
     var message: String?
 
@@ -196,6 +198,7 @@ final class AudioStorage {
         guard let library else { return }
         sources = library.store.loadAudioSources()
         folder = library.store.loadAudioFolder()
+        folderBooks = library.store.loadFolderBooks()
         clearStaleStaging()
         refreshRemoved()
         removeFinishedIfAsked()
@@ -246,7 +249,7 @@ final class AudioStorage {
         canDownloadAgain(bookID) && sources[bookID]?.trusted == true
     }
 
-    func inFolder(_ bookID: UUID) -> Bool { folder.copies[bookID.uuidString] != nil }
+    func inFolder(_ bookID: UUID) -> Bool { folder.copies[bookID.uuidString] != nil || folderBooks[bookID] != nil }
 
     var hasFolder: Bool { folder.bookmark != nil }
 
@@ -267,6 +270,7 @@ final class AudioStorage {
     func forget(_ bookID: UUID) {
         if sources.removeValue(forKey: bookID) != nil { save() }
         if folder.copies.removeValue(forKey: bookID.uuidString) != nil { try? library?.store.saveAudioFolder(folder) }
+        if folderBooks.removeValue(forKey: bookID) != nil { try? library?.store.saveFolderBooks(folderBooks) }
     }
 
     private func save() { try? library?.store.saveAudioSources(sources) }
@@ -334,6 +338,7 @@ final class AudioStorage {
     }
 
     func downloadAgain(_ bookID: UUID, play: Bool) -> String {
+        if folderBooks[bookID] != nil { return fetchFolderBook(bookID, play: play) }
         if inFolder(bookID) { return fetchFromFolder(bookID, play: play) }
         guard let library, let source = sources[bookID], let book = library.book(id: bookID),
               isTrusted(bookID) || nothingLeft(bookID) else {
@@ -382,7 +387,7 @@ final class AudioStorage {
         finding = true
         defer { finding = false }
         var matched = 0, checked = 0, failed = 0
-        let books = library.books.filter { library.isAudio($0.id) && sources[$0.id] == nil && !library.madeAudio.contains($0.id) }
+        let books = library.books.filter { library.isAudio($0.id) && sources[$0.id] == nil && !library.madeAudio.contains($0.id) && folderBooks[$0.id] == nil }
         for book in books {
             guard let info = library.audioInfo(for: book.id) else { continue }
             let query = AudioMatch.query(for: book.title)
@@ -429,9 +434,9 @@ extension AudioStorage {
         return nil
     }
 
-    private func saveFolderFile() { try? library?.store.saveAudioFolder(folder) }
+    func saveFolderFile() { try? library?.store.saveAudioFolder(folder) }
 
-    private func resolvedFolder() -> URL? {
+    func resolvedFolder() -> URL? {
         guard let data = folder.bookmark else { return nil }
         var stale = false
         guard let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) else {
@@ -629,5 +634,137 @@ extension AudioStorage {
         }
         return found.isEmpty ? "None of your audiobooks are in \(folder.name ?? "your folder") yet."
             : "Found \(Plural.count(found.count, "audiobook", "audiobooks")) in \(folder.name ?? "your folder"). Each can be removed from the phone once it shows there."
+    }
+}
+
+// MARK: Books added from the folder without downloading (0.61.9)
+
+extension AudioStorage {
+    struct FolderCandidate: Identifiable {
+        var book: SplitBook
+        var paths: [String]
+        var title: String
+        var id: String { book.id }
+        var size: Int64 { book.listedSizes.reduce(0, +) }
+    }
+
+    /// Audiobooks in the folder that aren't in the library: listing only, nothing is downloaded. Leaves out Tolstoy's
+    /// own copies, books already added (from the folder or from backup folders) and titles already in the library as
+    /// audiobooks.
+    func folderCandidates() async -> (found: [FolderCandidate], problems: [(name: String, reason: String)], note: String?) {
+        guard let library else { return ([], [], nil) }
+        guard let base = resolvedFolder() else { return ([], [], (hasFolder ? FolderIO.Failure.noAccess : .noFolder).errorDescription) }
+        let ownPaths = Set(folder.copies.values.flatMap { $0.files.map(\.path) })
+        let added = Set(library.store.loadSplitImports().keys).union(folderBooks.values.map(\.key))
+        let audiobookTitles = library.books.filter { library.isAudio($0.id) }.map(\.title)
+        let listed = await Task.detached(priority: .userInitiated) { () -> (books: [SplitBook], problems: [(name: String, reason: String)], root: String) in
+            let scoped = base.startAccessingSecurityScopedResource()
+            defer { if scoped { base.stopAccessingSecurityScopedResource() } }
+            let found = SplitImport.find(in: [base])
+            return (found.books, found.problems, base.resolvingSymlinksInPath().standardizedFileURL.path)
+        }.value
+        var out: [FolderCandidate] = []
+        for book in listed.books where !added.contains(book.id) {
+            let paths = book.pieces.map { url -> String in
+                let full = url.resolvingSymlinksInPath().standardizedFileURL.path
+                return full.hasPrefix(listed.root + "/") ? String(full.dropFirst(listed.root.count + 1)) : url.lastPathComponent
+            }
+            guard !paths.contains(where: ownPaths.contains) else { continue }
+            let title = (SplitImport.outputName(for: book.name) as NSString).deletingPathExtension
+            guard !audiobookTitles.contains(where: { TitleMatch.same($0, title) }) else { continue }
+            out.append(FolderCandidate(book: book, paths: paths, title: title))
+        }
+        return (out, listed.problems, out.isEmpty && listed.problems.isEmpty ? "Every audiobook in \(folder.name ?? "your folder") is already in your library." : nil)
+    }
+
+    /// Adds the chosen books to the library as audiobooks that stay in the folder until played. Returns a line.
+    func addFromFolder(_ chosen: [FolderCandidate]) -> String {
+        guard let library, !chosen.isEmpty else { return "" }
+        guard let base = resolvedFolder() else { return FolderIO.Failure.noAccess.errorDescription ?? "" }
+        let scoped = base.startAccessingSecurityScopedResource()
+        defer { if scoped { base.stopAccessingSecurityScopedResource() } }
+        var done = library.store.loadSplitImports()
+        var added = 0
+        for item in chosen {
+            let ext = (item.book.name as NSString).pathExtension.lowercased()
+            let fileName = "source.\(AudiobookReader.extensions.contains(ext) ? ext : "m4b")"
+            guard let book = try? library.addFolderAudiobook(title: item.title, fileName: fileName, cover: item.book.cover) else { continue }
+            folderBooks[book.id] = FolderBook(name: item.book.name, paths: item.paths, sizes: item.book.listedSizes, key: item.book.id)
+            done[item.book.id] = book.id
+            do {
+                try library.store.saveFolderBooks(folderBooks)
+            } catch {
+                // Not recorded: take the entry back out rather than leave a book that can't be fetched.
+                folderBooks.removeValue(forKey: book.id)
+                done.removeValue(forKey: item.book.id)
+                library.delete(bookID: book.id)
+                continue
+            }
+            added += 1
+        }
+        try? library.store.saveSplitImports(done)
+        refreshRemoved()
+        return added == 0 ? "Nothing was added. Try again."
+            : "Added \(Plural.count(added, "audiobook", "audiobooks")). They stay in \(folder.name ?? "your folder") until you play them."
+    }
+
+    /// First play of a folder audiobook: copies (or joins) it from the folder, checks the size against the folder's
+    /// listing and that it opens with a length, puts it in place, fills in length and chapters. The folder is only read.
+    func fetchFolderBook(_ bookID: UUID, play: Bool) -> String {
+        guard let library, let book = library.book(id: bookID), let entry = folderBooks[bookID],
+              let info = library.audioInfo(for: bookID) else { return "This audiobook isn't in your folder." }
+        guard let base = resolvedFolder() else { return FolderIO.Failure.noAccess.errorDescription ?? "" }
+        if busy.contains(bookID) { return "Copying \(book.title) from your folder." }
+        busy.insert(bookID)
+        if play { playWhenReady[bookID] = Date() }
+        let bookFolder = library.store.folder(for: bookID)
+        let fileName = info.fileName
+        Task { @MainActor in
+            defer { busy.remove(bookID) }
+            let staging = bookFolder.appendingPathComponent(".restoring-\(UUID().uuidString)", isDirectory: true)
+            do {
+                let content = try await Task.detached(priority: .userInitiated) { () throws -> AudiobookReader.Content in
+                    let scoped = base.startAccessingSecurityScopedResource()
+                    defer { if scoped { base.stopAccessingSecurityScopedResource() } }
+                    try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
+                    let output = staging.appendingPathComponent(fileName)
+                    let sources = entry.paths.map { base.appendingPathComponent($0) }
+                    let listed = entry.sizes.allSatisfy { $0 > 0 } ? entry.sizes.reduce(0, +) : 0
+                    if sources.count == 1 && SplitImport.pieceNumber(entry.paths[0]) == nil {
+                        try FolderIO.coordinatedCopy(from: sources[0], to: output)
+                    } else {
+                        _ = try SplitImport.join(sources, into: output, expected: listed) { _ in }
+                    }
+                    let size = Int64((try? output.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+                    guard size > 0, listed == 0 || size == listed else { throw FolderIO.Failure.mismatch(entry.name) }
+                    return try await AudiobookReader.read(output, precise: true)
+                }.value
+                guard content.duration > 0 else { throw FolderIO.Failure.mismatch(entry.name) }
+                // Still in the library and still waiting for its sound: then put it in place.
+                guard library.book(id: bookID) != nil, folderBooks[bookID] != nil else {
+                    try? FileManager.default.removeItem(at: staging)
+                    restoreFailed(bookID)
+                    return
+                }
+                try FileManager.default.moveItem(at: staging.appendingPathComponent(fileName), to: bookFolder.appendingPathComponent(fileName))
+                try? FileManager.default.removeItem(at: staging)
+                var filled = AudioInfo(fileName: fileName, duration: content.duration, chapters: content.chapters)
+                filled.seconds = info.seconds
+                try library.finishFolderAudiobook(bookID, info: filled)
+                if let cover = content.cover, !FileManager.default.fileExists(atPath: library.store.coverURL(for: bookID).path) {
+                    try? cover.write(to: library.store.coverURL(for: bookID), options: [.atomic])
+                }
+                folderBooks.removeValue(forKey: bookID)
+                try? library.store.saveFolderBooks(folderBooks)
+                restored(bookID)
+            } catch {
+                try? FileManager.default.removeItem(at: staging)
+                restoreFailed(bookID)
+                let line = (error as? LocalizedError)?.errorDescription ?? "Couldn't copy it from your folder."
+                message = line
+                player?.say(line)
+            }
+        }
+        return play ? "Copying \(book.title) from your folder. It plays when it's ready." : "Copying \(book.title) from your folder."
     }
 }

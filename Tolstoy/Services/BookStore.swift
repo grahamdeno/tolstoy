@@ -722,6 +722,25 @@ struct BookStore {
         try encoder.encode(map).write(to: splitImportsURL, options: [.atomic])
     }
 
+    /// Audiobooks added from the reader's folder without downloading (0.61.9): book id to where its file or pieces
+    /// are in the folder. A damaged file is set aside and reads as none.
+    var folderBooksURL: URL { root.appendingPathComponent("folder-books.json") }
+
+    func loadFolderBooks() -> [UUID: FolderBook] {
+        guard let data = try? Data(contentsOf: folderBooksURL) else { return [:] }
+        guard let raw = try? decoder.decode([String: FolderBook].self, from: data) else {
+            setAside(folderBooksURL)
+            return [:]
+        }
+        return Dictionary(uniqueKeysWithValues: raw.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } })
+    }
+
+    func saveFolderBooks(_ books: [UUID: FolderBook]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let raw = Dictionary(uniqueKeysWithValues: books.map { ($0.key.uuidString, $0.value) })
+        try encoder.encode(raw).write(to: folderBooksURL, options: [.atomic])
+    }
+
     /// The reader's folder for audiobooks not on a free site, and what's kept there (0.57.0).
     var audioFolderURL: URL { root.appendingPathComponent("audio-folder.json") }
 
