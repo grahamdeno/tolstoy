@@ -704,6 +704,24 @@ struct BookStore {
         try encoder.encode(raw).write(to: audioSourcesURL, options: [.atomic])
     }
 
+    /// Books added from backup folders (0.58.0): the book's key (its ASIN, or its file name) to the book it became,
+    /// so a run on the same folder skips them. A damaged file is set aside and reads as none.
+    var splitImportsURL: URL { root.appendingPathComponent("split-imports.json") }
+
+    func loadSplitImports() -> [String: UUID] {
+        guard let data = try? Data(contentsOf: splitImportsURL) else { return [:] }
+        guard let map = try? decoder.decode([String: UUID].self, from: data) else {
+            setAside(splitImportsURL)
+            return [:]
+        }
+        return map
+    }
+
+    func saveSplitImports(_ map: [String: UUID]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(map).write(to: splitImportsURL, options: [.atomic])
+    }
+
     /// The reader's folder for audiobooks not on a free site, and what's kept there (0.57.0).
     var audioFolderURL: URL { root.appendingPathComponent("audio-folder.json") }
 

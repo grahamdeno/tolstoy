@@ -29,6 +29,7 @@ struct LibraryActionBar: View {
 
     struct Actions {
         var addFiles: () -> Void
+        var addFromBackup: () -> Void
         var addPaper: () -> Void
         var findFree: () -> Void
         var sort: () -> Void
@@ -125,6 +126,9 @@ struct LibraryActionBar: View {
         case .add:
             circles([
                 Circle_(title: "Add files", systemImage: "doc.badge.plus", hint: "PDFs, EPUBs or audiobooks", run: actions.addFiles),
+                Circle_(title: "Backup folders", systemImage: "folder.badge.plus",
+                        hint: "Audiobook folders, including books split into .part pieces, joined on this iPhone",
+                        run: actions.addFromBackup),
                 Circle_(title: "Book on paper", systemImage: "barcode.viewfinder", hint: "Scan or type an ISBN", run: actions.addPaper),
                 Circle_(title: "Find a free book", systemImage: "gift", hint: "Project Gutenberg and LibriVox", run: actions.findFree),
             ])

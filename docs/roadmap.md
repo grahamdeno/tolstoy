@@ -561,6 +561,14 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Stored data: `Books/audio-folder.json` (new; damaged file set aside). No cloud API; no network code.
 - Also in this build (0.56.1): ink blue accent; Library builds only the shelves on screen.
 
+## v0.58.0 Add from backup folders (asked by Graham 2026-12-15)
+
+- Add → Backup folders: pick a book folder, a parent folder or the files; split books (`.m4b.partNN`) joined on the phone through Files (`NSFileCoordinator`), in 4 MB chunks.
+- Checks: no missing piece; pieces the same size with a smaller last one (else "more may still be uploading"); joined size equals the sum; opens with a length and sound. A failure removes only the joined copy and moves on.
+- Skips books already added (ASIN in the name, else file name), so a rerun on the parent folder adds only new books. Cover from a .jpg beside the pieces, else the embedded one.
+- Progress (book X of Y, percent), Stop after this book, summary with reasons. Stops cleanly when free space is short.
+- Google Drive can't be picked as a folder in Files (tested 2026-12-15); from Drive the reader picks the files in a book's folder. iCloud Drive folders work whole.
+
 ## Dated checks
 
 - **2027-01-14: Natural voices (Kokoro).** Graham kept it on 2026-12-14. Check whether it's still used now that Google voices exist; if not, propose removing it and the speech-swift dependency.

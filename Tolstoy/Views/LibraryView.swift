@@ -10,6 +10,15 @@ struct LibraryView: View {
 
     /// One question for the new scanned items, with pages and price. Asked only when a key is already saved;
     /// otherwise each item's page offers to set one up. Skipped when there's an import problem to read first.
+    /// Folders, and any file: pieces end in ".part00", which no file type names.
+    private func addFromBackup() {
+        filePicker.pick([.folder, .item], multiple: true) { result in
+            guard case .success(let urls) = result, !urls.isEmpty else { return }
+            SplitImporter.shared.run(urls, library: library)
+            addingFromBackup = true
+        }
+    }
+
     private func addBooks() {
         filePicker.pick(ImportRunner.contentTypes, multiple: true) { result in
             Task { @MainActor in
@@ -46,6 +55,8 @@ struct LibraryView: View {
 
     @Environment(FilePicker.self) private var filePicker
     @State private var importNotice: ImportNotice?
+    /// Adding from backup folders (0.58.0): shows progress and the summary.
+    @State private var addingFromBackup = false
     @State private var query = ""
     @Namespace private var coverZoom
     /// The full player opened from the home screen's mini player.
@@ -150,6 +161,7 @@ struct LibraryView: View {
             .sheet(isPresented: $addingPaper) { AddPaperBookSheet() }
             .fullScreenCover(isPresented: $scanningBooks) { BatchScanView() }
             .sheet(isPresented: $tidying) { TidyTitlesSheet() }
+            .sheet(isPresented: $addingFromBackup) { SplitImportView() }
             .overlay(alignment: .top) {
                 if checkingCovers {
                     HStack(spacing: 8) { ProgressView(); Text("Checking covers…") }
@@ -281,6 +293,7 @@ struct LibraryView: View {
         }
         return .init(
             addFiles: closing { addBooks() },
+            addFromBackup: closing { addFromBackup() },
             addPaper: closing {
                 // Several at a time with the live scanner; one at a time where it isn't available.
                 Task { if await BatchScanView.canOpen() { scanningBooks = true } else { addingPaper = true } }
