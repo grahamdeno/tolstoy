@@ -45,9 +45,10 @@ final class Library {
 
     /// Writes the whole reading order down before a move, so unplaced books keep the places they were shown in.
     private func placeAll() {
-        let visible = visibleWantOrder
-        let shown = Set(visible)
-        wantOrder = visible + wantOrder.filter { !shown.contains($0) }
+        // Books not placed yet are shown first, so they're written down first; everything saved keeps its place,
+        // including books that didn't load.
+        let saved = Set(wantOrder)
+        wantOrder = visibleWantOrder.filter { !saved.contains($0) } + wantOrder
     }
     /// Books whose shelf suggestion the reader declined; automatic suggestions skip them.
     private(set) var declinedShelfSuggestions: Set<UUID> = []
