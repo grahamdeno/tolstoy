@@ -595,6 +595,8 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 
 - CI also builds the Release configuration for a real iPhone, unsigned, like the TestFlight archive, so Release-only failures show before upload (approved by Graham 2026-12-15; workflow change, reviewed in full by Fable).
 
+- Before any App Store release: Fable go-live review of 0.46 to the release candidate (data safety in storage, folders and imports; privacy against CLAUDE.md; first-use audit; accessibility), fixes in a release candidate on TestFlight, then Graham's ship go (approved by Graham 2026-12-15).
+
 ## v0.60.0 Chat replies read aloud, keyboard away (asked by Graham 2026-12-15)
 
 - Listen under every reply in the author, Jung, notes and library chats, read by a Kokoro natural voice on the phone (no Google characters, nothing sent); touch and hold to choose the voice. Read in short pieces, each made while the last plays. Offers the voice download if it isn't on the phone.
