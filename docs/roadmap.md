@@ -581,6 +581,7 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 ## v0.61.8 Full book menu on paper books (asked by Graham 2026-12-15)
 
 - A book only on paper uses the same grouped menu as other books (Edit details, Read next, About, Listen log, Organize, Get, Delete), without the items that need text (Find in book, quote card, voice, text size, shadow study).
+- Reading order: books only on paper show their format and printed pages ("Hardcover · page 164 of 2,176") instead of "0 pages".
 
 ## v0.61.7 Word check for editions (asked by Graham 2026-12-15)
 

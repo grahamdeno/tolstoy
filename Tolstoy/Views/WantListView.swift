@@ -42,6 +42,15 @@ struct WantListView: View {
     private func detail(_ book: Book) -> String? {
         if library.isAudio(book.id) { return "audiobook" }
         if library.isEPUB(book.id) { return nil }
+        // 0.61.8: a book only on paper has no pages here; show its format and the printed pages instead of "0 pages".
+        if library.isPaperOnly(book.id) {
+            guard let paper = library.printCopy(book.id) else { return "in print" }
+            let pages = paper.pages.map { total in
+                paper.page.map { "page \($0) of \(total.formatted())" } ?? "\(total.formatted()) pages"
+            }
+            return [paper.format.title, pages].compactMap { $0 }.joined(separator: " · ")
+        }
+        guard book.pageCount > 0 else { return nil }
         return book.isFullyConverted ? "\(book.pageCount) pages" : "scanned, \(book.pageCount) pages"
     }
 
