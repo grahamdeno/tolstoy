@@ -61,12 +61,28 @@ final class JobQueue {
     @discardableResult
     func get(_ found: BookFinder.Found, for bookID: UUID?) -> Bool {
         if let current = download(forFound: found.id), current.isActive { return true }
+        let isAudio = found.kind == .audiobook
         let ticket = DownloadTicket(jobID: UUID().uuidString, title: found.title, author: found.author,
-                                    isAudio: found.kind == .audiobook, forBook: bookID, seconds: found.seconds)
+                                    isAudio: isAudio, forBook: bookID, seconds: found.seconds,
+                                    sourceID: isAudio ? found.id : nil, download: isAudio ? found.download : nil)
         let cellular = !(settings?.downloadsWiFiOnly ?? false)
         guard BackgroundDownloads.shared.start(found, ticket: ticket, cellular: cellular) else { return false }
         downloads.append(Download(id: ticket.jobID, foundID: found.id, title: found.title,
                                   isAudio: ticket.isAudio, forBook: bookID))
+        return true
+    }
+
+    /// 0.56.0: downloads a removed audiobook's free recording again, into the same book.
+    @discardableResult
+    func restore(_ bookID: UUID, title: String, from source: AudioSource) -> Bool {
+        if downloads.contains(where: { $0.forBook == bookID && $0.isActive }) { return true }
+        let found = BookFinder.Found(id: source.id, kind: .audiobook, title: title, author: "", seconds: nil,
+                                     download: source.download)
+        let ticket = DownloadTicket(jobID: UUID().uuidString, title: title, author: "", isAudio: true, forBook: bookID,
+                                    seconds: nil, restoreFor: bookID)
+        let cellular = !(settings?.downloadsWiFiOnly ?? false)
+        guard BackgroundDownloads.shared.start(found, ticket: ticket, cellular: cellular) else { return false }
+        downloads.append(Download(id: ticket.jobID, foundID: nil, title: title, isAudio: true, forBook: bookID))
         return true
     }
 
@@ -119,6 +135,7 @@ final class JobQueue {
             downloads[i].done = done
             downloads[i].total = total
         case .failed(let ticket, let why):
+            if let bookID = ticket.restoreFor { AudioStorage.shared.restoreFailed(bookID) }
             guard let i = index(ticket.jobID, ticket: ticket) else { return }
             downloads[i].state = .failed(why)
         case .finished(let ticket, let file):
@@ -130,12 +147,20 @@ final class JobQueue {
 
     private func add(_ file: URL, ticket: DownloadTicket) async {
         guard let library else { BookFinder.removeDownload(file); return }
+        if let bookID = ticket.restoreFor {
+            await restore(file, bookID: bookID, ticket: ticket, library: library)
+            return
+        }
         let state: Download.State
         do {
             let result = try await library.addFoundEdition(at: file, for: ticket.forBook)
             if let existing = result.duplicateOf {
                 state = .duplicate(new: result.book.id, existing: existing)
             } else {
+                if let sourceID = ticket.sourceID, let link = ticket.download, library.isAudio(result.book.id) {
+                    AudioStorage.shared.record(AudioSource(id: sourceID, download: link, match: .download, date: Date()),
+                                               for: result.book.id)
+                }
                 let linked = ticket.forBook.map { library.partner(of: $0) == result.book.id } == true
                 let line = (linked ? "Added and linked: " : "Added: ") + result.book.title
                 state = .done(line, result.book.id)
@@ -147,6 +172,19 @@ final class JobQueue {
             }
         } catch {
             state = .failed((error as? LocalizedError)?.errorDescription ?? "Couldn't add it. Try again.")
+        }
+        if let i = downloads.firstIndex(where: { $0.id == ticket.jobID }) { downloads[i].state = state }
+    }
+
+    private func restore(_ file: URL, bookID: UUID, ticket: DownloadTicket, library: Library) async {
+        let state: Download.State
+        do {
+            try await library.restoreAudio(from: file, for: bookID)
+            state = .done("Downloaded again: \(ticket.title)", bookID)
+            AudioStorage.shared.restored(bookID)
+        } catch {
+            AudioStorage.shared.restoreFailed(bookID)
+            state = .failed((error as? LocalizedError)?.errorDescription ?? "Couldn't put it back. Try again.")
         }
         if let i = downloads.firstIndex(where: { $0.id == ticket.jobID }) { downloads[i].state = state }
     }

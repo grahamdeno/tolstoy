@@ -1,0 +1,259 @@
+import SwiftUI
+
+/// Settings → Storage (0.56.0): what the audiobooks take, which can be downloaded again, and removing their sound
+/// to save space. Only sound files are removed; place, chapters, notes and finish date stay.
+struct StorageView: View {
+    @Environment(Library.self) private var library
+    @Environment(AppSettings.self) private var settings
+    @Environment(SpeechPlayer.self) private var player
+
+    private var storage: AudioStorage { AudioStorage.shared }
+
+    struct Row: Identifiable, Equatable {
+        let id: UUID
+        let title: String
+        let bytes: Int64
+        let canDownloadAgain: Bool
+        let removed: Bool
+        let made: Bool
+    }
+
+    @State private var rows: [Row] = []
+    @State private var hasSuggestions = false
+    @State private var freeingUp = false
+    @State private var findNote: String?
+    @State private var note: String?
+
+    var body: some View {
+        @Bindable var settings = settings
+        Form {
+            Section {
+                LabeledContent("Audiobooks on this iPhone", value: Self.size(rows.filter { !$0.removed }.reduce(0) { $0 + $1.bytes }))
+                if hasSuggestions {
+                    Button {
+                        freeingUp = true
+                    } label: {
+                        Label("Free up space", systemImage: "sparkles")
+                            .frame(minHeight: 44)
+                    }
+                }
+            } footer: {
+                Text("Free recordings can be removed and downloaded again when you want them. Your place, chapters, notes and finish date stay.")
+            }
+
+            Section {
+                Button {
+                    Task {
+                        let result = await storage.findSources()
+                        findNote = result.checked == 0 ? "Every audiobook has already been checked."
+                            : "Found free copies for \(result.matched) of \(Plural.count(result.checked, "audiobook", "audiobooks"))."
+                        reload()
+                    }
+                } label: {
+                    HStack {
+                        Label("Find sources for imported audiobooks", systemImage: "magnifyingglass")
+                        Spacer()
+                        if storage.finding { ProgressView() }
+                    }
+                    .frame(minHeight: 44)
+                }
+                .disabled(storage.finding)
+            } footer: {
+                Text(findNote ?? "Looks up each imported audiobook's title on LibriVox. Only titles are sent. A link is kept only when the length and number of files match.")
+            }
+
+            Section {
+                Toggle(isOn: $settings.removeFinishedAudio) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Remove finished audiobooks")
+                        Text("A day after you finish one that can be downloaded again.")
+                            .font(.footnote).foregroundStyle(Theme.secondary)
+                    }
+                }
+                .frame(minHeight: 44)
+            }
+
+            Section {
+                ForEach(rows) { row in
+                    StorageRow(row: row, playing: player.isActive(for: row.id)) {
+                        if storage.removeDownload(row.id) {
+                            note = "Removed \(row.title). Play downloads it again."
+                            reload()
+                        }
+                    } download: {
+                        note = storage.downloadAgain(row.id, play: false)
+                    }
+                }
+            } header: {
+                Text("Audiobooks")
+            } footer: {
+                Text(note ?? "Largest first. Audiobooks made with a Google voice and copies with no known source stay on the phone.")
+            }
+        }
+        .settingsPage("Storage")
+        .task { reload() }
+        .onChange(of: storage.removed) { _, _ in reload() }
+        .sheet(isPresented: $freeingUp, onDismiss: reload) { FreeUpSpaceSheet() }
+    }
+
+    private func reload() {
+        rows = library.books.filter { library.isAudio($0.id) }.map { book in
+            Row(id: book.id, title: book.title, bytes: storage.bytes(book.id),
+                canDownloadAgain: storage.canDownloadAgain(book.id), removed: storage.isRemoved(book.id),
+                made: library.madeAudio.contains(book.id))
+        }
+        .sorted { $0.bytes > $1.bytes }
+        hasSuggestions = !storage.suggestions().isEmpty
+    }
+
+    static func size(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+}
+
+private struct StorageRow: View {
+    let row: StorageView.Row
+    let playing: Bool
+    var remove: () -> Void
+    var download: () -> Void
+
+    private var status: String {
+        if row.removed { return "Not downloaded" }
+        if row.made { return "Made with a Google voice · \(StorageView.size(row.bytes))" }
+        return (row.canDownloadAgain ? "Can download again" : "Only copy") + " · \(StorageView.size(row.bytes))"
+    }
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.title).foregroundStyle(Theme.ink).lineLimit(2)
+                Text(status).font(.footnote).foregroundStyle(Theme.secondary)
+            }
+            Spacer()
+            if row.removed {
+                Button("Download", action: download).buttonStyle(.bordered)
+            } else if row.canDownloadAgain && !playing {
+                Button("Remove", role: .destructive, action: remove).buttonStyle(.bordered)
+            }
+        }
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
+        .accessibilityAction(named: row.removed ? "Download" : "Remove download") {
+            if row.removed { download() } else if row.canDownloadAgain && !playing { remove() }
+        }
+    }
+}
+
+/// Suggestions to remove, all ticked, with an Undo for 10 seconds before anything is deleted.
+struct FreeUpSpaceSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(Library.self) private var library
+
+    @State private var suggestions: [StorageSuggestions.Suggestion] = []
+    @State private var ticked: Set<UUID> = []
+    @State private var pending: Set<UUID>?
+    @State private var countdown: Task<Void, Never>?
+
+    private var total: Int64 {
+        suggestions.filter { ticked.contains($0.id) }.reduce(0) { $0 + $1.bytes }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let pending {
+                    Section {
+                        HStack {
+                            Text("Removing \(Plural.count(pending.count, "audiobook", "audiobooks"))…")
+                            Spacer()
+                            Button("Undo") { undo() }.buttonStyle(.borderedProminent)
+                        }
+                        .frame(minHeight: 44)
+                    } footer: {
+                        Text("Nothing is deleted for 10 seconds.")
+                    }
+                } else if suggestions.isEmpty {
+                    Text("Nothing to suggest. Every audiobook here is in use, or has no free copy to download again.")
+                        .foregroundStyle(Theme.secondary)
+                } else {
+                    ForEach(StorageSuggestions.Reason.allReasons, id: \.self) { reason in
+                        let group = suggestions.filter { $0.reason == reason }
+                        if !group.isEmpty {
+                            Section(reason.label) {
+                                ForEach(group) { item in
+                                    Toggle(isOn: Binding(get: { ticked.contains(item.id) },
+                                                         set: { on in if on { ticked.insert(item.id) } else { ticked.remove(item.id) } })) {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(library.book(id: item.id)?.title ?? "Audiobook").lineLimit(2)
+                                            Text(StorageView.size(item.bytes)).font(.footnote).foregroundStyle(Theme.secondary)
+                                        }
+                                    }
+                                    .frame(minHeight: 44)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.ground)
+            .navigationTitle("Free up space")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { commitNow(); dismiss() }
+                }
+                ToolbarItem(placement: .bottomBar) {
+                    if pending == nil, !ticked.isEmpty {
+                        Button("Remove downloads · \(StorageView.size(total))", role: .destructive) { start() }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
+            }
+        }
+        .task {
+            suggestions = AudioStorage.shared.suggestions()
+            ticked = Set(suggestions.map(\.id))
+        }
+    }
+
+    private func start() {
+        let chosen = ticked
+        pending = chosen
+        countdown = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled else { return }
+            commit(chosen)
+        }
+    }
+
+    private func undo() {
+        countdown?.cancel()
+        countdown = nil
+        pending = nil
+    }
+
+    /// Closing during the countdown removes what was chosen, as the reader asked.
+    private func commitNow() {
+        guard let pending else { return }
+        countdown?.cancel()
+        commit(pending)
+    }
+
+    private func commit(_ ids: Set<UUID>) {
+        var freed: Int64 = 0
+        for id in ids {
+            let bytes = suggestions.first { $0.id == id }?.bytes ?? 0
+            if AudioStorage.shared.removeDownload(id) { freed += bytes }
+        }
+        pending = nil
+        countdown = nil
+        suggestions = AudioStorage.shared.suggestions()
+        ticked = Set(suggestions.map(\.id))
+        UIAccessibility.post(notification: .announcement, argument: "Freed \(StorageView.size(freed)).")
+    }
+}
+
+extension StorageSuggestions.Reason {
+    static let allReasons: [StorageSuggestions.Reason] = [.finished, .notStarted, .untouched]
+}

@@ -49,6 +49,10 @@ struct CoverMarks: ViewModifier {
             if copy.kind == .audiobook, library.madeAudio.contains(copy.bookID) {
                 return Mark(id: copy.id, symbol: "waveform", name: "Audiobook made with a Google voice")
             }
+            // 0.56.0: a narrator's audiobook whose sound was removed to save space.
+            if copy.kind == .audiobook, AudioStorage.shared.isRemoved(copy.bookID) {
+                return Mark(id: copy.id, symbol: "icloud.and.arrow.down", name: "Narrator's audiobook, not downloaded")
+            }
             return Mark(id: copy.id, symbol: copy.symbol, name: copy.kind == .audiobook ? "Narrator's audiobook" : copy.name)
         }
     }

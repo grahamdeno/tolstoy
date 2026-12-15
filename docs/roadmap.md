@@ -544,6 +544,15 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - **Lens:** shelf, book and sentence as one surface at three depths, with a tappable depth rail and button paths for every level.
 - **Echoes:** passages in your own library that resemble the one you're in, using Apple's built-in sentence embeddings on the phone (checked to download nothing), shown only for strong matches.
 
+## v0.56.0 Audiobooks that don't need to live on the phone (approved by Graham 2026-12-14)
+
+- **Know where each audiobook came from:** a free recording's LibriVox link is kept (`Books/audio-sources.json`); imported copies are matched by title, author, length (within 2%) and file count, only when the reader taps Find sources.
+- **Storage in Settings:** each audiobook's size and "Can download again" or "Only copy"; Remove download deletes only the sound files.
+- **Free up space:** finished, then not started, then not opened in 90 days; never Now reading or copies that can't come back; all ticked, Undo for 10 seconds.
+- **Download it again:** a cloud mark on the cover ("Not downloaded"); Play downloads in Jobs (Wi-Fi only if set) and starts at the saved place; place kept by time if the chapters differ; offline says "Not downloaded. Connect to download it."
+- **Remove finished audiobooks** a day after finishing (off by default).
+- Out of scope: streaming chapter by chapter; moving imported files with no known source to iCloud Drive; ebooks and PDFs.
+
 ## Dated checks
 
 - **2027-01-14: Natural voices (Kokoro).** Graham kept it on 2026-12-14. Check whether it's still used now that Google voices exist; if not, propose removing it and the speech-swift dependency.

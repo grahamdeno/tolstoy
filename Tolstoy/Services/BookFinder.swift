@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import UIKit
 
 /// Finds free, public-domain editions of a book: an EPUB from Project Gutenberg, or an audiobook from LibriVox.
@@ -14,6 +15,8 @@ enum BookFinder {
         var author: String
         var seconds: Int?
         var download: URL
+        /// LibriVox's count of sections (one file each in its zip), for matching an imported copy (0.56.0).
+        var sections: Int? = nil
     }
 
     enum FinderError: LocalizedError {
@@ -75,6 +78,15 @@ enum BookFinder {
             var authors: [Author]?
             var url_zip_file: String?
             var totaltimesecs: Int?
+            var num_sections: LooseInt?
+        }
+        /// A number LibriVox may send as text ("12") or as a number; anything else reads as none.
+        struct LooseInt: Decodable {
+            var value: Int?
+            init(from decoder: Decoder) throws {
+                let c = try decoder.singleValueContainer()
+                if let n = try? c.decode(Int.self) { value = n } else { value = (try? c.decode(String.self)).flatMap { Int($0) } }
+            }
         }
         var books: [Book]?
     }
@@ -83,7 +95,7 @@ enum BookFinder {
         var parts = URLComponents(string: "https://librivox.org/api/feed/audiobooks/")!
         parts.queryItems = [URLQueryItem(name: "title", value: query), URLQueryItem(name: "format", value: "json"),
                             URLQueryItem(name: "limit", value: "20"),
-                            URLQueryItem(name: "fields", value: "{id,title,authors,url_zip_file,totaltimesecs}")]
+                            URLQueryItem(name: "fields", value: "{id,title,authors,url_zip_file,totaltimesecs,num_sections}")]
         let data = try await get(parts.url!)
         // No match comes back as {"error": ...}, which is simply no results.
         let reply = (try? JSONDecoder().decode(LibriVoxReply.self, from: data))?.books ?? []
@@ -94,7 +106,8 @@ enum BookFinder {
             var secure = URLComponents(url: zip, resolvingAgainstBaseURL: false)
             secure?.scheme = "https"
             return Found(id: "lv\(book.id)", kind: .audiobook, title: book.title, author: author,
-                         seconds: book.totaltimesecs, download: secure?.url ?? zip)
+                         seconds: book.totaltimesecs, download: secure?.url ?? zip,
+                         sections: book.num_sections?.value)
         }
     }
 
@@ -470,6 +483,11 @@ struct DownloadTicket: Codable, Hashable, Sendable {
     var isAudio: Bool
     var forBook: UUID?
     var seconds: Int?
+    /// 0.56.0: where a free recording came from, kept so its audio can be removed and downloaded again.
+    var sourceID: String? = nil
+    var download: URL? = nil
+    /// 0.56.0: downloading again the audio of a book already in the library, not adding a new one.
+    var restoreFor: UUID? = nil
 }
 
 /// Free-book downloads in a background session: iOS carries on with them when the reader leaves the screen,
@@ -593,4 +611,29 @@ final class TolstoyAppDelegate: NSObject, UIApplicationDelegate {
         BackgroundDownloads.shared.systemCompletion = completionHandler
         BackgroundDownloads.shared.wake()
     }
+}
+
+/// Whether the phone has a connection right now (0.56.0), so a removed audiobook can say "Connect to download it"
+/// instead of waiting silently. Watches the path only; sends nothing.
+enum Connection {
+    private final class Watch: @unchecked Sendable {
+        let monitor = NWPathMonitor()
+        private let lock = NSLock()
+        private var _online = true
+        var online: Bool { lock.withLock { _online } }
+        init() {
+            monitor.pathUpdateHandler = { [weak self] path in
+                guard let self else { return }
+                self.lock.withLock { self._online = path.status == .satisfied }
+            }
+            monitor.start(queue: DispatchQueue(label: "com.grahamdeno.tolstoy.connection"))
+        }
+    }
+
+    private static let watch = Watch()
+
+    static var isOnline: Bool { watch.online }
+
+    /// Starts watching early, so the first answer is a real one.
+    static func start() { _ = watch }
 }

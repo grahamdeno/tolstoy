@@ -38,6 +38,8 @@ struct TolstoyApp: App {
         CloudSpeechWorker.shared.bind(library: library, settings: settings)
         CloudSpeechWorker.shared.register()
         JobQueue.shared.bind(library: library, settings: settings)
+        Connection.start()
+        AudioStorage.shared.bind(library: library, settings: settings, player: player)
         _shelfSuggestions = State(initialValue: ShelfSuggestionQueue(library: library, settings: settings))
         let onDevice = OnDeviceQueue(library: library)
         _onDevice = State(initialValue: onDevice)

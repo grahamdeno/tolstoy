@@ -683,6 +683,55 @@ struct BookStore {
         try encoder.encode(ids.map(\.uuidString).sorted()).write(to: madeAudioURL, options: [.atomic])
     }
 
+    // MARK: Audio sources (0.56.0)
+
+    /// Where each free recording can be downloaded again, so its audio can be removed to save space.
+    var audioSourcesURL: URL { root.appendingPathComponent("audio-sources.json") }
+
+    /// A damaged file is set aside (never deleted) and reads as none: every audiobook is then "Only copy".
+    func loadAudioSources() -> [UUID: AudioSource] {
+        guard let data = try? Data(contentsOf: audioSourcesURL) else { return [:] }
+        guard let raw = try? decoder.decode([String: AudioSource].self, from: data) else {
+            setAside(audioSourcesURL)
+            return [:]
+        }
+        return Dictionary(uniqueKeysWithValues: raw.compactMap { key, value in UUID(uuidString: key).map { ($0, value) } })
+    }
+
+    func saveAudioSources(_ sources: [UUID: AudioSource]) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let raw = Dictionary(uniqueKeysWithValues: sources.map { ($0.key.uuidString, $0.value) })
+        try encoder.encode(raw).write(to: audioSourcesURL, options: [.atomic])
+    }
+
+    /// A book's own sound files: source.<ext> and part-NNN.<ext>, nothing else in its folder.
+    static func isOwnAudioFile(_ name: String) -> Bool {
+        let ext = (name as NSString).pathExtension.lowercased()
+        guard AudiobookReader.extensions.contains(ext) else { return false }
+        let stem = (name as NSString).deletingPathExtension
+        if stem == "source" { return true }
+        guard stem.hasPrefix("part-") else { return false }
+        let number = stem.dropFirst("part-".count)
+        return !number.isEmpty && number.allSatisfy(\.isNumber)
+    }
+
+    func audioFiles(for id: UUID) -> [URL] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder(for: id).path)) ?? []
+        return names.filter(Self.isOwnAudioFile).sorted().map { folder(for: id).appendingPathComponent($0) }
+    }
+
+    /// Bytes the book's sound files take.
+    func audioBytes(for id: UUID) -> Int64 {
+        audioFiles(for: id).reduce(0) { total, url in
+            total + Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+    }
+
+    /// Deletes only the book's sound files. book.json, audio.json, the cover, notes and narration stay.
+    func removeAudioFiles(for id: UUID) throws {
+        for url in audioFiles(for: id) { try FileManager.default.removeItem(at: url) }
+    }
+
     /// Linked books whose differing editions the reader marked as fine (from 0.49.0).
     var editionOKURL: URL { root.appendingPathComponent("edition-ok.json") }
 

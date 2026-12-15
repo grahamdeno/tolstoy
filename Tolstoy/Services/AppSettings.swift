@@ -117,6 +117,11 @@ final class AppSettings {
         didSet { defaults.set(downloadsWiFiOnly, forKey: "downloadsWiFiOnly") }
     }
 
+    /// Finished audiobooks that can be downloaded again lose their sound files a day later (0.56.0; off by default).
+    var removeFinishedAudio: Bool {
+        didSet { defaults.set(removeFinishedAudio, forKey: "removeFinishedAudio") }
+    }
+
     /// New scanned PDFs are read on the iPhone first (free); Claude is the upgrade.
     var readOnPhoneFirst: Bool {
         didSet { defaults.set(readOnPhoneFirst, forKey: "readOnPhoneFirst") }
@@ -242,6 +247,7 @@ final class AppSettings {
         Look.shared.greyscale = defaults.bool(forKey: "matteGreyscale")
         readOnPhoneFirst = defaults.object(forKey: "readOnPhoneFirst") as? Bool ?? true
         downloadsWiFiOnly = defaults.bool(forKey: "downloadsWiFiOnly")
+        removeFinishedAudio = defaults.bool(forKey: "removeFinishedAudio")
         suggestOnFinish = defaults.bool(forKey: "suggestOnFinish")
         nightGlassWithTimer = defaults.object(forKey: Keys.nightGlass) as? Bool ?? false
         dailyGoalMinutes = defaults.integer(forKey: Keys.goal)

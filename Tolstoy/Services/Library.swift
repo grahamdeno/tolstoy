@@ -434,23 +434,7 @@ final class Library {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("unzip-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: temp) }
-        let (files, print) = try await Task.detached(priority: .userInitiated) { () throws -> ([(url: URL, path: String)], String?) in
-            try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
-            let entries = try ZipStream.entries(of: url).filter { entry in
-                !entry.isDirectory && !entry.name.hasPrefix("__MACOSX/") && !entry.fileName.hasPrefix(".")
-                    && AudiobookReader.extensions.contains((entry.fileName as NSString).pathExtension.lowercased())
-            }
-            var written: [(url: URL, path: String)] = []
-            for (i, entry) in entries.enumerated() {
-                // Saved under a numbered name, never a path from inside the zip, so nothing lands outside `temp`.
-                // The entry's own path is kept for ordering ("Disc 1/01.mp3" before "Disc 2/01.mp3").
-                let ext = (entry.fileName as NSString).pathExtension.lowercased()
-                let dest = temp.appendingPathComponent(String(format: "%04d.", i) + ext)
-                try ZipStream.extract(entry, from: url, to: dest)
-                written.append((dest, entry.name))
-            }
-            return (written, FileFingerprint.of(url))
-        }.value
+        let (files, print) = try await Self.unzipAudio(url, into: temp)
         guard !files.isEmpty else { throw MultiPartError.noAudio }
         let title = url.deletingPathExtension().lastPathComponent
         if files.count == 1 {
@@ -459,6 +443,66 @@ final class Library {
             return book
         }
         return try await importAudiobookParts(files, fallbackTitle: title, fingerprint: print, known: [:])
+    }
+
+    /// The audio files in a zip, written into `temp` under numbered names (never a path from inside the zip, so
+    /// nothing lands outside it), with each entry's own path kept for ordering; and the zip's fingerprint.
+    nonisolated static func unzipAudio(_ url: URL, into temp: URL) async throws -> ([(url: URL, path: String)], String?) {
+        try await Task.detached(priority: .userInitiated) { () throws -> ([(url: URL, path: String)], String?) in
+            try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+            let entries = try ZipStream.entries(of: url).filter { entry in
+                !entry.isDirectory && !entry.name.hasPrefix("__MACOSX/") && !entry.fileName.hasPrefix(".")
+                    && AudiobookReader.extensions.contains((entry.fileName as NSString).pathExtension.lowercased())
+            }
+            var written: [(url: URL, path: String)] = []
+            for (i, entry) in entries.enumerated() {
+                let ext = (entry.fileName as NSString).pathExtension.lowercased()
+                let dest = temp.appendingPathComponent(String(format: "%04d.", i) + ext)
+                try ZipStream.extract(entry, from: url, to: dest)
+                written.append((dest, entry.name))
+            }
+            return (written, FileFingerprint.of(url))
+        }.value
+    }
+
+    /// 0.56.0: puts a removed audiobook's sound back from a fresh download of its free recording. Only the sound
+    /// files and audio.json change; the book, its pages (chapter titles), notes, narration and fingerprint stay.
+    /// The place is kept by time; chapter times follow the new files when the chapter count matches.
+    func restoreAudio(from zip: URL, for bookID: UUID) async throws {
+        defer { BookFinder.removeDownload(zip) }
+        guard let old = audioInfo(for: bookID) else { throw MultiPartError.noAudio }
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("unzip-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let (files, _) = try await Self.unzipAudio(zip, into: temp)
+        guard !files.isEmpty else { throw MultiPartError.noAudio }
+        var sources: [AudioParts.Source] = []
+        for file in files {
+            let content = try await AudiobookReader.read(file.url, precise: true)
+            sources.append(AudioParts.Source(url: file.url, path: file.path, track: content.track,
+                                             title: content.title, duration: content.duration))
+        }
+        let ordered = AudioParts.ordered(sources)
+        let store = self.store
+        let orderedURLs = ordered.map(\.url)
+        let names = try await Task.detached(priority: .userInitiated) { () throws -> [String] in
+            // Anything left of the old sound goes first, so the folder holds one set of files.
+            try store.removeAudioFiles(for: bookID)
+            var names: [String] = []
+            for (i, url) in orderedURLs.enumerated() {
+                let ext = url.pathExtension.lowercased()
+                let name = orderedURLs.count == 1 ? "source.\(ext.isEmpty ? "mp3" : ext)"
+                    : String(format: "part-%03d.", i + 1) + (ext.isEmpty ? "mp3" : ext)
+                try FileManager.default.copyItem(at: url, to: store.folder(for: bookID).appendingPathComponent(name))
+                names.append(name)
+            }
+            return names
+        }.value
+        let parts = AudioParts.parts(ordered, storedNames: names)
+        let fresh = AudioInfo(fileName: names[0], duration: parts.reduce(0) { $0 + $1.duration },
+                              chapters: AudioParts.chapters(ordered), parts: names.count > 1 ? parts : nil)
+        let merged = AudioRestore.merged(old: old, new: fresh)
+        try store.saveAudioInfo(merged, for: bookID)
+        audioCache[bookID] = .some(merged)
     }
 
     /// Several audio files as one book: in order by folder, then track number or file name; one chapter each,
@@ -1584,6 +1628,7 @@ final class Library {
 
     func delete(bookID: UUID) {
         try? store.delete(id: bookID)
+        AudioStorage.shared.forget(bookID)
         books.removeAll { $0.id == bookID }
         if kindOverrides.removeValue(forKey: bookID) != nil {
             try? store.saveKinds(kindOverrides)

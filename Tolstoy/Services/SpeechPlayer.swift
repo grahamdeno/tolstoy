@@ -999,6 +999,11 @@ extension SpeechPlayer {
     /// Where the audiobook is in seconds, chosen for this position: a chapter start, or the saved place.
     fileprivate func startNarrator(bookID: UUID, at seconds: Double, item preparedItem: AVPlayerItem? = nil) {
         guard let url = library.audioFileURL(for: bookID), let info = library.audioInfo(for: bookID) else { return }
+        // 0.56.0: audio removed to save space comes back first, then plays from the saved place.
+        if preparedItem == nil, AudioStorage.shared.isRemoved(bookID) {
+            notice = AudioStorage.shared.downloadAgain(bookID, play: true)
+            return
+        }
         // A book in several files is joined into one item first, which takes a moment; then this runs again with it.
         if preparedItem == nil, (self.bookID != bookID || narrator == nil), let parts = info.parts, parts.count > 1 {
             stopSpeaking()

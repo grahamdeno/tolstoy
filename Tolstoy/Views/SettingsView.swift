@@ -124,6 +124,11 @@ struct SettingsView: View {
 
                 Section {
                     page("Scanned books and Claude", systemImage: "doc.viewfinder", tint: 0x7F9474, summary: scannedSummary) { scannedPage }
+                    page("Storage", systemImage: "internaldrive", tint: 0x8A8F98,
+                         summary: AudioStorage.shared.removed.isEmpty ? "Audiobooks on this iPhone"
+                            : "\(AudioStorage.shared.removed.count) not downloaded") {
+                        StorageView()
+                    }
                     page("Backup", systemImage: "arrow.triangle.2.circlepath", tint: 0x6F86A3, summary: backupSummary) {
                         Form { backupSection }.settingsPage("Backup").backupDialogs(self)
                             .navigationBarBackButtonHidden(backup.isRestoring)

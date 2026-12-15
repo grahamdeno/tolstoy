@@ -129,6 +129,8 @@ final class NarrationSync {
                 for (word, _) in Anchoring.words(in: chunk) { printed.append((word, page, n)); n += 1 }
             }
         }
+        // 0.56.0: nothing to listen to while the audio is removed to save space.
+        guard !AudioStorage.shared.isRemoved(audioID) else { return }
         let start = info.start(of: chapter), end = info.end(of: chapter)
         let folder = library.store.folder(for: audioID)
         let files: [(URL, Double)] = info.parts.map { parts in
