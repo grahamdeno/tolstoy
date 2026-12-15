@@ -34,6 +34,7 @@ struct StorageView: View {
     @State private var note: String?
     @State private var confirming: Row?
     @State private var folderNote: String?
+    @State private var removingFromPhone: Row?
 
     var body: some View {
         @Bindable var settings = settings
@@ -95,6 +96,7 @@ struct StorageView: View {
                         }
                         .frame(minHeight: 44)
                     }
+                    .disabled(storage.finding)
                     Button("Choose another folder") { pickFolder() }
                         .frame(minHeight: 44)
                 } else {
@@ -107,7 +109,7 @@ struct StorageView: View {
             } header: {
                 Text("Your folder")
             } footer: {
-                Text(folderNote ?? storage.message ?? "For audiobooks that aren't on a free site. Choose a folder in Files, such as one in Google Drive. Move to folder copies an audiobook there and checks every file before removing it from the phone; Play copies it back. Tolstoy reaches the folder only through Files.")
+                Text(folderNote ?? storage.message ?? "For audiobooks that aren't on a free site. Choose a folder in Files, such as one in Google Drive. Move to folder copies an audiobook there and checks every file; once it shows in the folder's own app, Remove frees the space and Play copies it back. Folder names include book titles. Tolstoy reaches the folder only through Files.")
             }
 
             Section {
@@ -123,7 +125,9 @@ struct StorageView: View {
 
             Section {
                 ForEach(rows) { row in
-                    StorageRow(row: row, playing: player.isActive(for: row.id), move: {
+                    StorageRow(row: row, playing: player.isActive(for: row.id), removeFromPhone: {
+                        removingFromPhone = row
+                    }, move: {
                         Task {
                             note = await storage.moveToFolder(row.id)
                             reload()
@@ -148,6 +152,19 @@ struct StorageView: View {
         .task { reload() }
         .onChange(of: storage.removed) { _, _ in reload() }
         .onChange(of: storage.busy) { _, _ in reload() }
+        .confirmationDialog("Remove from this iPhone?", isPresented: Binding(get: { removingFromPhone != nil },
+                                                                           set: { if !$0 { removingFromPhone = nil } }),
+                            titleVisibility: .visible, presenting: removingFromPhone) { row in
+            Button("Remove from iPhone", role: .destructive) {
+                Task {
+                    note = await storage.removeKeepingFolderCopy(row.id)
+                    reload()
+                }
+            }
+            Button("Keep it", role: .cancel) {}
+        } message: { row in
+            Text("First check that \(row.title) shows in \(storage.folder.name ?? "your folder") in its own app, such as Google Drive, and has finished uploading. Tolstoy checks the folder too, but can't see your cloud account.")
+        }
         .sheet(isPresented: $freeingUp, onDismiss: reload) { FreeUpSpaceSheet() }
         .confirmationDialog("Is this the same recording?", isPresented: Binding(get: { confirming != nil },
                                                                               set: { if !$0 { confirming = nil } }),
@@ -195,6 +212,7 @@ struct StorageView: View {
 private struct StorageRow: View {
     let row: StorageView.Row
     let playing: Bool
+    var removeFromPhone: () -> Void
     var move: () -> Void
     var remove: () -> Void
     var download: () -> Void
@@ -203,7 +221,7 @@ private struct StorageRow: View {
         if row.removed { return "Not downloaded" }
         if row.made { return "Made with a Google voice · \(StorageView.size(row.bytes))" }
         if row.busy { return "Copying…" }
-        let kind = row.inFolder ? "In your folder" : row.needsConfirm ? "Matched on LibriVox"
+        let kind = row.inFolder ? "In your folder, also on the phone" : row.needsConfirm ? "Matched on LibriVox"
             : row.canDownloadAgain ? "Can download again" : "Only copy"
         return kind + " · \(StorageView.size(row.bytes))"
     }
@@ -219,6 +237,8 @@ private struct StorageRow: View {
                 ProgressView()
             } else if row.removed {
                 Button(row.inFolder ? "Copy back" : "Download", action: download).buttonStyle(.bordered)
+            } else if row.inFolder && !playing {
+                Button("Remove", role: .destructive, action: removeFromPhone).buttonStyle(.bordered)
             } else if row.canDownloadAgain && !playing {
                 Button("Remove", role: .destructive, action: remove).buttonStyle(.bordered)
             } else if row.canMove && !playing {
@@ -228,12 +248,13 @@ private struct StorageRow: View {
         .frame(minHeight: 44)
         .accessibilityElement(children: .combine)
         .accessibilityActions {
-            if row.busy {
-            } else if row.removed {
+            if !row.busy, row.removed {
                 Button(row.inFolder ? "Copy back" : "Download", action: download)
-            } else if row.canDownloadAgain && !playing {
+            } else if !row.busy, row.inFolder, !playing {
+                Button("Remove from iPhone", action: removeFromPhone)
+            } else if !row.busy, row.canDownloadAgain, !playing {
                 Button("Remove download", action: remove)
-            } else if row.canMove && !playing {
+            } else if !row.busy, row.canMove, !playing {
                 Button("Move to folder", action: move)
             }
         }

@@ -14,6 +14,8 @@ struct FolderFile: Codable, Hashable {
     var local: String
     /// SHA-256 of its contents, checked when it's put there and when it's copied back.
     var sha: String
+    /// Its size, checked against the folder's listing before the phone's copy is removed.
+    var size: Int64? = nil
 }
 
 struct FolderCopy: Codable, Hashable {
@@ -30,7 +32,7 @@ struct AudioFolderStore: Codable, Equatable {
 
 enum FolderIO {
     enum Failure: LocalizedError {
-        case noFolder, noAccess, mismatch(String), missing(String)
+        case noFolder, noAccess, mismatch(String), missing(String), uploading(String)
 
         var errorDescription: String? {
             switch self {
@@ -38,6 +40,7 @@ enum FolderIO {
             case .noAccess: return "Tolstoy can't open your folder. Choose it again in Settings → Storage."
             case .mismatch(let name): return "The copy of \(name) in your folder doesn't match. Nothing was removed."
             case .missing(let name): return "\(name) isn't in your folder any more. Nothing was changed."
+            case .uploading(let name): return "\(name) is still uploading from your folder's app. Try again once it shows there."
             }
         }
     }
@@ -97,8 +100,8 @@ enum FolderIO {
             guard AudiobookReader.extensions.contains(url.pathExtension.lowercased()),
                   let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
             let full = url.resolvingSymlinksInPath().standardizedFileURL.path
-            let relative = full.hasPrefix(base + "/") ? String(full.dropFirst(base.count + 1)) : url.lastPathComponent
-            found.append((url, relative, Int64(values.fileSize ?? 0)))
+            guard full.hasPrefix(base + "/") else { continue }
+            found.append((url, String(full.dropFirst(base.count + 1)), Int64(values.fileSize ?? 0)))
         }
         return found.map { (url: $0.0, path: $0.1, size: $0.2) }
     }
@@ -111,12 +114,34 @@ enum FolderIO {
         var used = Set<String>()
         var result: [FolderFile] = []
         for file in local {
+            guard file.size > 0 else { return nil }
             let sameSize = folder.filter { $0.size == file.size && !used.contains($0.path) }
             guard !sameSize.isEmpty, let sha = file.sha() else { return nil }
             guard let hit = sameSize.first(where: { $0.sha() == sha }) else { return nil }
             used.insert(hit.path)
-            result.append(FolderFile(path: hit.path, local: file.name, sha: sha))
+            result.append(FolderFile(path: hit.path, local: file.name, sha: sha, size: file.size))
         }
         return result
+    }
+
+    /// Before the phone's copy goes: every recorded file is listed in the folder at its size, and none reports it is
+    /// still uploading. (A cloud app's own upload can't be proved from here; the reader is asked to check too.)
+    static func stillThere(_ copy: FolderCopy, under base: URL) throws {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .ubiquitousItemIsUploadedKey, .ubiquitousItemIsUploadingKey]
+        for file in copy.files {
+            let url = base.appendingPathComponent(file.path)
+            let values: URLResourceValues
+            do {
+                values = try url.resourceValues(forKeys: keys)
+            } catch let error as NSError where error.code == NSFileReadNoSuchFileError {
+                throw Failure.missing(file.path)
+            } catch {
+                throw Failure.noAccess
+            }
+            if let size = file.size, let listed = values.fileSize, Int64(listed) != size { throw Failure.mismatch(file.path) }
+            if values.ubiquitousItemIsUploading == true || values.ubiquitousItemIsUploaded == false {
+                throw Failure.uploading(file.path)
+            }
+        }
     }
 }

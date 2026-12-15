@@ -25,6 +25,9 @@ final class SpeechPlayer: NSObject {
     }
     private(set) var position: ReadingPosition = .start
     private(set) var notice: String?
+
+    /// A line from elsewhere for the reader (0.57.0: a copy back from their folder that failed).
+    func say(_ line: String) { notice = line }
     /// Listening reached a page still being converted; it carries on by itself when that page is ready.
     private(set) var waitingForPage: Int?
     /// Whether a book is converting or in line to convert (set by the app from the conversion queue).

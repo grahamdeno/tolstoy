@@ -278,6 +278,26 @@ final class AudioFolderTests: XCTestCase {
         XCTAssertEqual(FolderIO.audioFiles(under: root).map(\.path).sorted(), ["a.mp3", "sub/b.mp3"])
     }
 
+    func testStillThereChecksEveryFileAndSize() throws {
+        let sub = root.appendingPathComponent("b", isDirectory: true)
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        try Data("12345".utf8).write(to: sub.appendingPathComponent("part-001.mp3"))
+        let good = FolderCopy(files: [FolderFile(path: "b/part-001.mp3", local: "part-001.mp3", sha: "x", size: 5)], date: Date())
+        XCTAssertNoThrow(try FolderIO.stillThere(good, under: root))
+        var wrongSize = good
+        wrongSize.files[0].size = 6
+        XCTAssertThrowsError(try FolderIO.stillThere(wrongSize, under: root))
+        var gone = good
+        gone.files[0].path = "b/part-002.mp3"
+        XCTAssertThrowsError(try FolderIO.stillThere(gone, under: root))
+    }
+
+    func testEmptyFilesNeverMatch() {
+        let local = [(name: "source.mp3", size: Int64(0), sha: { Optional("e") })]
+        let folder = [(path: "x.mp3", size: Int64(0), sha: { Optional("e") })]
+        XCTAssertNil(FolderIO.match(local: local, folder: folder))
+    }
+
     func testFolderFileRoundTripAndDamagedSetAside() throws {
         let store = BookStore(root: root)
         var folder = AudioFolderStore(bookmark: Data([1, 2]), name: "Tolstoy Audiobooks")

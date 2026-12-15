@@ -229,15 +229,15 @@ final class AudioStorage {
 
     /// A known free source, and not one made here with a Google voice (that would cost money to make again).
     func canDownloadAgain(_ bookID: UUID) -> Bool {
-        if inFolder(bookID) { return true }
         guard let source = sources[bookID] else { return false }
         return BookFinder.isAllowedDownload(source.download) && library?.madeAudio.contains(bookID) != true
     }
 
-    /// Removable without asking first: in the reader's folder (checked file by file), downloaded here, or a title
-    /// match the reader confirmed.
+    /// Removable without asking first: downloaded here, or a title match the reader confirmed. A copy in the reader's
+    /// folder never counts: removing that one checks the folder first and asks (`removeKeepingFolderCopy`), and it
+    /// is never suggested or removed automatically.
     func isTrusted(_ bookID: UUID) -> Bool {
-        inFolder(bookID) || (canDownloadAgain(bookID) && sources[bookID]?.trusted == true)
+        canDownloadAgain(bookID) && sources[bookID]?.trusted == true
     }
 
     func inFolder(_ bookID: UUID) -> Bool { folder.copies[bookID.uuidString] != nil }
@@ -260,10 +260,8 @@ final class AudioStorage {
     /// Forgets a deleted book's source and folder record (the files in the reader's folder stay).
     func forget(_ bookID: UUID) {
         if sources.removeValue(forKey: bookID) != nil { save() }
-        if folder.copies.removeValue(forKey: bookID.uuidString) != nil { saveFolder() }
+        if folder.copies.removeValue(forKey: bookID.uuidString) != nil { try? library?.store.saveAudioFolder(folder) }
     }
-
-    private func saveFolder() { try? library?.store.saveAudioFolder(folder) }
 
     private func save() { try? library?.store.saveAudioSources(sources) }
 
@@ -391,9 +389,21 @@ extension AudioStorage {
         guard let data = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) else {
             return "Tolstoy couldn't keep access to that folder. Choose it again, or pick another."
         }
+        let previous = folder
         folder.bookmark = data
         folder.name = url.lastPathComponent
-        saveFolderFile()
+        // Records are checked against the new folder: one whose files aren't there is dropped while the audiobook is
+        // still on the phone; a removed one keeps its record (Copy back then says what's missing).
+        for (key, copy) in folder.copies {
+            guard let id = UUID(uuidString: key), !isRemoved(id) else { continue }
+            if (try? FolderIO.stillThere(copy, under: url)) == nil { folder.copies.removeValue(forKey: key) }
+        }
+        do {
+            try library?.store.saveAudioFolder(folder)
+        } catch {
+            folder = previous
+            return "Couldn't save the folder choice. Try again."
+        }
         return nil
     }
 
@@ -412,8 +422,9 @@ extension AudioStorage {
         return url
     }
 
-    /// Copies an audiobook's sound files to the folder, reads each back and checks it against the original, records
-    /// it, and only then removes the files on the phone. Returns a line for the reader.
+    /// Copies an audiobook's sound files to the folder, reads each back and checks it against the original, and
+    /// records it. Nothing on the phone is removed here: that's a separate step (`removeKeepingFolderCopy`), once the
+    /// folder's app has uploaded it. Returns a line for the reader.
     func moveToFolder(_ bookID: UUID) async -> String {
         guard let library, let book = library.book(id: bookID), library.isAudio(bookID) else { return "This isn't an audiobook." }
         guard let base = resolvedFolder() else { return (hasFolder ? FolderIO.Failure.noAccess : .noFolder).errorDescription ?? "" }
@@ -438,20 +449,61 @@ extension AudioStorage {
                     let dest = target.appendingPathComponent(url.lastPathComponent)
                     try FolderIO.coordinatedCopy(from: url, to: dest)
                     guard FolderIO.coordinatedHash(dest) == sha else { throw FolderIO.Failure.mismatch(url.lastPathComponent) }
-                    files.append(FolderFile(path: "\(sub)/\(url.lastPathComponent)", local: url.lastPathComponent, sha: sha))
+                    let size = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+                    files.append(FolderFile(path: "\(sub)/\(url.lastPathComponent)", local: url.lastPathComponent, sha: sha, size: size))
                 }
                 return files
             }.value
-            // Recorded and saved before anything on the phone is removed.
             folder.copies[bookID.uuidString] = FolderCopy(files: files, date: Date())
-            try library.store.saveAudioFolder(folder)
-            guard player?.isActive(for: bookID) != true else { return "Copied to your folder. It stays on the phone while it's playing." }
-            try library.store.removeAudioFiles(for: bookID)
-            removed.insert(bookID)
-            return "Moved \(book.title) to \(folder.name ?? "your folder"). Play copies it back."
+            do {
+                try library.store.saveAudioFolder(folder)
+            } catch {
+                folder.copies.removeValue(forKey: bookID.uuidString)
+                return "Copied, but Tolstoy couldn't record it. It stays on the phone."
+            }
+            return "Copied \(book.title) to \(folder.name ?? "your folder"). Once it shows there, Remove frees the space."
         } catch {
             refreshRemoved()
             return (error as? LocalizedError)?.errorDescription ?? "Couldn't move it to your folder. Nothing was removed."
+        }
+    }
+
+    /// Removes the phone's copy of an audiobook kept in the folder, after checking every recorded file is listed there
+    /// at its size and not still uploading. Deletes only the recorded files, and only if each is unchanged on the phone.
+    func removeKeepingFolderCopy(_ bookID: UUID) async -> String {
+        guard let library, let book = library.book(id: bookID), let copy = folder.copies[bookID.uuidString] else {
+            return "This audiobook isn't in your folder."
+        }
+        guard !isRemoved(bookID), !busy.contains(bookID), player?.isActive(for: bookID) != true else {
+            return "This audiobook is playing or busy. Try again when it isn't."
+        }
+        guard let base = resolvedFolder() else { return FolderIO.Failure.noAccess.errorDescription ?? "" }
+        busy.insert(bookID)
+        defer { busy.remove(bookID) }
+        let bookFolder = library.store.folder(for: bookID)
+        do {
+            try await Task.detached(priority: .userInitiated) {
+                let scoped = base.startAccessingSecurityScopedResource()
+                defer { if scoped { base.stopAccessingSecurityScopedResource() } }
+                guard scoped || FileManager.default.isReadableFile(atPath: base.path) else { throw FolderIO.Failure.noAccess }
+                try FolderIO.stillThere(copy, under: base)
+            }.value
+            guard player?.isActive(for: bookID) != true else { return "It's playing now, so it stays on the phone." }
+            // Only the files that were copied, and only if each is the size it was.
+            for file in copy.files {
+                let url = bookFolder.appendingPathComponent(file.local)
+                let size = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1)
+                guard file.size == nil || file.size == size else {
+                    return "\(file.local) changed on the phone since it was copied. Move it to your folder again first."
+                }
+            }
+            for file in copy.files {
+                try? FileManager.default.removeItem(at: bookFolder.appendingPathComponent(file.local))
+            }
+            refreshRemoved()
+            return "Removed \(book.title) from the phone. Play copies it back from \(folder.name ?? "your folder")."
+        } catch {
+            return (error as? LocalizedError)?.errorDescription ?? "Couldn't check your folder. Nothing was removed."
         }
     }
 
@@ -474,10 +526,10 @@ extension AudioStorage {
                 try await Task.detached(priority: .userInitiated) {
                     let scoped = base.startAccessingSecurityScopedResource()
                     defer { if scoped { base.stopAccessingSecurityScopedResource() } }
-                    try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+                    // Not intermediate: a book deleted meanwhile isn't recreated as an empty folder.
+                    try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
                     for file in copy.files {
                         let source = base.appendingPathComponent(file.path)
-                        guard FileManager.default.fileExists(atPath: source.path) else { throw FolderIO.Failure.missing(file.path) }
                         let dest = staging.appendingPathComponent(file.local)
                         try FolderIO.coordinatedCopy(from: source, to: dest)
                         guard FileFingerprint.of(dest) == file.sha else { throw FolderIO.Failure.mismatch(file.path) }
@@ -501,7 +553,9 @@ extension AudioStorage {
             } catch {
                 try? FileManager.default.removeItem(at: staging)
                 self.restoreFailed(bookID)
-                self.message = (error as? LocalizedError)?.errorDescription ?? "Couldn't copy it back from your folder."
+                let line = (error as? LocalizedError)?.errorDescription ?? "Couldn't copy it back from your folder."
+                self.message = line
+                self.player?.say(line)
             }
         }
         return play ? "Copying \(book.title) from your folder. It plays when it's ready." : "Copying \(book.title) from your folder."
@@ -516,6 +570,7 @@ extension AudioStorage {
             library.isAudio($0.id) && !inFolder($0.id) && !isRemoved($0.id) && !busy.contains($0.id)
         }.map { (id: $0.id, files: library.store.audioFiles(for: $0.id)) }
         guard !candidates.isEmpty else { return "Every audiobook on the phone is already in your folder." }
+        guard !finding else { return "Already looking." }
         finding = true
         defer { finding = false }
         let found: [(UUID, [FolderFile])] = await Task.detached(priority: .userInitiated) {
@@ -542,9 +597,15 @@ extension AudioStorage {
             }
             return matched
         }.value
+        let before = folder
         for (id, files) in found { folder.copies[id.uuidString] = FolderCopy(files: files, date: Date()) }
-        if !found.isEmpty { saveFolderFile() }
+        if !found.isEmpty {
+            do { try library.store.saveAudioFolder(folder) } catch {
+                folder = before
+                return "Found some, but Tolstoy couldn't record them. Try again."
+            }
+        }
         return found.isEmpty ? "None of your audiobooks are in \(folder.name ?? "your folder") yet."
-            : "Found \(Plural.count(found.count, "audiobook", "audiobooks")) in \(folder.name ?? "your folder"). They can be removed from the phone now."
+            : "Found \(Plural.count(found.count, "audiobook", "audiobooks")) in \(folder.name ?? "your folder"). Each can be removed from the phone once it shows there."
     }
 }
