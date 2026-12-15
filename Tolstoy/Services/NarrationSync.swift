@@ -69,9 +69,25 @@ final class NarrationSync {
     private let library: Library
     private let onDevice: OnDeviceQueue
 
+    /// Posted when an audiobook's follow-along files are set aside because its timing moved (0.61.0).
+    nonisolated static let setAside = Notification.Name("NarrationSync.setAside")
+
     init(library: Library, onDevice: OnDeviceQueue) {
         self.library = library
         self.onDevice = onDevice
+        NotificationCenter.default.addObserver(forName: Self.setAside, object: nil, queue: .main) { [weak self] note in
+            guard let id = note.userInfo?["audioID"] as? UUID else { return }
+            MainActor.assumeIsolated { self?.forget(id) }
+        }
+    }
+
+    /// Forgets everything held in memory for one audiobook, so its chapters are worked out again from the new timing.
+    func forget(_ audioID: UUID) {
+        let prefix = "\(audioID)#"
+        maps = maps.filter { !$0.key.hasPrefix(prefix) }
+        misses = misses.filter { !$0.hasPrefix(prefix) }
+        pageTries = pageTries.filter { !$0.key.hasPrefix(prefix) }
+        state = state.filter { !$0.key.hasPrefix(prefix) }
     }
 
     private func key(_ audioID: UUID, _ chapter: Int) -> String { "\(audioID)#\(chapter)" }

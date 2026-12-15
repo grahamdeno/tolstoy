@@ -109,7 +109,7 @@ struct StorageView: View {
             } header: {
                 Text("Your folder")
             } footer: {
-                Text(folderNote ?? storage.message ?? "For audiobooks that aren't on a free site. Choose a folder in Files, such as one in Google Drive. Move to folder copies an audiobook there and checks every file; once it shows in the folder's own app, Remove frees the space and Play copies it back. Folder names include book titles. Tolstoy reaches the folder only through Files.")
+                Text(folderNote ?? storage.message ?? "For audiobooks that aren't on a free site. Choose a folder in Files, such as one in Google Drive. Move to folder copies an audiobook there and checks every file; once it shows in the folder's own app, Remove from iPhone frees the space, and Copy to iPhone or Play brings it back. Folder names include book titles. Tolstoy reaches the folder only through Files.")
             }
 
             Section {
@@ -123,29 +123,24 @@ struct StorageView: View {
                 .frame(minHeight: 44)
             }
 
+            // 0.61.0: on the phone and not on the phone in separate sections, so where each copy is can't be mistaken.
             Section {
-                ForEach(rows) { row in
-                    StorageRow(row: row, playing: player.isActive(for: row.id), removeFromPhone: {
-                        removingFromPhone = row
-                    }, move: {
-                        Task {
-                            note = await storage.moveToFolder(row.id)
-                            reload()
-                        }
-                    }) {
-                        if row.needsConfirm { confirming = row; return }
-                        if storage.removeDownload(row.id) {
-                            note = "Removed \(row.title). Play downloads it again."
-                            reload()
-                        }
-                    } download: {
-                        note = storage.downloadAgain(row.id, play: false)
-                    }
-                }
+                ForEach(rows.filter { !$0.removed }) { row in rowView(row) }
             } header: {
-                Text("Audiobooks")
+                Text("On this iPhone · \(Self.size(rows.filter { !$0.removed }.reduce(0) { $0 + $1.bytes }))")
             } footer: {
                 Text(note ?? "Largest first. Audiobooks made with a Google voice and copies with no known source stay on the phone.")
+            }
+
+            let away = rows.filter(\.removed)
+            if !away.isEmpty {
+                Section {
+                    ForEach(away) { row in rowView(row) }
+                } header: {
+                    Text("Not on this iPhone · \(away.count)")
+                } footer: {
+                    Text("Playing one also brings it back.")
+                }
             }
         }
         .settingsPage("Storage")
@@ -195,6 +190,25 @@ struct StorageView: View {
         hasSuggestions = !storage.suggestions().isEmpty
     }
 
+    private func rowView(_ row: Row) -> some View {
+        StorageRow(row: row, playing: player.isActive(for: row.id), removeFromPhone: {
+            removingFromPhone = row
+        }, move: {
+            Task {
+                note = await storage.moveToFolder(row.id)
+                reload()
+            }
+        }) {
+            if row.needsConfirm { confirming = row; return }
+            if storage.removeDownload(row.id) {
+                note = "Removed \(row.title) from this iPhone. Play downloads it again."
+                reload()
+            }
+        } download: {
+            note = storage.downloadAgain(row.id, play: false)
+        }
+    }
+
     private func pickFolder() {
         filePicker.pickOne([.folder]) { result in
             if case .success(let url) = result {
@@ -218,10 +232,10 @@ private struct StorageRow: View {
     var download: () -> Void
 
     private var status: String {
-        if row.removed { return "Not downloaded" }
+        if row.removed { return row.inFolder ? "In your folder" : "On LibriVox" }
         if row.made { return "Made with a Google voice · \(StorageView.size(row.bytes))" }
         if row.busy { return "Copying…" }
-        let kind = row.inFolder ? "In your folder, also on the phone" : row.needsConfirm ? "Matched on LibriVox"
+        let kind = row.inFolder ? "Copy in your folder" : row.needsConfirm ? "Matched on LibriVox"
             : row.canDownloadAgain ? "Can download again" : "Only copy"
         return kind + " · \(StorageView.size(row.bytes))"
     }
@@ -236,11 +250,11 @@ private struct StorageRow: View {
             if row.busy {
                 ProgressView()
             } else if row.removed {
-                Button(row.inFolder ? "Copy back" : "Download", action: download).buttonStyle(.bordered)
+                Button(row.inFolder ? "Copy to iPhone" : "Download", action: download).buttonStyle(.bordered)
             } else if row.inFolder && !playing {
-                Button("Remove", role: .destructive, action: removeFromPhone).buttonStyle(.bordered)
+                Button("Remove from iPhone", role: .destructive, action: removeFromPhone).buttonStyle(.bordered)
             } else if row.canDownloadAgain && !playing {
-                Button("Remove", role: .destructive, action: remove).buttonStyle(.bordered)
+                Button("Remove from iPhone", role: .destructive, action: remove).buttonStyle(.bordered)
             } else if row.canMove && !playing {
                 Button("Move to folder", action: move).buttonStyle(.bordered)
             }
@@ -249,11 +263,11 @@ private struct StorageRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityActions {
             if !row.busy, row.removed {
-                Button(row.inFolder ? "Copy back" : "Download", action: download)
+                Button(row.inFolder ? "Copy to iPhone" : "Download", action: download)
             } else if !row.busy, row.inFolder, !playing {
                 Button("Remove from iPhone", action: removeFromPhone)
             } else if !row.busy, row.canDownloadAgain, !playing {
-                Button("Remove download", action: remove)
+                Button("Remove from iPhone", action: remove)
             } else if !row.busy, row.canMove, !playing {
                 Button("Move to folder", action: move)
             }

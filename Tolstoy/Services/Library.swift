@@ -535,7 +535,11 @@ final class Library {
         try store.saveAudioInfo(merged, for: bookID)
         audioCache[bookID] = .some(merged)
         // Follow-along maps hold times: set them aside (never deleted) if the timing moved.
-        if Self.timingMoved(old: old, new: merged) { store.setAsideNarration(for: bookID) }
+        if Self.timingMoved(old: old, new: merged) {
+            store.setAsideNarration(for: bookID)
+            // 0.61.0: drop the follow-along maps already in memory too, so the page never follows the old times.
+            NotificationCenter.default.post(name: NarrationSync.setAside, object: nil, userInfo: ["audioID": bookID])
+        }
     }
 
     nonisolated static func timingMoved(old: AudioInfo, new: AudioInfo) -> Bool {

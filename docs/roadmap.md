@@ -583,6 +583,9 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - CarPlay rows say "Not downloaded", "Downloading 34% · plays when ready", "Downloads on Wi-Fi" or "In your folder" for audiobooks whose sound was removed; rows refresh every 2 seconds while downloading.
 - Tapping one in CarPlay, or Keep listening on one, starts the download and plays it when ready with the app in the background, only within 10 minutes of the tap, only while CarPlay is connected (or Keep listening was pressed), and only if nothing else is playing.
 
+- Follow-along maps held in memory are dropped when an audiobook's timing moves after downloading again (audit follow-up).
+- Storage splits audiobooks into On this iPhone (with its total) and Not on this iPhone; rows say where the other copy is; buttons read Remove from iPhone, Copy to iPhone and Download (approved by Graham 2026-12-15).
+
 ## v0.60.0 Chat replies read aloud, keyboard away (asked by Graham 2026-12-15)
 
 - Listen under every reply in the author, Jung, notes and library chats, read by a Kokoro natural voice on the phone (no Google characters, nothing sent); touch and hold to choose the voice. Read in short pieces, each made while the last plays. Offers the voice download if it isn't on the phone.
