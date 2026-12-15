@@ -168,9 +168,9 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
 
     private var accentHex: UInt32 {
         switch self {
-        case .paper: return 0x9A4F0A
-        case .sepia: return 0x844206
-        case .ink: return 0xF5A54A
+        case .paper: return 0x2F4B7C
+        case .sepia: return 0x2C4470
+        case .ink: return 0x9DB4E0
         case .matte: return 0x4E5189
         case .matteNight: return 0xB4B2E6
         }

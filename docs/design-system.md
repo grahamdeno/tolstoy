@@ -13,7 +13,7 @@ asset catalog, the player's look in `PlayerStyle.swift`, shared pieces in `Compo
 | Surface | `#FFFDF8` | `#16234A` |
 | Ink | `#13213F` | `#F4EFE6` |
 | Secondary | `#4A5677` | `#A9B3CF` |
-| Accent (amber) | `#9A4F0A` | `#F5A54A` |
+| Accent (ink blue, from 0.56.1; was amber `#9A4F0A`/`#F5A54A`) | `#2F4B7C` (sepia `#2C4470`) | `#9DB4E0` |
 | On accent | `#FFFDF8` | `#13213F` |
 
 Shadows use midnight (`Theme.navyShadow`), never brown. Book cloths (oxblood, forest, navy, cognac, plum, cedar)
