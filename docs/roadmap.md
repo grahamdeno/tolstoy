@@ -578,6 +578,10 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.61.8 Full book menu on paper books (asked by Graham 2026-12-15)
+
+- A book only on paper uses the same grouped menu as other books (Edit details, Read next, About, Listen log, Organize, Get, Delete), without the items that need text (Find in book, quote card, voice, text size, shadow study).
+
 ## v0.61.7 Word check for editions (asked by Graham 2026-12-15)
 
 - Check editions: Check words (one book) or Check all words listens to three 20-second spots of the audiobook (12%, 50%, 85%) on the phone and looks for runs of three words in the ebook. 45% or more on average, every spot 25% or more: the same text; 20% or less: a different text, which moves the book to Unsolved; otherwise it says which spot doesn't match. Needs iOS 26 and Speech Recognition. Results last until the app closes; nothing is stored or sent.

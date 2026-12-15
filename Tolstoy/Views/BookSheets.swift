@@ -59,6 +59,8 @@ struct BookMoreItems: View {
         if let book = library.book(id: bookID) {
             let here = player.isActive(for: bookID) ? player.position : book.position
             let audio = library.isAudio(bookID)
+            // A book only on paper has no text here: no find, quote card, voice, text size or shadow study (0.61.8).
+            let paper = library.isPaperOnly(bookID)
             Section {
                 Button(library.isFinished(bookID) ? "Mark as not finished" : "Mark as finished", systemImage: "checkmark.circle") {
                     library.setFinished(bookID, !library.isFinished(bookID))
@@ -71,22 +73,24 @@ struct BookMoreItems: View {
             }
             Section {
                 if let ask { Button("Ask about this", systemImage: "bubble.left.and.bubble.right", action: ask) }
-                if !audio { Button("Find in book", systemImage: "magnifyingglass") { open(.find) } }
+                if !audio && !paper { Button("Find in book", systemImage: "magnifyingglass") { open(.find) } }
                 Button("Listen log", systemImage: "clock.arrow.circlepath") { open(.log) }
-                if !audio, let passage = library.passage(bookID: bookID, at: here), !passage.isEmpty {
+                if !audio, !paper, let passage = library.passage(bookID: bookID, at: here), !passage.isEmpty {
                     ShareLink(item: QuoteCardImage(text: passage, bookTitle: book.title),
                               preview: SharePreview("Quote card", image: Image(systemName: "quote.opening"))) {
                         Label("Share a quote card", systemImage: "square.and.arrow.up")
                     }
                 }
             }
-            Section {
-                if !audio {
-                    Button("Voice", systemImage: "waveform") { open(.voice) }
-                    Button("Text size and theme", systemImage: "textformat.size") { open(.reading) }
+            if !paper {
+                Section {
+                    if !audio {
+                        Button("Voice", systemImage: "waveform") { open(.voice) }
+                        Button("Text size and theme", systemImage: "textformat.size") { open(.reading) }
+                    }
+                    // From 0.61.0 also for audiobooks: the linked ebook's text, or the titles and what Claude knows.
+                    Button("Shadow study", systemImage: "list.number") { open(.shadow) }
                 }
-                // From 0.61.0 also for audiobooks: the linked ebook's text, or the titles and what Claude knows.
-                Button("Shadow study", systemImage: "list.number") { open(.shadow) }
             }
             Section {
                 Menu {

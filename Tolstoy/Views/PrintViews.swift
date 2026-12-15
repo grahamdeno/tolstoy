@@ -425,13 +425,9 @@ struct PrintBookView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
+                    // 0.61.8: the same grouped book menu as everywhere else, with Edit details.
                     Menu {
-                        Button(library.isFinished(bookID) ? "Mark as not finished" : "Mark as finished", systemImage: "checkmark.circle") {
-                            library.setFinished(bookID, !library.isFinished(bookID))
-                        }
-                        Button("Find the audiobook", systemImage: "headphones") { sheet = .copies }
-                        Button("Find a different cover", systemImage: "photo") { sheet = .cover }
-                        Button("Delete", systemImage: "trash", role: .destructive) { askDelete = true }
+                        BookMoreItems(bookID: bookID, open: { sheet = $0 }, askReconvert: {}, askDelete: { askDelete = true })
                     } label: { Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44) }
                     .accessibilityLabel("More")
                 }
