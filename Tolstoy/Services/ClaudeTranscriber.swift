@@ -451,8 +451,11 @@ extension ClaudeChat {
         """
     }
 
-    static func feedbackPrompt(chapter: Int, of total: Int, title: String, guess: String, chapterInText: Bool) -> String {
-        let source = chapterInText
+    static func feedbackPrompt(chapter: Int, of total: Int, title: String, guess: String, chapterInText: Bool,
+                               audiobook: Bool = false) -> String {
+        let source = audiobook
+            ? "This is an audiobook: above are only its chapter names, not its text. Use what is reliably known about the book. If you don't know this book well enough to judge the guess, say so plainly instead of inventing what the chapter holds."
+            : chapterInText
             ? "The chapter's text is included in the book text above."
             : "This chapter's text may not be in the book text above yet. Use what is there and what is reliably known about the book, and say so if you are unsure."
         return """
@@ -467,7 +470,7 @@ extension ClaudeChat {
         """
     }
 
-    private func oneShot(book: Book, aroundPage: Int, prompt: String, maxTokens: Int) async throws -> String {
+    private func oneShot(book: Book, aroundPage: Int, prompt: String, maxTokens: Int, author: String? = nil) async throws -> String {
         var request = URLRequest(url: ClaudeTranscriber.endpoint)
         request.httpMethod = "POST"
         request.timeoutInterval = 120
@@ -479,7 +482,8 @@ extension ClaudeChat {
             "max_tokens": maxTokens,
             "system": [[
                 "type": "text",
-                "text": "The book: \"\(book.title)\".\n\n" + Self.context(for: book, around: aroundPage),
+                "text": "The book: \"\(book.title)\"" + (author.map { " by \($0)" } ?? "") + ".\n\n"
+                    + Self.context(for: book, around: aroundPage),
                 "cache_control": ["type": "ephemeral"],
             ] as [String: Any]],
             "messages": [["role": "user", "content": prompt]],
@@ -507,9 +511,13 @@ extension ClaudeChat {
         return ChapterTitles.parseList(reply)
     }
 
-    func shadowFeedback(book: Book, chapter: Int, of total: Int, title: String, guess: String, chapterInText: Bool) async throws -> String {
-        let prompt = Self.feedbackPrompt(chapter: chapter, of: total, title: title, guess: guess, chapterInText: chapterInText)
-        return try await oneShot(book: book, aroundPage: chapterInText ? chapter : 0, prompt: prompt, maxTokens: 4000)
+    func shadowFeedback(book: Book, chapter: Int, of total: Int, title: String, guess: String, chapterInText: Bool,
+                        audiobook: Bool = false, author: String? = nil) async throws -> String {
+        let prompt = Self.feedbackPrompt(chapter: chapter, of: total, title: title, guess: guess, chapterInText: chapterInText,
+                                         audiobook: audiobook)
+        // An audiobook's pages hold only its chapter names, so that is all of it that is sent (0.61.0).
+        return try await oneShot(book: book, aroundPage: chapterInText ? chapter : 0, prompt: prompt, maxTokens: 4000,
+                                 author: audiobook ? author : nil)
     }
 }
 

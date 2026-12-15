@@ -586,6 +586,9 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Follow-along maps held in memory are dropped when an audiobook's timing moves after downloading again (audit follow-up).
 - Storage splits audiobooks into On this iPhone (with its total) and Not on this iPhone; rows say where the other copy is; buttons read Remove from iPhone, Copy to iPhone and Download (approved by Graham 2026-12-15).
 
+- One book menu in the player and on the book page, grouped: Mark as finished, Read next, About this book, Edit details; Ask about this, Find in book, Listen log, Share a quote card; Voice, Text size and theme, Shadow study; Organize (shelf, book or document, link, in print); Get (Get the ebook or audiobook, covers, cheap copy, Google voice, convert again); Delete. The player's bottom More becomes Notes. Cover long-press keeps its short list (approved by Graham 2026-12-15).
+- Shadow study for audiobooks: the linked ebook's text, or with none linked the title, author, chapter names and what Claude knows, with Link with an ebook or PDF offered (approved by Graham 2026-12-15).
+
 ## v0.60.0 Chat replies read aloud, keyboard away (asked by Graham 2026-12-15)
 
 - Listen under every reply in the author, Jung, notes and library chats, read by a Kokoro natural voice on the phone (no Google characters, nothing sent); touch and hold to choose the voice. Read in short pieces, each made while the last plays. Offers the voice download if it isn't on the phone.

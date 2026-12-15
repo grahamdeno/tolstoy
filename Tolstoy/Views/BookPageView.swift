@@ -172,7 +172,6 @@ struct BookPageView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Notes", systemImage: "bookmark") { notesOpen = true }
-                    Button("Edit details", systemImage: "pencil") { editingDetails = true }
                     BookMoreItems(bookID: bookID, open: { moreSheet = $0 },
                                   askReconvert: { confirmReconvert = true }, askDelete: { confirmDelete = true })
                 } label: {

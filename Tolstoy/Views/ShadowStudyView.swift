@@ -16,13 +16,17 @@ struct ShadowStudyView: View {
     @State private var loadingTitles = false
     @State private var error: String?
     @State private var task: Task<Void, Never>?
+    @State private var linking = false
 
     private var book: Book? { library.book(id: bookID) }
+    /// An audiobook with no linked ebook (0.61.0): Claude has only the titles and what it knows of the book.
+    private var isAudio: Bool { library.isAudio(bookID) }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    if isAudio { audioNote }
                     if loadingTitles {
                         HStack(spacing: 10) {
                             ProgressView()
@@ -59,12 +63,13 @@ struct ShadowStudyView: View {
                 }
             }
             .onAppear(perform: start)
+            .sheet(isPresented: $linking) { PairPickerView(bookID: bookID) }
             .onDisappear { task?.cancel() }
         }
     }
 
     private var noChaptersText: String {
-        if let book, library.isEPUB(book.id) { return "This book doesn't list its chapters, so there's nothing to preview." }
+        if let book, library.isEPUB(book.id) || library.isAudio(book.id) { return "This book doesn't list its chapters, so there's nothing to preview." }
         if (book?.convertedCount ?? 0) == 0 { return "Convert the first pages of this book, then come back: the chapter titles come from its table of contents." }
         return "Claude couldn't find a list of chapters in the pages converted so far."
     }
@@ -98,6 +103,18 @@ struct ShadowStudyView: View {
                 Text(error == nil ? "Start" : "Try again").frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.tolstoyPrimary)
+        }
+    }
+
+    private var audioNote: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Claude has the title, author and chapter names, and what it knows of the book. That works well for well-known books. For anything less known, link your ebook or PDF and Claude reads its text instead.")
+                .font(.footnote)
+                .foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Link with an ebook or PDF", systemImage: "link") { linking = true }
+                .font(.subheadline.weight(.semibold))
+                .frame(minHeight: 44)
         }
     }
 
@@ -209,7 +226,7 @@ struct ShadowStudyView: View {
         study = library.shadowStudy(for: bookID) ?? ShadowStudy()
         study.status = study.status == .done ? .done : .inProgress
         if study.chapters.isEmpty {
-            if library.isEPUB(bookID) {
+            if library.isEPUB(bookID) || isAudio {
                 study.chapters = ChapterTitles.fromChapters(book)
             }
             // A scanned book waits for Start: nothing is sent just by opening the study.
@@ -257,7 +274,8 @@ struct ShadowStudyView: View {
             defer { working = false }
             do {
                 let feedback = try await client.shadowFeedback(book: book, chapter: chapter, of: total,
-                                                               title: title, guess: text, chapterInText: inText)
+                                                               title: title, guess: text, chapterInText: inText,
+                                                               audiobook: isAudio, author: library.author(of: bookID))
                 study.entries.removeAll { $0.chapter == chapter }
                 study.entries.append(.init(chapter: chapter, title: title, guess: text, feedback: feedback))
                 guess = ""

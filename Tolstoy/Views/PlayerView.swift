@@ -148,7 +148,7 @@ struct MiniPlayer: View {
 
 /// Which sheet the player has open.
 enum PlayerSheet: String, Identifiable {
-    case contents, notes, timer, speed, voice, shadow, reading, details, log, find, pair, cover, copies, print, google
+    case contents, notes, timer, speed, voice, shadow, reading, details, log, find, pair, cover, copies, print, google, edit, edition
     var id: String { rawValue }
 }
 
@@ -444,7 +444,8 @@ struct PlayerView: View {
                 .accessibilityLabel("Play on another speaker")
             Menu {
                 BookMoreItems(bookID: bookID, open: { sheet = $0 },
-                              askReconvert: { confirmReconvert = true }, askDelete: { confirmDelete = true })
+                              askReconvert: { confirmReconvert = true }, askDelete: { confirmDelete = true },
+                              ask: askAction)
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
@@ -592,38 +593,15 @@ struct PlayerView: View {
         return scores.count == count ? scores : nil
     }
 
-    /// One row for everything else: Speed, Timer, Contents, Save and More. Each opens one thing.
+    /// One row for everything else: Speed, Timer, Contents, Save and Notes. Each opens one thing.
     private func bottomRow(_ book: Book) -> some View {
         HStack(alignment: .top, spacing: 4) {
             bottomButton(title: "Speed", value: AppSettings.speedLabel(settings.speedMultiplier)) { sheet = .speed }
             bottomButton(title: timerTitle, systemImage: "moon.zzz", highlighted: player.sleepTimer != .off) { sheet = .timer }
             bottomButton(title: "Contents", systemImage: "list.bullet") { sheet = .contents }
             bottomButton(title: saved ? "Saved" : "Save", systemImage: saved ? "checkmark" : "plus.circle") { saveMoment(book) }
-            Menu {
-                Button("Notes", systemImage: "note.text") { sheet = .notes }
-                if audio == nil {
-                    Button("Ask about this", systemImage: "bubble.left.and.bubble.right") {
-                        chatOpen = ChatOpening(position: position(book), quote: nil)
-                    }
-                    Button("Voice", systemImage: "waveform") { sheet = .voice }
-                } else if let textID = library.pairedText(forAudio: bookID) {
-                    // The narrator of an ebook (0.53.0): ask about where the narrator is, in the ebook.
-                    Button("Ask about this", systemImage: "bubble.left.and.bubble.right") {
-                        library.syncPairedText(fromAudio: bookID)
-                        chatOpen = ChatOpening(position: library.book(id: textID)?.position ?? .start, quote: nil)
-                    }
-                }
-                Button("Listen log", systemImage: "clock.arrow.circlepath") { sheet = .log }
-                Button("About this book", systemImage: "info.circle") { sheet = .details }
-            } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: "ellipsis.circle").font(.title3)
-                    Text("More").font(.caption)
-                }
-                .foregroundStyle(Theme.ink)
-                .frame(maxWidth: .infinity, minHeight: 56)
-            }
-            .accessibilityLabel("Notes, Ask and more")
+            // 0.61.0: Notes directly; Ask, Voice, Listen log and About are in the one book menu at the top.
+            bottomButton(title: "Notes", systemImage: "note.text") { sheet = .notes }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityShowsLargeContentViewer()
@@ -633,6 +611,19 @@ struct PlayerView: View {
     private var timerTitle: String {
         guard player.sleepTimer != .off, let left = player.sleepRemaining else { return "Timer" }
         return ListeningTime.label(left)
+    }
+
+    /// Ask about this, opened where the reader or the narrator is; nil for an audiobook with no linked ebook.
+    private var askAction: (() -> Void)? {
+        guard let book = library.book(id: bookID) else { return nil }
+        if !library.isAudio(bookID) {
+            return { chatOpen = ChatOpening(position: position(book), quote: nil) }
+        }
+        guard let textID = library.pairedText(forAudio: bookID) else { return nil }
+        return {
+            library.syncPairedText(fromAudio: bookID)
+            chatOpen = ChatOpening(position: library.book(id: textID)?.position ?? .start, quote: nil)
+        }
     }
 
     private func bottomButton(title: String, systemImage: String? = nil, value: String? = nil,

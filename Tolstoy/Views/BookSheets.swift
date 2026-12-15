@@ -26,7 +26,7 @@ extension PlayerSheet {
         case .timer: ListeningSheet(focus: .timer)
         case .speed: ListeningSheet(focus: .speed)
         case .voice: VoiceSheet()
-        case .shadow: ShadowStudyView(bookID: bookID)
+        case .shadow: ShadowStudyEntry(bookID: bookID)
         case .reading: ReadingControls()
         case .details: DetailsSheet(bookID: bookID)
         case .log: ListenLogSheet(bookID: bookID)
@@ -36,16 +36,20 @@ extension PlayerSheet {
         case .copies: CheapCopySheet(bookID: bookID)
         case .print: PrintSheet(bookID: bookID)
         case .google: MakeAudiobookSheet(bookID: bookID)
+        case .edit: EditDetailsSheet(bookID: bookID)
+        case .edition: FindEditionSheet(bookID: bookID)
         }
     }
 }
 
-/// The "…" menu for a book, the same in the player and on the book page.
+/// The "…" menu for a book, the same in the player and on the book page (grouped in 0.61.0).
 struct BookMoreItems: View {
     let bookID: UUID
     let open: (PlayerSheet) -> Void
     let askReconvert: () -> Void
     let askDelete: () -> Void
+    /// Ask about this, where the screen can open the conversation at the reader's place.
+    var ask: (() -> Void)? = nil
 
     @Environment(ConversionQueue.self) private var conversion
     @Environment(Library.self) private var library
@@ -54,79 +58,114 @@ struct BookMoreItems: View {
     var body: some View {
         if let book = library.book(id: bookID) {
             let here = player.isActive(for: bookID) ? player.position : book.position
-            Button(library.isFinished(bookID) ? "Mark as not finished" : "Mark as finished", systemImage: "checkmark.circle") {
-                library.setFinished(bookID, !library.isFinished(bookID))
+            let audio = library.isAudio(bookID)
+            Section {
+                Button(library.isFinished(bookID) ? "Mark as not finished" : "Mark as finished", systemImage: "checkmark.circle") {
+                    library.setFinished(bookID, !library.isFinished(bookID))
+                }
+                if library.isWanted(bookID), library.wantAbove(bookID) != nil {
+                    Button("Read next", systemImage: "arrow.up.to.line") { library.moveWantToTop(bookID) }
+                }
+                Button("About this book", systemImage: "info.circle") { open(.details) }
+                Button("Edit details", systemImage: "pencil") { open(.edit) }
             }
-            Menu {
-                ForEach(library.shelves) { shelf in
-                    Button {
-                        library.move(bookID: bookID, toShelf: shelf.id)
-                    } label: {
-                        if library.shelf(containing: bookID)?.id == shelf.id {
-                            Label(shelf.name, systemImage: "checkmark")
-                        } else {
-                            Text(shelf.name)
-                        }
+            Section {
+                if let ask { Button("Ask about this", systemImage: "bubble.left.and.bubble.right", action: ask) }
+                if !audio { Button("Find in book", systemImage: "magnifyingglass") { open(.find) } }
+                Button("Listen log", systemImage: "clock.arrow.circlepath") { open(.log) }
+                if !audio, let passage = library.passage(bookID: bookID, at: here), !passage.isEmpty {
+                    ShareLink(item: QuoteCardImage(text: passage, bookTitle: book.title),
+                              preview: SharePreview("Quote card", image: Image(systemName: "quote.opening"))) {
+                        Label("Share a quote card", systemImage: "square.and.arrow.up")
                     }
                 }
-                if library.shelf(containing: bookID) != nil {
-                    Button("Take off shelf") { library.move(bookID: bookID, toShelf: nil) }
+            }
+            Section {
+                if !audio {
+                    Button("Voice", systemImage: "waveform") { open(.voice) }
+                    Button("Text size and theme", systemImage: "textformat.size") { open(.reading) }
                 }
-            } label: {
-                Label("Move to shelf", systemImage: "books.vertical")
-            }
-            if library.isWanted(bookID), library.wantAbove(bookID) != nil {
-                Button("Read next", systemImage: "arrow.up.to.line") { library.moveWantToTop(bookID) }
-            }
-            Button(library.lacksCover(bookID) ? "Find a cover" : "Find a different cover", systemImage: "photo") { open(.cover) }
-            if library.kind(of: book) == .book {
-                Button("Find a cheap copy",
-                       systemImage: "tag") { open(.copies) }
-            }
-            if !library.isAudio(bookID), library.pairedAudio(forText: bookID) == nil, book.convertedCount > 0 {
-                Button("Make an audiobook with a Google voice", systemImage: "waveform") { open(.google) }
-            }
-            if library.kind(of: book) == .book {
-                Button(library.printCopy(bookID) == nil ? "I have it in print" : "In print", systemImage: "book.closed") { open(.print) }
-            }
-            if library.hasFoundCover(bookID) {
-                Button("Use the book's own cover", systemImage: "arrow.uturn.backward") { library.removeFoundCover(for: bookID) }
-            }
-            let other: LibraryKind = library.kind(of: book) == .book ? .document : .book
-            Button("Mark as \(other.title.lowercased())", systemImage: other.systemImage) { library.setKind(other, for: bookID) }
-            if library.partner(of: bookID) != nil {
-                Button(library.isAudio(bookID) ? "Unlink from the ebook" : "Unlink from the audiobook", systemImage: "link") {
-                    library.unpair(bookID)
-                }
-            } else {
-                Button(library.isAudio(bookID) ? "Link with an ebook or PDF" : "Link with an audiobook", systemImage: "link") {
-                    open(.pair)
-                }
-            }
-            Divider()
-            if !library.isAudio(bookID) {
-                Button("Find in book", systemImage: "magnifyingglass") { open(.find) }
-            }
-            Button("About this book", systemImage: "info.circle") { open(.details) }
-            Button("Listen log", systemImage: "clock.arrow.circlepath") { open(.log) }
-            if !library.isAudio(bookID), let passage = library.passage(bookID: bookID, at: here), !passage.isEmpty {
-                ShareLink(item: QuoteCardImage(text: passage, bookTitle: book.title),
-                          preview: SharePreview("Quote card", image: Image(systemName: "quote.opening"))) {
-                    Label("Share a quote card", systemImage: "square.and.arrow.up")
-                }
-            }
-            if book.convertedCount > 0 && !library.isEPUB(bookID) && !library.isAudio(bookID) {
-                Button("Convert again with pictures", systemImage: "arrow.triangle.2.circlepath", action: askReconvert)
-                    .disabled(conversion.isConverting(bookID) || conversion.isWaiting(bookID) || library.isReconverting(bookID))
-            }
-            if !library.isAudio(bookID) {
+                // From 0.61.0 also for audiobooks: the linked ebook's text, or the titles and what Claude knows.
                 Button("Shadow study", systemImage: "list.number") { open(.shadow) }
-                Button("Voice", systemImage: "waveform") { open(.voice) }
-                Button("Text size and theme", systemImage: "textformat.size") { open(.reading) }
             }
-            Divider()
-            Button("Delete from this iPhone", systemImage: "trash", role: .destructive, action: askDelete)
+            Section {
+                Menu {
+                    shelfMenu
+                    let other: LibraryKind = library.kind(of: book) == .book ? .document : .book
+                    Button("Mark as \(other.title.lowercased())", systemImage: other.systemImage) { library.setKind(other, for: bookID) }
+                    if library.partner(of: bookID) != nil {
+                        Button(audio ? "Unlink from the ebook" : "Unlink from the audiobook", systemImage: "link") {
+                            library.unpair(bookID)
+                        }
+                    } else {
+                        Button(audio ? "Link with an ebook or PDF" : "Link with an audiobook", systemImage: "link") {
+                            open(.pair)
+                        }
+                    }
+                    if library.kind(of: book) == .book {
+                        Button(library.printCopy(bookID) == nil ? "I have it in print" : "In print", systemImage: "book.closed") { open(.print) }
+                    }
+                } label: {
+                    Label("Organize", systemImage: "folder")
+                }
+                Menu {
+                    if !library.isPaperOnly(bookID), library.partner(of: bookID) == nil {
+                        Button(audio ? "Get the ebook" : "Get the audiobook", systemImage: audio ? "book" : "headphones") { open(.edition) }
+                    }
+                    Button(library.lacksCover(bookID) ? "Find a cover" : "Find a different cover", systemImage: "photo") { open(.cover) }
+                    if library.hasFoundCover(bookID) {
+                        Button("Use the book's own cover", systemImage: "arrow.uturn.backward") { library.removeFoundCover(for: bookID) }
+                    }
+                    if library.kind(of: book) == .book {
+                        Button("Find a cheap copy", systemImage: "tag") { open(.copies) }
+                    }
+                    if !audio, library.pairedAudio(forText: bookID) == nil, book.convertedCount > 0 {
+                        Button("Make an audiobook with a Google voice", systemImage: "waveform") { open(.google) }
+                    }
+                    if book.convertedCount > 0 && !library.isEPUB(bookID) && !audio {
+                        Button("Convert again with pictures", systemImage: "arrow.triangle.2.circlepath", action: askReconvert)
+                            .disabled(conversion.isConverting(bookID) || conversion.isWaiting(bookID) || library.isReconverting(bookID))
+                    }
+                } label: {
+                    Label("Get", systemImage: "arrow.down.circle")
+                }
+            }
+            Section {
+                Button("Delete from this iPhone", systemImage: "trash", role: .destructive, action: askDelete)
+            }
         }
+    }
+
+    @ViewBuilder private var shelfMenu: some View {
+        Menu {
+            ForEach(library.shelves) { shelf in
+                Button {
+                    library.move(bookID: bookID, toShelf: shelf.id)
+                } label: {
+                    if library.shelf(containing: bookID)?.id == shelf.id {
+                        Label(shelf.name, systemImage: "checkmark")
+                    } else {
+                        Text(shelf.name)
+                    }
+                }
+            }
+            if library.shelf(containing: bookID) != nil {
+                Button("Take off shelf") { library.move(bookID: bookID, toShelf: nil) }
+            }
+        } label: {
+            Label("Move to shelf", systemImage: "books.vertical")
+        }
+    }
+}
+
+/// Shadow study on an audiobook uses its linked ebook when there is one (0.61.0).
+struct ShadowStudyEntry: View {
+    let bookID: UUID
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        let target = library.isAudio(bookID) ? (library.pairedText(forAudio: bookID) ?? bookID) : bookID
+        ShadowStudyView(bookID: target).id(target)
     }
 }
 

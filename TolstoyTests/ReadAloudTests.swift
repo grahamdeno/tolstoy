@@ -29,3 +29,17 @@ final class ReadAloudTests: XCTestCase {
         XCTAssertEqual(String(shown.characters), "Bold and italic")
     }
 }
+
+/// 0.61.0: shadow study on an audiobook with no linked ebook.
+final class AudiobookShadowTests: XCTestCase {
+    func testPromptSaysOnlyChapterNamesAndNotToInvent() {
+        let prompt = ClaudeChat.feedbackPrompt(chapter: 0, of: 3, title: "One", guess: "x", chapterInText: false, audiobook: true)
+        XCTAssertTrue(prompt.contains("only its chapter names"))
+        XCTAssertTrue(prompt.contains("say so plainly"))
+    }
+
+    func testBookPromptUnchanged() {
+        let prompt = ClaudeChat.feedbackPrompt(chapter: 0, of: 3, title: "One", guess: "x", chapterInText: true)
+        XCTAssertTrue(prompt.contains("The chapter's text is included"))
+    }
+}
