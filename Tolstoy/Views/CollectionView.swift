@@ -529,7 +529,7 @@ enum ImportRunner {
     /// PDFs, EPUBs and DRM-free audiobooks.
     static var contentTypes: [UTType] {
         [.pdf, .epub, .mpeg4Audio, .mp3, UTType("com.apple.m4a-audio"), UTType("com.apple.protected-mpeg-4-audio"),
-         UTType(filenameExtension: "m4b"), .zip, .folder].compactMap { $0 }
+         UTType(filenameExtension: "m4b"), .mpeg4Movie, .zip, .folder].compactMap { $0 }
     }
 
     /// Imports the picked files and reports any failures. Nothing converts until the reader agrees to the price.

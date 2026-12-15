@@ -5,7 +5,8 @@ import UIKit
 
 /// Reads an audiobook file on the phone: title, author, length, chapter marks and cover picture.
 enum AudiobookReader {
-    static let extensions: Set<String> = ["m4b", "m4a", "mp3", "aac"]
+    /// From 0.57.2 also .mp4: some audiobook backups use it (an "MPEG-4 movie" holding only sound and a cover).
+    static let extensions: Set<String> = ["m4b", "m4a", "mp3", "aac", "mp4"]
 
     static func isAudio(_ url: URL) -> Bool { extensions.contains(url.pathExtension.lowercased()) }
 
@@ -37,6 +38,8 @@ enum AudiobookReader {
             throw try await asset.load(.hasProtectedContent) ? ReadError.protected : ReadError.unreadable
         }
         if try await asset.load(.hasProtectedContent) { throw ReadError.protected }
+        // An audiobook needs sound; an .mp4 with no audio track is a video, not a book.
+        guard !(try await asset.loadTracks(withMediaType: .audio)).isEmpty else { throw ReadError.unreadable }
         let duration = try await asset.load(.duration).seconds
         guard duration.isFinite, duration > 0 else { throw ReadError.unreadable }
 

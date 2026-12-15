@@ -310,3 +310,12 @@ final class AudioFolderTests: XCTestCase {
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: root.path).contains { $0.hasPrefix("audio-folder.damaged-") })
     }
 }
+
+/// 0.57.2: an .mp4 audiobook (an "MPEG-4 movie" holding sound) imports and is treated as the book's sound file.
+final class Mp4AudiobookTests: XCTestCase {
+    func testMp4IsAnAudiobookFile() {
+        XCTAssertTrue(AudiobookReader.extensions.contains("mp4"))
+        XCTAssertTrue(BookStore.isOwnAudioFile("source.mp4"))
+        XCTAssertTrue(ImportRunner.contentTypes.contains(.mpeg4Movie))
+    }
+}

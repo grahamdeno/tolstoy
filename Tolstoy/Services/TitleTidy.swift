@@ -4,7 +4,7 @@ import Foundation
 /// Worked out on the phone. Renaming changes only the title shown and used for matching; every link, note,
 /// place and shelf is tied to the book's id, so nothing else changes.
 enum TitleTidy {
-    static let extensions = ["pdf", "epub", "m4b", "mp3", "m4a", "aac", "zip"]
+    static let extensions = ["pdf", "epub", "m4b", "mp3", "m4a", "aac", "mp4", "zip"]
     private static let small: Set<String> = ["a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "into",
                                               "of", "on", "or", "the", "to", "with"]
 

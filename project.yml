@@ -6,8 +6,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.57.1"
-    CURRENT_PROJECT_VERSION: "24"
+    MARKETING_VERSION: "0.57.2"
+    CURRENT_PROJECT_VERSION: "25"
 packages:
   SpeechSwift:
     url: https://github.com/soniqo/speech-swift
