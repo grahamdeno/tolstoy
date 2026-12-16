@@ -593,6 +593,8 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
   book cropped and panned"): `FadedCover`, zoomed, cropped, faded to about a fifth, drifting slowly over 45 seconds
   (still with Reduce Motion; plain under Increase Contrast). Replaces the blue cloud and the sitting layers, which
   showed as flat bands; Mood colours on keeps the clouds and layers.
+- In print: "Photograph your page" broke over three lines; the buttons read "Photo of page" and "Save passage" on one
+  line (VoiceOver keeps the full names) and stack when text is large.
 - Progress rings (Home's Also reading, the book page) were trimmed at the top and bottom: drawn inside their frame now.
 - The wave's knob was cut in half at the start (and end) of a chapter: the line now starts and ends a knob's width in.
 - A title's picture: a chosen cover first, then a printed copy's own cover (paper from its ISBN, ebook, scan) over an

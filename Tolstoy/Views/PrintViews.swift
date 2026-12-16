@@ -198,13 +198,16 @@ struct PrintPanel: View {
             }
             ButtonRow {
                 Button { if CameraAccess.ready(else: { message = $0 }) { camera = .place } } label: {
-                    Label("Photograph your page", systemImage: "camera").frame(maxWidth: .infinity, minHeight: 44)
+                    // 0.65.0: short enough for one line ("Photograph your page" broke over three).
+                    Label("Photo of page", systemImage: "camera").lineLimit(1).frame(maxWidth: .infinity, minHeight: 44)
                 }
+                .accessibilityLabel("Photograph your page")
                 .buttonStyle(.tolstoySecondary)
                 Button { if CameraAccess.ready(else: { message = $0 }) { camera = .passage } } label: {
-                    Label("Save a passage", systemImage: "highlighter").frame(maxWidth: .infinity, minHeight: 44)
+                    Label("Save passage", systemImage: "highlighter").lineLimit(1).frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.tolstoySecondary)
+                .accessibilityLabel("Save a passage")
             }
             Button("Log reading without the timer") { logging = true }
                 .font(.subheadline).frame(minHeight: 44)
