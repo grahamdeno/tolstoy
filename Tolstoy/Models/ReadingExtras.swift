@@ -10,6 +10,9 @@ struct ReadingNote: Codable, Identifiable, Hashable {
     var text: String
     var note: String?
     var createdAt: Date = Date()
+    /// 0.68.0: who said the quoted words when the note came from a chat ("Gogol", "Carl Jung"); nil for the book's own
+    /// words. Optional, so notes saved before read as they always did.
+    var from: String?
 }
 
 /// A spoiler-free recap and the people met so far, written by Claude from the pages up to `throughPage`.

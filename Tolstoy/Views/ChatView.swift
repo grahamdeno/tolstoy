@@ -26,6 +26,8 @@ struct ChatView: View {
     @State private var confirmClear = false
     @State private var task: Task<Void, Never>?
     @State private var quote: String?
+    /// 0.68.0: a note being made from this conversation.
+    @State private var noteDraft: ChatNoteSheet.Draft?
     @FocusState private var inputFocused: Bool
 
     private var book: Book? { library.book(id: bookID) }
@@ -55,7 +57,7 @@ struct ChatView: View {
                         LazyVStack(alignment: .leading, spacing: 14) {
                             if chat.messages.isEmpty { suggestions }
                             ForEach(chat.messages) { message in
-                                MessageBubble(message: message, authorName: authorName)
+                                MessageBubble(message: message, authorName: authorName, saveNote: { startNote(from: $0) })
                                     .id(message.id)
                             }
                             if sending {
@@ -114,6 +116,15 @@ struct ChatView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
                 }
+                // 0.68.0: a note from the conversation, starting from the last reply.
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        startNote(from: chat.messages.last { $0.speaker == .persona })
+                    } label: {
+                        Label("Note", systemImage: "square.and.pencil")
+                    }
+                    .accessibilityLabel("New note from this conversation")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("Author's name…", systemImage: "person.text.rectangle") {
@@ -127,6 +138,7 @@ struct ChatView: View {
                     }
                 }
             }
+            .sheet(item: $noteDraft) { ChatNoteSheet(bookID: bookID, draft: $0) }
             .alert("Author's name", isPresented: $editingAuthor) {
                 TextField("For example, Jane Austen", text: $authorDraft)
                 Button("Save") {
@@ -278,11 +290,19 @@ struct ChatView: View {
     private func save() {
         library.saveChat(chat, for: bookID)
     }
+
+    /// Opens a new note on this book at the place the conversation is about, quoting a reply if there is one.
+    private func startNote(from message: ChatMessage?) {
+        let who = (message?.persona ?? persona).displayName(authorName: authorName)
+        noteDraft = .init(quote: message?.text ?? "", from: message == nil ? nil : who,
+                          position: position ?? library.book(id: bookID)?.position ?? .start)
+    }
 }
 
 private struct MessageBubble: View {
     let message: ChatMessage
     let authorName: String?
+    var saveNote: (ChatMessage) -> Void = { _ in }
 
     var body: some View {
         let fromReader = message.speaker == .reader
@@ -307,7 +327,17 @@ private struct MessageBubble: View {
                 : "\((message.persona ?? .author).displayName(authorName: authorName)), imagined: \(message.text)")
             if !fromReader {
                 // 0.60.0: read aloud in a natural voice on the phone.
-                ReadAloudButton(text: message.text, id: message.id.uuidString)
+                HStack(spacing: 16) {
+                    ReadAloudButton(text: message.text, id: message.id.uuidString)
+                    // 0.68.0: keep what was said as a note on this book.
+                    Button { saveNote(message) } label: {
+                        Label("Save to notes", systemImage: "plus")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: fromReader ? .trailing : .leading)

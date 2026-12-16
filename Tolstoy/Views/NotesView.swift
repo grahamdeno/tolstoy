@@ -157,7 +157,7 @@ private struct NoteRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("\(note.kind == .highlight ? "Highlight" : "Saved moment") · \(unit) \(note.position.page + 1)")
+                Text("\(note.from.map { "From \($0)" } ?? (note.kind == .highlight ? "Highlight" : "Saved moment")) · \(unit) \(note.position.page + 1)")
                 Spacer()
                 Text(note.createdAt, format: .dateTime.month(.abbreviated).day())
                 Menu {
