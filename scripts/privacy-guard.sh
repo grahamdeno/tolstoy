@@ -3,7 +3,8 @@
 # Promise: page images go only to Anthropic; books, text and listening stay on the phone.
 # Enforced here:
 #   1. The only network host in app code is api.anthropic.com (console.anthropic.com is allowed as a plain link),
-#      except BookFinder.swift, which may also use www.gutenberg.org and librivox.org (free editions) and
+#      except BookFinder.swift, which may also use www.gutenberg.org, librivox.org and (from 0.69.1) archive.org (free
+#      editions and recordings; the Internet Archive already served LibriVox downloads) and
 #      openlibrary.org, covers.openlibrary.org and itunes.apple.com (covers), all reader-initiated.
 #      GoogleVoice.swift may use only texttospeech.googleapis.com (Google voices, with the reader's own key, from 0.41.0).
 #   2. Only ClaudeTranscriber.swift, BookFinder.swift and GoogleVoice.swift may use a network API (URLSession, web
@@ -18,7 +19,7 @@ NETWORK_FILES='^(ClaudeTranscriber\.swift|BookFinder\.swift|GoogleVoice\.swift)$
 VOICE_FILE='GoogleVoice.swift'
 VOICE_HOSTS='^texttospeech\.googleapis\.com$'
 FINDER_FILE='BookFinder.swift'
-FINDER_HOSTS='^(www\.gutenberg\.org|librivox\.org|openlibrary\.org|covers\.openlibrary\.org|itunes\.apple\.com|www\.googleapis\.com)$'
+FINDER_HOSTS='^(www\.gutenberg\.org|librivox\.org|archive\.org|openlibrary\.org|covers\.openlibrary\.org|itunes\.apple\.com|www\.googleapis\.com)$'
 # Other ways to reach the network. None may appear outside the transcriber.
 NETWORK_APIS='URLSession|NWConnection|CFNetwork|NSURLConnection|AsyncImage|WKWebView|SFSafariViewController|import Network|import WebKit|NSStream|CFStream'
 BANNED='Firebase|Amplitude|Mixpanel|Segment|Sentry|Crashlytics|AppsFlyer|Adjust|FacebookSDK|GoogleAnalytics|TelemetryDeck'

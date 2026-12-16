@@ -13,6 +13,8 @@ struct FindNarratorSheet: View {
     @Environment(\.openURL) private var openURL
     @State private var mine = NarratorFinder.Mine()
     @State private var free: [BookFinder.Recording]?
+    /// 0.69.1: public-domain recordings at the Internet Archive beyond LibriVox's.
+    @State private var archive: [BookFinder.Recording]?
     @State private var leftOut = 0
     @State private var freeProblem: String?
     @State private var offers: [NarratorFinder.Offer]?
@@ -45,6 +47,20 @@ struct FindNarratorSheet: View {
                     Text("Free · LibriVox")
                 } footer: {
                     if leftOut > 0 { Text("Your own recording isn't shown.") }
+                }
+                Section {
+                    if let archive {
+                        if archive.isEmpty {
+                            Text("No other free recordings there.").foregroundStyle(Theme.secondary)
+                        }
+                        ForEach(archive) { rec in freeRow(rec) }
+                    } else if freeProblem == nil {
+                        HStack(spacing: 10) { ProgressView(); Text("Looking on the Internet Archive…").foregroundStyle(Theme.secondary) }
+                    }
+                } header: {
+                    Text("Free · Internet Archive")
+                } footer: {
+                    Text("Public-domain readings beyond LibriVox: older library and radio recordings and other volunteers. Only the title is sent.")
                 }
                 Section {
                     if let offers {
@@ -92,22 +108,32 @@ struct FindNarratorSheet: View {
             known.narrator = await NarratorFinder.narrator(of: url, author: author)
         }
         mine = known
+        // 0.69.1: searched and matched by the main title ("Thus Spake Zarathustra", not its subtitle), without
+        // backup tags such as "[B00…]" or "(Unabridged)".
+        let wanted = TitleText.main(FolderScanner.clean(book.title))
         do {
-            // 0.69.1: searched and matched by the main title ("Thus Spake Zarathustra", not its subtitle), without
-            // backup tags such as "[B00…]" or "(Unabridged)".
-            let wanted = TitleText.main(FolderScanner.clean(book.title))
+            async let others = (try? BookFinder.archiveRecordings(title: wanted)) ?? []
             let all = try await BookFinder.librivoxRecordings(title: wanted)
             let fitting = all.filter { rec in
                 (TitleMatch.same(rec.found.title, book.title) || TitleMatch.same(TitleText.main(rec.found.title), wanted))
                     && !SwitchAsk.authorsConflict(rec.found.author, author)
             }
-            let others = fitting.filter {
+            let kept = fitting.filter {
                 !NarratorFinder.isMine(id: $0.id, readers: $0.readers, seconds: $0.found.seconds.map(Double.init), mine: known)
             }
-            leftOut = fitting.count - others.count
-            free = others
+            leftOut = fitting.count - kept.count
+            free = kept
+            let fromArchive = await others
+            archive = fromArchive.filter { rec in
+                (TitleMatch.same(rec.found.title, book.title) || TitleMatch.same(TitleText.main(FolderScanner.clean(rec.found.title)), wanted))
+                    && !SwitchAsk.authorsConflict(rec.found.author, author)
+                    && !NarratorFinder.isMine(id: rec.id, readers: [], seconds: rec.found.seconds.map(Double.init), mine: known)
+            }
         } catch {
             freeProblem = (error as? LocalizedError)?.errorDescription ?? "Couldn't reach LibriVox. Try again."
+            archive = ((try? await BookFinder.archiveRecordings(title: wanted)) ?? []).filter {
+                !NarratorFinder.isMine(id: $0.id, readers: [], seconds: $0.found.seconds.map(Double.init), mine: known)
+            }
         }
     }
 

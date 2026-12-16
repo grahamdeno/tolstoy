@@ -52,4 +52,11 @@ final class NarratorFinderTests: XCTestCase {
         XCTAssertFalse(SwitchAsk.authorsConflict("Nikolai Gogol", "N. Gogol"))
         XCTAssertTrue(SwitchAsk.authorsConflict("Nikolai Gogol", "Leo Tolstoy"))
     }
+
+    func testArchiveRuntimesReadAsSeconds() {
+        XCTAssertEqual(BookFinder.runtimeSeconds("12:34:56"), 45_296)
+        XCTAssertEqual(BookFinder.runtimeSeconds("34:56"), 2_096)
+        XCTAssertEqual(BookFinder.runtimeSeconds("754"), 754)
+        XCTAssertNil(BookFinder.runtimeSeconds("n/a"))
+    }
 }

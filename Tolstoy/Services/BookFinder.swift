@@ -124,10 +124,12 @@ enum BookFinder {
         var readers: [String]
         /// The first section's MP3 at the Internet Archive, for a sample.
         var sample: URL?
+        /// 0.69.1: an Internet Archive item (not LibriVox); its sample is found when Play is tapped.
+        var archiveID: String? = nil
         var id: String { found.id }
         /// "Mark Smith", or "Group reading · 11 readers".
         var narratorLine: String {
-            if readers.isEmpty { return "Reader not listed" }
+            if readers.isEmpty { return archiveID == nil ? "Reader not listed" : "Internet Archive recording" }
             if readers.count == 1 { return readers[0] }
             if readers.count <= 3 { return readers.joined(separator: ", ") }
             return "Group reading · \(readers.count) readers"
@@ -189,6 +191,73 @@ enum BookFinder {
         }
     }
 
+    // MARK: Internet Archive recordings (0.69.1): public-domain readings beyond LibriVox's own
+
+    private struct ArchiveSearchReply: Decodable {
+        struct Response: Decodable { var docs: [Doc] }
+        struct Doc: Decodable {
+            var identifier: String
+            var title: Loose?
+            var creator: Loose?
+            var runtime: Loose?
+        }
+        /// A field the Archive sends as text or a list of texts.
+        struct Loose: Decodable {
+            var text: String?
+            init(from decoder: Decoder) throws {
+                let c = try decoder.singleValueContainer()
+                if let s = try? c.decode(String.self) { text = s } else { text = (try? c.decode([String].self))?.first }
+            }
+        }
+        var response: Response
+    }
+
+    /// Audiobook recordings of a title at the Internet Archive that aren't LibriVox's (those are listed from LibriVox).
+    /// Only the title is sent. Each downloads as the Archive's zip of its MP3s.
+    static func archiveRecordings(title: String) async throws -> [Recording] {
+        let cleaned = title.replacingOccurrences(of: "\"", with: " ")
+        var parts = URLComponents(string: "https://archive.org/advancedsearch.php")!
+        parts.queryItems = [
+            URLQueryItem(name: "q", value: "title:(\"\(cleaned)\") AND mediatype:(audio) AND -collection:(librivoxaudio)"),
+            URLQueryItem(name: "fl[]", value: "identifier"), URLQueryItem(name: "fl[]", value: "title"),
+            URLQueryItem(name: "fl[]", value: "creator"), URLQueryItem(name: "fl[]", value: "runtime"),
+            URLQueryItem(name: "rows", value: "20"), URLQueryItem(name: "output", value: "json"),
+        ]
+        let data = try await get(parts.url!)
+        guard !data.isEmpty, let reply = try? JSONDecoder().decode(ArchiveSearchReply.self, from: data) else { return [] }
+        return reply.response.docs.compactMap { doc in
+            let id = doc.identifier
+            guard !id.lowercased().contains("librivox"),
+                  let safe = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+                  let zip = URL(string: "https://archive.org/compress/\(safe)/formats=VBR%20MP3&file=/\(safe).zip"),
+                  isAllowedDownload(zip) else { return nil }
+            return Recording(found: Found(id: "ia\(id)", kind: .audiobook, title: doc.title?.text ?? title,
+                                          author: doc.creator?.text ?? "", seconds: doc.runtime?.text.flatMap(runtimeSeconds),
+                                          download: zip, sections: nil),
+                             readers: [], sample: nil, archiveID: id)
+        }
+    }
+
+    /// "12:34:56", "34:56" or "754" (seconds) → seconds.
+    static func runtimeSeconds(_ text: String) -> Int? {
+        let parts = text.split(separator: ":").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+        guard !parts.isEmpty else { return nil }
+        return parts.reduce(0) { $0 * 60 + $1 }
+    }
+
+    /// The first MP3 of an Archive item, for a sample: read from its file list (one small request when Play is tapped).
+    static func archiveSample(_ id: String) async -> URL? {
+        guard let safe = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+              let url = URL(string: "https://archive.org/metadata/\(safe)/files"),
+              let data = try? await get(url) else { return nil }
+        struct Files: Decodable { struct File: Decodable { var name: String }; var result: [File] }
+        guard let files = try? JSONDecoder().decode(Files.self, from: data),
+              let first = files.result.map(\.name).filter({ $0.lowercased().hasSuffix(".mp3") }).sorted().first,
+              let name = first.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
+        let sample = URL(string: "https://archive.org/download/\(safe)/\(name)")
+        return isAllowedDownload(sample) ? sample : nil
+    }
+
     /// Plays the first half minute of a LibriVox recording, streamed from the Internet Archive. Nothing is kept.
     @MainActor
     @Observable
@@ -201,6 +270,18 @@ enum BookFinder {
         func toggle(_ recording: Recording) {
             if playing == recording.id { stop(); return }
             stop()
+            if recording.sample == nil, let id = recording.archiveID {
+                playing = recording.id
+                Task {
+                    let url = await BookFinder.archiveSample(id)
+                    guard playing == recording.id else { return }
+                    var found = recording
+                    found.sample = url
+                    playing = nil
+                    if url != nil { toggle(found) }
+                }
+                return
+            }
             guard let url = recording.sample, BookFinder.isAllowedDownload(url) else { return }
             let player = AVPlayer(url: url)
             self.player = player

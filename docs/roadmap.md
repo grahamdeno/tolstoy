@@ -586,6 +586,10 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Find another narrator searched LibriVox with the full title and subtitle and read LibriVox's "none found" (a 404) as
   a broken reply ("The site sent back something Tolstoy couldn't read"). It now searches the main title without backup
   tags, matches on it, and a 404 is no results (also for Find a free book).
+- Find another narrator also lists the Internet Archive's public-domain recordings beyond LibriVox's (Graham: "it should
+  check them all"): title search, LibriVox's copies left out, length shown when the Archive lists it, a sample from
+  the item's first MP3, and Get downloads the Archive's zip of its MP3s. Only the title is sent.
+  The privacy guard now allows `archive.org` in `BookFinder.swift` (it already downloaded from the Archive's servers).
 - Find another narrator sits in the main ⋯ menu of an audiobook (book page and player), not inside Get; "Ask about
   this" is "Talk about this".
 - Home's card: the main title only (before a subtitle's colon), chapter names without track numbers ("00 - "), and
