@@ -53,7 +53,7 @@ struct EditionAdviceSheet: View {
                             Label("Claude couldn't settle this from sources.", systemImage: "questionmark.circle")
                                 .font(.subheadline).foregroundStyle(Theme.warning)
                         }
-                        Text(advice.verdict).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                        Text(ReplyText.attributed(advice.verdict)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                         if let todo = advice.todo, !todo.isEmpty {
                             if let link = advice.actionLink {
                                 Link(destination: link) {

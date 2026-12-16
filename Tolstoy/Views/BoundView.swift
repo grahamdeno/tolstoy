@@ -103,7 +103,7 @@ struct BoundView: View {
             if let suggestion {
                 Text("What's next")
                     .font(.headline).foregroundStyle(Theme.ink)
-                Text(suggestion.text)
+                Text(ReplyText.attributed(suggestion.text))
                     .font(.system(.body, design: .serif))
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)

@@ -334,7 +334,7 @@ struct SuggestNextCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let latest {
-                Text(latest.text)
+                Text(ReplyText.attributed(latest.text))
                     .font(.system(.body, design: .serif))
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
@@ -396,7 +396,7 @@ private struct ReaderProfileCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let profile = library.profile {
-                Text(profile.text)
+                Text(ReplyText.attributed(profile.text))
                     .font(.system(.body, design: .serif))
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)

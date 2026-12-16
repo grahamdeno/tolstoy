@@ -33,7 +33,7 @@ struct StorySoFarCard: View {
             }
 
             if let recap {
-                Text(recap.recap)
+                Text(ReplyText.attributed(recap.recap))
                     .font(.system(.body, design: .serif))
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
