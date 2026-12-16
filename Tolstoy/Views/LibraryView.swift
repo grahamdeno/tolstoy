@@ -64,8 +64,6 @@ struct LibraryView: View {
     @Namespace private var coverZoom
     /// The full player opened from the home screen's mini player.
     @State private var homePlayer: BookPageView.PlayerTarget?
-    /// First Page: the first launch shows one sample page before anything else.
-    @State private var firstPage = false
     @State private var showSuggestions = false
     @State private var findingFree = false
     @State private var askTidy = false
@@ -130,17 +128,7 @@ struct LibraryView: View {
                 }
             }
             .animation(.snappy, value: player.bookID)
-            .fullScreenCover(isPresented: $firstPage, onDismiss: { settings.markTipShown("firstPage") }) {
-                FirstPageView(addBook: {
-                    Task { @MainActor in
-                        try? await Task.sleep(nanoseconds: 500_000_000)
-                        addBooks()
-                    }
-                })
-            }
-            .task {
-                if library.books.isEmpty, !settings.hasShownTip("firstPage") { firstPage = true }
-            }
+            // 0.68.0 (audit D-17): First Page shows at launch from the tabs, not when Library is first opened.
             .fullScreenCover(item: $homePlayer) { target in
                 // Read along opens the reader itself; for an audiobook, its paired ebook.
                 PlayerView(bookID: target.id, onReadAlong: { path = [.reader(library.pairedText(forAudio: target.id) ?? target.id)] },

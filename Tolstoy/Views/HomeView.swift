@@ -15,6 +15,7 @@ struct HomeView: View {
     var openPlayer: (UUID) -> Void = { _ in }
 
     @Environment(Library.self) private var library
+    @Environment(AppSettings.self) private var settings
     @Environment(SpeechPlayer.self) private var player
     @Environment(ConversionQueue.self) private var conversion
     @Environment(ShelfSuggestionQueue.self) private var shelfSuggestions
@@ -31,6 +32,9 @@ struct HomeView: View {
     @State private var goBackup = false
     /// Audiobooks that could link by themselves with their only matching copy, and the last links made (0.61.10).
     @State private var linkReady = 0
+    /// 0.68.0: books in the reader's folder that aren't in Tolstoy, found when Home opens.
+    @State private var folderFound: AudioStorage.FolderScan?
+    @State private var showingFolderScan: AudioStorage.FolderScan?
     @State private var linkedNow: [(audio: UUID, text: UUID)] = []
     @State private var unsolvedEditions = 0
     @State private var lastChat: LastChat?
@@ -148,6 +152,7 @@ struct HomeView: View {
             .navigationDestination(isPresented: $goMissing) { MissingAudiobooksView().claudeAccessGate() }
             .onChange(of: goMissing) { _, open in if !open { Task { await lookForWork() } } }
             .sheet(isPresented: $tidying) { TidyTitlesSheet() }
+            .sheet(item: $showingFolderScan, onDismiss: { Task { await lookForWork() } }) { FolderScanSheet(scan: $0) }
             .sheet(isPresented: $showingJobs) {
                 NavigationStack {
                     ScrollView { JobsPanel().padding(16) }
@@ -530,9 +535,14 @@ struct HomeView: View {
     private var needsYou: some View {
         let titles = library.titlesToTidy.count
         let shelves = shelfSuggestions.pending.count
-        if !linkable.isEmpty || unsolvedEditions > 0 || titles > 0 || shelves > 0 || notBackedUp > 0 || linkReady > 0 || !linkedNow.isEmpty {
+        if folderFound != nil || !linkable.isEmpty || unsolvedEditions > 0 || titles > 0 || shelves > 0 || notBackedUp > 0 || linkReady > 0 || !linkedNow.isEmpty {
             header("Needs you", "hand.point.up.left")
             VStack(spacing: 0) {
+                if let scan = folderFound {
+                    needRow("folder", "\(Plural.count(scan.count, "book", "books")) in your folder \(scan.count == 1 ? "isn't" : "aren't") in Tolstoy yet", "Add") {
+                        showingFolderScan = scan
+                    }
+                }
                 if linkReady > 0 {
                     needRow("link.badge.plus", "\(Plural.count(linkReady, "audiobook matches", "audiobooks match")) your other copies", "Link") {
                         linkedNow = library.autoLinkAudiobooks()
@@ -608,6 +618,11 @@ struct HomeView: View {
         unsolvedEditions = rows.filter { row in
             if case .different = row.verdict { return !row.markedFine } else { return false }
         }.count
+        if let scan = await AudioStorage.shared.scanFolder(), scan.count > 0, scan.signature != settings.folderScanDismissed {
+            folderFound = scan
+        } else {
+            folderFound = nil
+        }
     }
 
     // MARK: What's new

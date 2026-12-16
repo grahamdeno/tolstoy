@@ -88,6 +88,11 @@ final class AppSettings {
         didSet { defaults.set(newBookPlacement, forKey: "newBookPlacement") }
     }
 
+    /// The folder scan the reader answered Not now to (0.68.0); asked again only when the folder holds something new.
+    var folderScanDismissed: String? {
+        didSet { defaults.set(folderScanDismissed, forKey: "folderScanDismissed") }
+    }
+
     /// Atmosphere: the player's colour follows the mood of the passage (worked out on the phone).
     var moodColours: Bool {
         didSet { defaults.set(moodColours, forKey: "moodColours") }
@@ -241,6 +246,7 @@ final class AppSettings {
         driftCheck = defaults.object(forKey: Keys.drift) as? Bool ?? false
         moodColours = defaults.object(forKey: "moodColours") as? Bool ?? false
         newBookPlacement = defaults.string(forKey: "newBookPlacement")
+        folderScanDismissed = defaults.string(forKey: "folderScanDismissed")
         moodWords = defaults.object(forKey: "moodWords") as? Bool ?? false
         undertone = defaults.object(forKey: "undertone") as? Bool ?? false
         lockScreenSentence = defaults.object(forKey: "lockScreenSentence") as? Bool ?? false

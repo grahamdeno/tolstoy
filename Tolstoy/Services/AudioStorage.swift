@@ -778,3 +778,77 @@ extension AudioStorage {
         return play ? "Copying \(book.title) from your folder. It plays when it's ready." : "Copying \(book.title) from your folder."
     }
 }
+
+// MARK: Books in the folder that aren't in Tolstoy (0.68.0)
+
+extension AudioStorage {
+    /// What a look in the reader's folder found: audiobooks (added without downloading) and ebooks and PDFs (copied
+    /// in when added). Listing only; nothing is opened, downloaded or changed.
+    struct FolderScan: Identifiable {
+        let id = UUID()
+        var audiobooks: [FolderCandidate] = []
+        var documents: [URL] = []
+        var count: Int { audiobooks.count + documents.count }
+        /// Names in the scan, so a "Not now" holds until something new appears.
+        var signature: String { (audiobooks.map(\.id) + documents.map(\.lastPathComponent)).sorted().joined(separator: "|") }
+    }
+
+    /// EPUBs and PDFs in the folder (two levels down at most) whose names don't match a book already in the library.
+    func folderDocuments() async -> [URL] {
+        guard let library, let base = resolvedFolder() else { return [] }
+        let known = library.books.filter { !library.isAudio($0.id) }.map(\.title)
+        let found = await Task.detached(priority: .utility) { () -> [URL] in
+            let scoped = base.startAccessingSecurityScopedResource()
+            defer { if scoped { base.stopAccessingSecurityScopedResource() } }
+            return FolderScanner.documents(under: base)
+        }.value
+        return found.filter { url in
+            let title = FolderScanner.title(of: url)
+            return !known.contains { TitleMatch.same($0, title) }
+        }
+    }
+
+    func scanFolder() async -> FolderScan? {
+        guard hasFolder else { return nil }
+        let audio = await folderCandidates().found
+        let docs = await folderDocuments()
+        return FolderScan(audiobooks: audio, documents: docs)
+    }
+}
+
+/// Listing the reader's folder for ebooks and PDFs (0.68.0). Reads names only; iCloud placeholders
+/// (`.name.pdf.icloud`) count under their real name.
+enum FolderScanner {
+    static let documentExtensions: Set<String> = ["epub", "pdf"]
+
+    static func documents(under base: URL, maxDepth: Int = 2) -> [URL] {
+        var out: [URL] = []
+        func walk(_ dir: URL, depth: Int) {
+            guard let items = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey],
+                                                                          options: []) else { return }
+            for url in items {
+                let name = url.lastPathComponent
+                if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                    if depth < maxDepth, !name.hasPrefix(".") { walk(url, depth: depth + 1) }
+                    continue
+                }
+                if documentExtensions.contains(realURL(url).pathExtension.lowercased()) { out.append(url) }
+            }
+        }
+        walk(base, depth: 0)
+        return out.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    /// `.Book.pdf.icloud` (not downloaded yet) stands for `Book.pdf` beside it.
+    static func realURL(_ url: URL) -> URL {
+        let name = url.lastPathComponent
+        guard name.hasPrefix("."), name.hasSuffix(".icloud") else { return url }
+        return url.deletingLastPathComponent().appendingPathComponent(String(name.dropFirst().dropLast(".icloud".count)))
+    }
+
+    static func title(of url: URL) -> String {
+        (realURL(url).lastPathComponent as NSString).deletingPathExtension
+            .replacingOccurrences(of: "_", with: " ")
+            .trimmingCharacters(in: .whitespaces)
+    }
+}

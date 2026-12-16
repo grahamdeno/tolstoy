@@ -578,6 +578,25 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.68.0 Notes from chats, books in your folder, delete with Undo, First Page at launch
+
+- Graham, 2026-12-16: "I approve it all" (the next round) and "I approve all the mockups" (ChatNote, FolderScan).
+- Notes from chats: Save to notes under each reply from the author or Jung, and a Note button at the top of the
+  conversation. The quote can be trimmed; the reader adds their own words. Saved to the book's notes at the place the
+  conversation is about, with `from` naming who said it ("From Gogol" in Notes). Selecting words inside a reply to
+  save just those is not in yet (trim the quote instead).
+- Books in your folder: when Home opens, Tolstoy lists the reader's folder (two levels down) for audiobooks, EPUBs and
+  PDFs not in the library (by name and title). Needs you shows "4 books in your folder aren't in Tolstoy yet"; Add
+  adds audiobooks without downloading and copies ebooks and PDFs in through Files (coordinated read), then asks
+  Where it goes. Not now holds until something new appears. The folder is only read; nothing is sent.
+- Delete acts at once with a 10-second Undo banner (D-63). Nothing on disk changes until the ten seconds are up or
+  another delete starts; if the app closes first, the book is still there.
+- First Page shows at launch for an empty library, not when Library is first opened; its last step opens Add a book
+  (D-17). Empty Home's "Add your first book" opens Add a book too.
+- Claude's formatting shows in What to read next, the reader profile, Story so far, What's next and edition advice
+  (D-44).
+- Stored: `notes.json` notes may carry `from` (optional; older notes read as before). Settings: `folderScanDismissed`.
+
 ## v0.67.0 One accent, solid Home card, no Discover tab, Add a book and Where it goes
 
 - Graham, 2026-12-16: "1. Solid 2. Yes 3. Yes 4. Yes" to the audit decisions, and "I approve the last" to the Add

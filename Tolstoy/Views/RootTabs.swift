@@ -20,6 +20,8 @@ struct RootTabs: View {
     @State private var placement = PlacementAsk.shared
     /// 0.67.0: Home's + asks the Library to open Add a book.
     @State private var addRequest = false
+    /// 0.68.0 (audit D-17): First Page at launch for an empty library; its last step opens Add a book.
+    @State private var firstPage = false
 
     var body: some View {
         TabView(selection: $place) {
@@ -43,6 +45,18 @@ struct RootTabs: View {
         }
         .tint(Theme.accent)
         .filePickerHost(filePicker)
+        .fullScreenCover(isPresented: $firstPage, onDismiss: { settings.markTipShown("firstPage") }) {
+            FirstPageView(addBook: {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    place = .library
+                    addRequest = true
+                }
+            })
+        }
+        .task {
+            if library.books.isEmpty, !settings.hasShownTip("firstPage") { firstPage = true }
+        }
         // 0.68.0 (audit D-63): ten seconds to take a delete back.
         .overlay(alignment: .bottom) {
             if let held = library.heldDelete {
