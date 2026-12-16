@@ -578,6 +578,15 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.64.1 The cover's colour in Matte
+
+- 2026-12-16, from Graham's build 46 check: in Matte the book page had no cover colour (plain paper), though the
+  approved design said Matte gets a tint from the cover.
+- `TitleClouds`: the cover's colour (`CoverTint`, or the book's cloth colour for black, white or grey covers) as soft
+  watercolour clouds, no blurred picture, no glass; behind the book page (fading to paper below the fold) and Home's
+  Keep going card. Plain under Increase Contrast.
+- Player: the wash toward the ground now covers only the lower half, so the clouds behind the cover keep their colour.
+
 ## v0.64.0 Home: Keep going as a book card
 
 - Approved 2026-12-15 (Graham: "Yes", Home mockup on the design board).

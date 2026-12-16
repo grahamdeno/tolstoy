@@ -762,7 +762,10 @@ struct CardWash: View {
     @State private var image: UIImage?
 
     var body: some View {
-        if Look.shared.paper || reduceTransparency || contrast == .increased {
+        if Look.shared.paper && contrast != .increased {
+            // 0.64.1: Matte gets the cover's colour as watercolour clouds, as on the book page.
+            TitleClouds(bookID: bookID, title: title, fadeFrom: 1)
+        } else if Look.shared.paper || reduceTransparency || contrast == .increased {
             Theme.surface
         } else {
             ZStack {

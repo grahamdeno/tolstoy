@@ -2,6 +2,49 @@ import AVKit
 import SwiftUI
 
 /// The book's own cover, blurred and darkened to fill the screen behind the book page and its sheets.
+/// 0.64.1: the cover's colour as soft watercolour clouds, for Matte (no blurred picture, no glass, no glow).
+/// Used behind the book page and Home's Keep going card. Plain under Increase Contrast.
+struct TitleClouds: View {
+    let bookID: UUID
+    let title: String
+    /// Fades to plain ground from this far down (1 = no fade, for a card).
+    var fadeFrom: Double = 0.62
+
+    @Environment(Library.self) private var library
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var tint: RGB?
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let dark = scheme == .dark
+            let colour = Paper.pigment(tint ?? CoverCloth.cloth(for: title).cloth)
+            ZStack {
+                Theme.ground
+                if contrast != .increased {
+                    Circle().fill(colour.opacity(dark ? 0.5 : 0.42)).frame(width: w * 1.1, height: w * 1.1)
+                        .blur(radius: w * 0.3).position(x: w * 0.2, y: min(h * 0.12, w * 0.3))
+                    Circle().fill(colour.opacity(dark ? 0.32 : 0.3)).frame(width: w * 0.9, height: w * 0.9)
+                        .blur(radius: w * 0.28).position(x: w * 0.95, y: min(h * 0.3, w * 0.7))
+                    if fadeFrom < 1 {
+                        LinearGradient(stops: [
+                            .init(color: Theme.ground.opacity(0), location: fadeFrom * 0.55),
+                            .init(color: Theme.ground, location: fadeFrom),
+                        ], startPoint: .top, endPoint: .bottom)
+                    }
+                }
+            }
+            .frame(width: w, height: h)
+            .clipped()
+        }
+        .accessibilityHidden(true)
+        .task(id: bookID) {
+            tint = CoverTint.tint(for: library.pdfURL(for: bookID), fallback: CoverCloth.cloth(for: title).cloth)
+        }
+    }
+}
+
 struct CoverBackdrop: View {
     let bookID: UUID
     let title: String
@@ -13,7 +56,11 @@ struct CoverBackdrop: View {
     @State private var image: UIImage?
 
     var body: some View {
-        if Look.shared.paper {
+        if Look.shared.paper && light {
+            // 0.64.1: Matte's book page gets the cover's colour as soft watercolour clouds (no blur of the picture,
+            // no glass), fading to plain paper below the fold.
+            TitleClouds(bookID: bookID, title: title).ignoresSafeArea()
+        } else if Look.shared.paper {
             // Matte: plain paper, no blurred cover.
             Theme.ground.ignoresSafeArea().accessibilityHidden(true)
         } else {
@@ -382,10 +429,11 @@ struct PlayerView: View {
                 CloudBackdrop(bookID: bookID, title: book.title, mood: moodScore(at: here))
                 StrataBackdrop(sittings: library.sittings(for: bookID), playing: active && player.isPlaying)
                 // 0.63.0: washed light toward the ground from the middle down, where the text and controls sit.
+                // 0.64.1: only the lower half, so the clouds behind the cover keep their colour.
                 LinearGradient(stops: [
-                    .init(color: Theme.ground.opacity(0.25), location: 0),
-                    .init(color: Theme.ground.opacity(0.55), location: 0.4),
-                    .init(color: Theme.ground.opacity(0.82), location: 1),
+                    .init(color: Theme.ground.opacity(0), location: 0.45),
+                    .init(color: Theme.ground.opacity(0.45), location: 0.7),
+                    .init(color: Theme.ground.opacity(0.7), location: 1),
                 ], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
