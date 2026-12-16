@@ -586,6 +586,12 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
   watercolour clouds, no blurred picture, no glass; behind the book page (fading to paper below the fold) and Home's
   Keep going card. Plain under Increase Contrast.
 - Player: the wash toward the ground now covers only the lower half, so the clouds behind the cover keep their colour.
+- Player fits the screen: the cover is sized to the screen's height and the controls sit at the foot; it scrolls only
+  when large text needs it. The chapter shows once. Read from here and Follow on the page show only when a real ebook
+  or scan is linked (they showed for a paper-only copy, and Follow on the page opened blank).
+- One cover per title (`Library.titleCoverURL`): a cover chosen with Find a cover on any copy is used by the player,
+  the book page, Home and the clouds. A mostly black, white or grey cover takes its brightest colour
+  (`CoverTint.vivid`) before falling back to the cloth colour.
 
 ## v0.64.0 Home: Keep going as a book card
 

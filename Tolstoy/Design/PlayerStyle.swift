@@ -31,8 +31,10 @@ enum CoverTint {
     @MainActor
     static func tint(for url: URL, fallback: RGB? = nil) -> RGB? {
         if let hit = cache[url.path] { return hit ?? fallback }
-        let found = ThumbnailCache.image(for: url).flatMap(average)
-        let usable = found.flatMap { isColourful($0) ? $0 : nil }
+        let image = ThumbnailCache.image(for: url)
+        let found = image.flatMap(average)
+        // 0.64.1: a mostly black, white or grey cover takes its brightest colour (gold lettering on black, say).
+        let usable = found.flatMap { isColourful($0) ? $0 : nil } ?? image.flatMap(vivid)
         cache[url.path] = .some(usable)
         return usable ?? fallback
     }
@@ -50,6 +52,31 @@ enum CoverTint {
         var rgb = RGB(hex: 0)
         rgb.r = Double(pixel[0]) / 255; rgb.g = Double(pixel[1]) / 255; rgb.b = Double(pixel[2]) / 255
         return rgb
+    }
+
+    /// The most colourful bright pixel of a small copy of the image, when there's one worth showing.
+    static func vivid(_ image: UIImage) -> RGB? {
+        let side = 24
+        guard let cg = image.cgImage,
+              let ctx = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
+        guard let data = ctx.data else { return nil }
+        let px = data.bindMemory(to: UInt8.self, capacity: side * side * 4)
+        var best: RGB?
+        var bestScore = 0.0
+        for i in 0..<(side * side) {
+            let r = Double(px[i * 4]) / 255, g = Double(px[i * 4 + 1]) / 255, b = Double(px[i * 4 + 2]) / 255
+            let high = max(r, g, b), low = min(r, g, b)
+            let score = (high - low) * high
+            if high > 0.3, high - low > 0.18, score > bestScore {
+                bestScore = score
+                var c = RGB(hex: 0); c.r = r; c.g = g; c.b = b
+                best = c
+            }
+        }
+        return best
     }
 
     /// Enough colour to be worth showing: grey, white and black pages are not.
@@ -98,7 +125,7 @@ struct CloudBackdrop: View {
         .ignoresSafeArea()
         .accessibilityHidden(true)
         .task(id: bookID) {
-            let found = CoverTint.tint(for: library.pdfURL(for: bookID), fallback: CoverCloth.cloth(for: title).cloth)
+            let found = CoverTint.tint(for: library.titleCoverURL(for: bookID), fallback: CoverCloth.cloth(for: title).cloth)
             withAnimation(.easeInOut(duration: 0.4)) { tint = found }
         }
     }

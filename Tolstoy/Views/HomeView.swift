@@ -742,7 +742,7 @@ struct CoverRing: View {
                 .trim(from: 0, to: fraction > 0 ? max(0.01, min(fraction, 1)) : 0)
                 .stroke(Theme.accent, style: StrokeStyle(lineWidth: line, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            BookCover(title: title, pdfURL: library.pdfURL(for: bookID), width: size * 0.42)
+            BookCover(title: title, pdfURL: library.titleCoverURL(for: bookID), width: size * 0.42)
         }
         .frame(width: size, height: size)
         .accessibilityElement()
@@ -781,7 +781,7 @@ struct CardWash: View {
             }
             .clipped()
             .accessibilityHidden(true)
-            .task(id: bookID) { image = ThumbnailCache.image(for: library.pdfURL(for: bookID)) }
+            .task(id: bookID) { image = ThumbnailCache.image(for: library.titleCoverURL(for: bookID)) }
         }
     }
 }

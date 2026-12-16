@@ -1318,6 +1318,15 @@ final class Library {
         CoverRefresh.shared.version += 1
     }
 
+    /// 0.64.1: the picture a title shows everywhere: a cover the reader chose with Find a cover on any of its copies
+    /// first, then this copy's own. So the player, the book page and Home show the same cover.
+    func titleCoverURL(for bookID: UUID) -> URL {
+        if hasFoundCover(bookID) { return pdfURL(for: bookID) }
+        let others = linkedCopies(of: bookID).map(\.bookID).filter { $0 != bookID }
+        if let chosen = others.first(where: { hasFoundCover($0) }) { return pdfURL(for: chosen) }
+        return pdfURL(for: bookID)
+    }
+
     func hasFoundCover(_ bookID: UUID) -> Bool {
         FileManager.default.fileExists(atPath: store.folder(for: bookID).appendingPathComponent("found-cover.jpg").path)
     }

@@ -40,7 +40,7 @@ struct TitleClouds: View {
         }
         .accessibilityHidden(true)
         .task(id: bookID) {
-            tint = CoverTint.tint(for: library.pdfURL(for: bookID), fallback: CoverCloth.cloth(for: title).cloth)
+            tint = CoverTint.tint(for: library.titleCoverURL(for: bookID), fallback: CoverCloth.cloth(for: title).cloth)
         }
     }
 }
@@ -101,7 +101,7 @@ struct CoverBackdrop: View {
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
-        .task(id: bookID) { image = ThumbnailCache.image(for: library.pdfURL(for: bookID)) }
+        .task(id: bookID) { image = ThumbnailCache.image(for: library.titleCoverURL(for: bookID)) }
     }
 }
 
@@ -285,6 +285,8 @@ struct PlayerView: View {
     private func unit(_ book: Book) -> String { library.sectionWord(for: bookID).capitalized }
 
     /// "Chapter 5 of 28 · page 412 of 1,296", not counting the opening pages as a chapter.
+    @State private var screenHeight: CGFloat = 780
+
     private func chapterLine(found: (index: Int, section: BookSection), page: Int, pageCount: Int) -> String {
         if audio != nil { return "Chapter \(found.index + 1) of \(pageCount)" }
         let pageText = "page \(page + 1) of \(pageCount)"
@@ -306,7 +308,9 @@ struct PlayerView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     topBar(book)
-                    BookCover(title: book.title, pdfURL: library.pdfURL(for: bookID), width: 200)
+                    // 0.64.1: sized to the screen so the whole player fits without scrolling; the title's chosen cover.
+                    BookCover(title: book.title, pdfURL: library.titleCoverURL(for: bookID),
+                              width: min(200, max(96, (screenHeight - (audio == nil ? 640 : 560)) * 0.72)))
                         .lift(opacity: 0.35, radius: 22, y: 14)
                         .padding(.top, 4)
 
@@ -318,7 +322,10 @@ struct PlayerView: View {
                             .multilineTextAlignment(.center)
                             .lineLimit(3)
                             .accessibilityAddTraits(.isHeader)
-                        Text(chaptered ? (found?.section.title ?? "") : "\(library.unitName(for: bookID)) \(here.page + 1) of \(book.pageCount)")
+                        // 0.64.1: the chapter once ("Chapter 21 of 22", not "Chapter 21" then "Chapter 21 of 22").
+                        let genericTitle = found.map { $0.section.title.lowercased().hasPrefix("chapter") || $0.section.title.isEmpty } ?? false
+                        Text(chaptered ? (genericTitle && found != nil ? chapterLine(found: found!, page: here.page, pageCount: book.pageCount) : (found?.section.title ?? ""))
+                             : "\(library.unitName(for: bookID)) \(here.page + 1) of \(book.pageCount)")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.ink.opacity(0.85))
                             .multilineTextAlignment(.center)
@@ -340,7 +347,7 @@ struct PlayerView: View {
                             .foregroundStyle(Theme.ink)
                             .accessibilityElement(children: .combine)
                         }
-                        if chaptered, let found {
+                        if chaptered, let found, !genericTitle {
                             Text(chapterLine(found: found, page: here.page, pageCount: book.pageCount))
                                 .font(.footnote.weight(.medium))
                                 .foregroundStyle(Theme.ink.opacity(0.85))
@@ -352,7 +359,7 @@ struct PlayerView: View {
                             }
                             OneTimeTip(tip: .playerVoice)
                             EchoChip(bookID: bookID)
-                        } else if library.pairedText(forAudio: bookID) != nil, let onReadAlong {
+                        } else if let partner = library.pairedText(forAudio: bookID), !library.isPaperOnly(partner), let onReadAlong {
                             Button {
                                 player.savePlaceNow()
                                 library.syncPairedText(fromAudio: bookID)
@@ -367,7 +374,8 @@ struct PlayerView: View {
                             .accessibilityHint("Opens the ebook in the same chapter, at about the same point.")
                         }
                         // A paired scanned PDF: follow the narrator word by word on the real pages.
-                        if audio != nil, let textID = library.pairedText(forAudio: bookID), !library.isEPUB(textID) {
+                        if audio != nil, let textID = library.pairedText(forAudio: bookID), !library.isEPUB(textID),
+                           !library.isPaperOnly(textID) {
                             Button { followPages = true } label: {
                                 Label("Follow on the page", systemImage: "doc.viewfinder")
                                     .font(.subheadline.weight(.semibold))
@@ -393,7 +401,8 @@ struct PlayerView: View {
                        let dozed = DozedOff.find(in: library.listenLog(for: bookID)) {
                         dozedCard(dozed, book: book)
                     }
-                    // The controls sit together on one glass panel, over the colour clouds.
+                    Spacer(minLength: 0)
+                    // The controls sit together at the foot of the screen.
                     VStack(spacing: 10) {
                         if let audio {
                             audioScrubber(audio)
@@ -407,8 +416,10 @@ struct PlayerView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 24)
+                .frame(minHeight: screenHeight)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
 
             if saved {
                 Text("Saved to notes")

@@ -195,7 +195,7 @@ struct BookPageView: View {
                         .trim(from: 0, to: s.stage == .notStarted ? 0 : max(0.01, isFinishedStage(s) ? 1 : s.fraction))
                         .stroke(Theme.accent, style: StrokeStyle(lineWidth: 9, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                    BookCover(title: book.title, pdfURL: library.pdfURL(for: bookID), width: 66)
+                    BookCover(title: book.title, pdfURL: library.titleCoverURL(for: bookID), width: 66)
                 }
                 .frame(width: 136, height: 136)
                 .accessibilityHidden(true)
