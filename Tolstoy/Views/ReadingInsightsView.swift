@@ -84,11 +84,11 @@ struct ReadingInsightsView: View {
             .background(Theme.ground)
             .navigationTitle("You")
             .navigationBarTitleDisplayMode(.large)
-            .navigationDestination(isPresented: $goNumbers) { YourNumbersView() }
-            .navigationDestination(isPresented: $goInsights) { InsightsView() }
+            .navigationDestination(isPresented: $goNumbers) { YourNumbersView().roomForMiniPlayer() }
+            .navigationDestination(isPresented: $goInsights) { InsightsView().roomForMiniPlayer() }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink { SettingsView() } label: {
+                    NavigationLink { SettingsView().roomForMiniPlayer() } label: {
                         Image(systemName: "gearshape").frame(width: 44, height: 44)
                     }
                     .accessibilityLabel("Settings")

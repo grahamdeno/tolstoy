@@ -100,8 +100,9 @@ struct BookMoreItems: View {
                     shelfMenu
                     let other: LibraryKind = library.kind(of: book) == .book ? .document : .book
                     Button("Mark as \(other.title.lowercased())", systemImage: other.systemImage) { library.setKind(other, for: bookID) }
-                    if library.partner(of: bookID) != nil {
-                        Button(audio ? "Unlink from the ebook" : "Unlink from the audiobook", systemImage: "link") {
+                    if let partner = library.partner(of: bookID) {
+                        // 0.62.0: named for what it's linked to; an audiobook linked to a paper-only book said "ebook".
+                        Button("Unlink from the \(Self.copyName(partner, library: library))", systemImage: "link") {
                             library.unpair(bookID)
                         }
                     } else {
@@ -109,7 +110,9 @@ struct BookMoreItems: View {
                             open(.pair)
                         }
                     }
-                    if library.kind(of: book) == .book {
+                    // Not when the paper copy is already recorded on the linked book: it shows on the book page.
+                    let paperOnPartner = library.partner(of: bookID).map { library.printCopy($0) != nil } ?? false
+                    if library.kind(of: book) == .book, !paperOnPartner {
                         Button(library.printCopy(bookID) == nil ? "I have it in print" : "In print", systemImage: "book.closed") { open(.print) }
                     }
                 } label: {
@@ -141,6 +144,14 @@ struct BookMoreItems: View {
                 Button("Delete from this iPhone", systemImage: "trash", role: .destructive, action: askDelete)
             }
         }
+    }
+
+    /// What a linked copy is called in the menu: "audiobook", "EPUB", "PDF" or "hardcover".
+    @MainActor
+    static func copyName(_ id: UUID, library: Library) -> String {
+        if library.isAudio(id) { return "audiobook" }
+        if library.isPaperOnly(id) { return library.printCopy(id)?.format.title.lowercased() ?? "paper copy" }
+        return library.isEPUB(id) ? "EPUB" : "PDF"
     }
 
     @ViewBuilder private var shelfMenu: some View {

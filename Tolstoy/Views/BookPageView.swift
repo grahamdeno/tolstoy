@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// What opens when you tap a cover: the book over its own blurred cover, with Resume and Read, talking with the
-/// author or Jung, the shadow study, a spoiler-free recap, and the contents near where you are.
+/// What opens when you tap a cover: one page per title (0.62.0), over its own cover, washed light. Progress across
+/// every copy, the four things you do most, one suggested next step, each copy and where you are in it, your notes,
+/// the story so far, talks and chapters, and your history with the book.
 struct BookPageView: View {
     let bookID: UUID
 
@@ -28,15 +29,22 @@ struct BookPageView: View {
     @State private var moreSheet: PlayerSheet?
     @State private var confirmReconvert = false
     @State private var confirmDelete = false
+    @State private var printTarget: PlayerTarget?
+    @State private var nextBook: UUID?
+    @State private var edition: EditionCheck.Verdict?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        if library.isPaperOnly(bookID) {
+        // 0.62.0: one page per title. An audiobook with an ebook opens as the ebook's page, a paper-only book
+        // linked to an audiobook as the audiobook's, so every copy leads to the same page.
+        let shown = library.titleID(for: bookID)
+        if shown != bookID {
+            BookPageView(bookID: shown)
+        } else if library.isPaperOnly(bookID) {
             // A book owned only on paper has no file to read or play.
             PrintBookView(bookID: bookID)
         } else if let book = library.book(id: bookID) {
             content(book)
-                .darkUnlessPaper()
         } else {
             ContentUnavailableView("Book not found", systemImage: "book.closed")
         }
@@ -52,126 +60,72 @@ struct BookPageView: View {
     private func here(_ book: Book) -> ReadingPosition { active ? player.position : book.position }
     private var unit: String { library.unitName(for: bookID) }
     @State private var authorName: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private func summary() -> TitleSummary {
+        let audio = isAudio ? bookID : narratorID
+        let live: Double? = audio.flatMap { player.isActive(for: $0) ? player.audioSeconds : nil }
+        return library.titleSummary(for: bookID, speed: settings.speedMultiplier, liveAudioSeconds: live)
+    }
 
     private func content(_ book: Book) -> some View {
         let position = here(book)
-        let span = library.section(for: bookID, page: position.page)?.section.pages
-        let times = ListeningTime.estimate(book: book, at: position, speed: settings.speedMultiplier, section: span)
-        return ZStack {
-            ScrollView {
-                VStack(spacing: 22) {
-                    BookCover(title: book.title, pdfURL: library.pdfURL(for: bookID), width: 190)
-                        .lift(opacity: 0.45, radius: 24, y: 14)
-                        .padding(.top, 8)
+        let s = summary()
+        let next = TitleSummary.next(s, nextInOrder: library.nextInOrder(after: bookID))
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                header(book, summary: s)
+                actionRow(book, summary: s, position: position)
+                nextCard(book, summary: s, step: next, position: position)
 
-                    VStack(spacing: 6) {
-                        Text(book.title)
-                            .font(.system(.title, design: .serif).weight(.semibold))
-                            .foregroundStyle(Theme.ink)
-                            .multilineTextAlignment(.center)
-                            .accessibilityAddTraits(.isHeader)
-                        if let authorName, !authorName.isEmpty {
-                            Text(authorName).font(.body).foregroundStyle(Theme.secondary)
-                        }
-                        Text(metaLine(book))
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.secondary)
-                            .multilineTextAlignment(.center)
+                // Bound: a line the reader left for the next time they read this.
+                let leftNote = library.bound(for: bookID).note
+                if !leftNote.isEmpty, !library.isFinished(bookID) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("From last time").font(.caption.weight(.semibold)).foregroundStyle(Theme.secondary)
+                        Text(leftNote).font(.system(.body, design: .serif).italic()).foregroundStyle(Theme.ink)
                     }
-
-                    // Bound: a line the reader left for the next time they read this.
-                    let leftNote = library.bound(for: bookID).note
-                    if !leftNote.isEmpty, !library.isFinished(bookID) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("From last time").font(.caption.weight(.semibold)).foregroundStyle(Theme.secondary)
-                            Text(leftNote).font(.system(.body, design: .serif).italic()).foregroundStyle(Theme.ink)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(Spacing.l)
-                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-                    }
-
-                    if library.isFinished(bookID) {
-                        BoundView(bookID: bookID)
-                    }
-
-                    // Listen and Read first (0.54.0); conversion and getting other copies come after.
-                    if book.convertedCount > 0 {
-                        progress(book, position: position, bookLeft: times.bookLeft)
-                        actions(book, position: position)
-                        // A later visit: only after the player (and its tip) has been seen once.
-                        if showWidgetTip {
-                            OneTimeTip(tip: .widget)
-                        }
-                    }
-
-                    if !book.isFullyConverted || conversion.isConverting(bookID) {
-                        conversionCard(book)
-                    }
-                    // Only when some pages were hard to read on the iPhone: that's when Claude helps.
-                    if !library.onPhone(for: bookID).unsure.isEmpty, !conversion.isConverting(bookID) {
-                        onPhoneCard(book)
-                    }
-                    // The copy this book is missing, if any: one search, free first (0.54.0).
-                    if !library.isPaperOnly(bookID), library.partner(of: bookID) == nil {
-                        Button { findingEdition = true } label: {
-                            Label(library.isAudio(bookID) ? "Get the ebook" : "Get the audiobook",
-                                  systemImage: library.isAudio(bookID) ? "book" : "headphones")
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        }
-                        .tint(Theme.ink)
-                        .accessibilityHint("Searches Project Gutenberg and LibriVox for a free public-domain copy, and links it to this book.")
-                    }
-
-                    if !isAudio {
-                        tiles(book, position: position)
-                    }
-
-                    if book.convertedCount > 0 {
-                        if !isAudio { StorySoFarCard(bookID: bookID) }
-                        contentsPreview(book, position: position)
-                    }
-
-                    let sittings = library.sittings(for: bookID)
-                    if sittings.contains(where: { $0.duration >= 60 }), !library.isFinished(bookID) {
-                        VStack(alignment: .leading, spacing: Spacing.s) {
-                            Text("Your sittings").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-                                .accessibilityAddTraits(.isHeader)
-                            StrataView(sittings: sittings,
-                                       progress: Double(position.page + 1) / Double(max(book.pageCount, 1)),
-                                       moments: library.notes(for: bookID).filter { $0.kind == .moment }.map(\.createdAt)) { sitting in
-                                goBack = sitting
-                            }
-                            .frame(height: 140)
-                            Text("Touch and hold, then drag across to find a sitting; let go to go back there.")
-                                .font(.footnote).foregroundStyle(Theme.secondary)
-                        }
-                        .confirmationDialog(goBack.map { "Go back to \(SittingLog.label($0))?" } ?? "",
-                                            isPresented: Binding(get: { goBack != nil }, set: { if !$0 { goBack = nil } }),
-                                            titleVisibility: .visible, presenting: goBack) { sitting in
-                            Button("Go back there") {
-                                player.go(to: sitting.to, in: bookID)
-                            }
-                        }
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Spacing.l)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 24)
+
+                if !book.isFullyConverted || conversion.isConverting(bookID), !isAudio {
+                    conversionCard(book)
+                }
+                // Only when some pages were hard to read on the iPhone: that's when Claude helps.
+                if !library.onPhone(for: bookID).unsure.isEmpty, !conversion.isConverting(bookID) {
+                    onPhoneCard(book)
+                }
+                if showWidgetTip, book.convertedCount > 0 {
+                    OneTimeTip(tip: .widget)
+                }
+
+                // Finished: your notes come first, then the bound volume.
+                if case .finished = s.stage {
+                    notesSection
+                    BoundView(bookID: bookID)
+                    copiesSection(s)
+                } else {
+                    copiesSection(s)
+                    notesSection
+                }
+                inThisBook(book, summary: s, position: position)
+                historySection(book, position: position)
             }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 24)
         }
-        .background { CoverBackdrop(bookID: bookID, title: book.title) }
+        .background { CoverBackdrop(bookID: bookID, title: book.title, light: true) }
         .navigationTitle(book.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Notes", systemImage: "bookmark") { notesOpen = true }
                     BookMoreItems(bookID: bookID, open: { moreSheet = $0 },
                                   askReconvert: { confirmReconvert = true }, askDelete: { confirmDelete = true })
                 } label: {
@@ -184,7 +138,7 @@ struct BookPageView: View {
                 MiniPlayer(book: audio, openPlayer: { openPlayer(narratorID) }, talk: {
                     chatOpen = ChatOpening(position: book.position, quote: nil)
                 })
-            } else if book.convertedCount > 0 {
+            } else if active {
                 MiniPlayer(book: book, openPlayer: { openPlayer(bookID) }, talk: {
                     chatOpen = ChatOpening(position: here(book), quote: nil)
                 }, canTalk: !isAudio)
@@ -193,6 +147,9 @@ struct BookPageView: View {
         .navigationDestination(isPresented: $readAlong) {
             // Closing the book page also closes the reader above it.
             BookView(bookID: bookID, onDeleted: { dismiss() })
+        }
+        .navigationDestination(item: $nextBook) { id in
+            BookPageView(bookID: id)
         }
         .fullScreenCover(item: $playerTarget) { target in
             PlayerView(bookID: target.id, onReadAlong: isAudio ? nil : { readAlong = true }, onDeleted: { dismiss() })
@@ -204,10 +161,11 @@ struct BookPageView: View {
             ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote,
                      initialPersona: opening.persona).claudeAccessGate()
         }
-        .sheet(isPresented: $showShadowStudy) { ShadowStudyView(bookID: bookID).bookSheetStyle(bookID: bookID).claudeAccessGate() }
+        .sheet(isPresented: $showShadowStudy) { ShadowStudyEntry(bookID: bookID).bookSheetStyle(bookID: bookID).claudeAccessGate() }
         .sheet(isPresented: $showContents) { ContentsSheet(bookID: bookID).bookSheetStyle(bookID: bookID).claudeAccessGate() }
         .sheet(isPresented: $notesOpen) { NotesView(bookID: bookID) }
         .sheet(item: $moreSheet) { which in which.view(bookID: bookID) }
+        .sheet(item: $printTarget) { target in PlayerSheet.print.view(bookID: target.id) }
         .bookActionAlerts(bookID: bookID, confirmReconvert: $confirmReconvert, confirmDelete: $confirmDelete) {
             dismiss()
         }
@@ -216,26 +174,541 @@ struct BookPageView: View {
             library.markOpened(bookID)
             authorName = library.chat(for: bookID).authorName
         }
+        .task(id: bookID) { edition = await library.quickEditionVerdict(for: bookID) }
     }
 
     @State private var notesOpen = false
     /// Decided once per visit, so the widget tip waits for a visit after the player has been seen.
     @State private var showWidgetTip = false
 
-    // MARK: Pieces
+    // MARK: Header
+
+    private func header(_ book: Book, summary s: TitleSummary) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 18))
+        return VStack(alignment: .leading, spacing: 14) {
+            layout {
+                ZStack {
+                    Circle().stroke(Theme.ink.opacity(0.12), lineWidth: 9)
+                    Circle()
+                        .trim(from: 0, to: s.stage == .notStarted ? 0 : max(0.01, isFinishedStage(s) ? 1 : s.fraction))
+                        .stroke(Theme.accent, style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    BookCover(title: book.title, pdfURL: library.pdfURL(for: bookID), width: 66)
+                }
+                .frame(width: 136, height: 136)
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(bigLine(s))
+                        .font(.system(.largeTitle, design: .default).weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                    ForEach(smallLines(s), id: \.self) { line in
+                        Text(line).font(.subheadline).foregroundStyle(Theme.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(book.title)
+                    .font(.system(.title, design: .serif).weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                if let author = library.author(of: bookID) ?? authorName, !author.isEmpty {
+                    Text(author).font(.body).foregroundStyle(Theme.secondary)
+                }
+            }
+        }
+        .padding(.top, 8)
+    }
+
+    private func isFinishedStage(_ s: TitleSummary) -> Bool {
+        if case .finished = s.stage { return true }
+        return false
+    }
+
+    private func bigLine(_ s: TitleSummary) -> String {
+        switch s.stage {
+        case .finished: return "Finished"
+        case .notStarted: return "Not started"
+        case .reading: return "\(Int((s.fraction * 100).rounded()))%"
+        }
+    }
+
+    private func smallLines(_ s: TitleSummary) -> [String] {
+        switch s.stage {
+        case .finished(let date):
+            var lines = [date.formatted(date: .abbreviated, time: .omitted)]
+            let notes = library.titleNotes(for: bookID).count
+            if notes > 0 { lines.append(Plural.count(notes, "note", "notes")) }
+            return lines
+        case .notStarted:
+            var lines: [String] = []
+            if let total = s.audioSeconds { lines.append("\(ListeningTime.short(total)) to listen") }
+            if let pages = s.paperPages { lines.append("\(pages) pages in print") }
+            if lines.isEmpty, let left = s.secondsLeft { lines.append("about \(ListeningTime.label(left))") }
+            return lines
+        case .reading:
+            var lines: [String] = []
+            if s.lines.count > 1 { lines.append("across your copies") }
+            if let left = s.secondsLeft, left > 0 {
+                lines.append("about \(ListeningTime.label(left)) to go")
+                let sittings = library.titleSittings(for: bookID).map(\.sitting)
+                if let pace = TitleSummary.pace(secondsLeft: left, sittings: sittings) {
+                    lines.append(TitleSummary.paceLine(pace))
+                }
+            }
+            return lines
+        }
+    }
+
+    // MARK: Actions
+
+    private struct Action: Identifiable {
+        let id: String
+        let title: String
+        let symbol: String
+        let run: () -> Void
+    }
+
+    private func actions(_ book: Book, summary s: TitleSummary, position: ReadingPosition) -> [Action] {
+        var out: [Action] = []
+        let hasText = s.textID == bookID && book.convertedCount > 0
+        if s.audioID != nil || hasText {
+            out.append(Action(id: "listen", title: "Listen", symbol: "headphones") { listen(book, summary: s, position: position) })
+        }
+        if hasText {
+            out.append(Action(id: "read", title: "Read", symbol: "book") { readAlong = true })
+        }
+        if let paper = s.paperID {
+            out.append(Action(id: "print", title: "In print", symbol: "book.closed") { printTarget = PlayerTarget(id: paper) })
+        }
+        if hasText {
+            out.append(Action(id: "ask", title: "Ask", symbol: "bubble.left") {
+                chatOpen = ChatOpening(position: position, quote: nil, persona: .author)
+            })
+        } else if library.kind(of: book) == .book {
+            out.append(Action(id: "ask", title: "Ask", symbol: "bubble.left") { showShadowStudy = true })
+        }
+        out.append(Action(id: "note", title: "Notes", symbol: "pencil") { notesOpen = true })
+        return Array(out.prefix(4))
+    }
+
+    private func actionRow(_ book: Book, summary s: TitleSummary, position: ReadingPosition) -> some View {
+        let list = actions(book, summary: s, position: position)
+        let columns = typeSize.isAccessibilitySize ? 2 : max(list.count, 1)
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
+            ForEach(Array(list.enumerated()), id: \.element.id) { index, action in
+                let primary = index == 0
+                Button(action: action.run) {
+                    VStack(spacing: 6) {
+                        Image(systemName: action.symbol).font(.title3).accessibilityHidden(true)
+                        Text(action.title).font(.footnote.weight(.semibold))
+                            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .foregroundStyle(primary ? Theme.onAccent : Theme.accent)
+                    .frame(maxWidth: .infinity, minHeight: 68)
+                    .padding(.vertical, 4)
+                    .background(primary ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.surface.opacity(0.72)),
+                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func listen(_ book: Book, summary s: TitleSummary, position: ReadingPosition) {
+        if let audio = s.audioID {
+            if !(player.isActive(for: audio) && player.isPlaying) {
+                let textAhead = (s.line { $0 == .epub || $0 == .scan }?.fraction ?? 0) > (s.line { $0 == .audiobook }?.fraction ?? 0)
+                if s.textID == bookID, textAhead, let start = library.narratorStart(forText: bookID) {
+                    player.playNarrator(bookID: start.audioID, atSeconds: start.seconds)
+                } else if let audioBook = library.book(id: audio) {
+                    player.play(bookID: audio, from: audioBook.position)
+                }
+            }
+            openPlayer(audio)
+        } else {
+            if !(active && player.isPlaying) { player.play(bookID: bookID, from: position) }
+            openPlayer(bookID)
+        }
+    }
+
+    // MARK: Next
+
+    private func nextCard(_ book: Book, summary s: TitleSummary, step: TitleSummary.NextStep, position: ReadingPosition) -> some View {
+        let (label, text, primary, secondary) = nextWords(book, summary: s, step: step)
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(label).font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(Theme.ground.opacity(0.75))
+            Text(text).font(.title3).foregroundStyle(Theme.ground).fixedSize(horizontal: false, vertical: true)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { nextButtons(primary, secondary, book: book, summary: s, step: step, position: position) }
+                VStack(spacing: 8) { nextButtons(primary, secondary, book: book, summary: s, step: step, position: position) }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.ink, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private func nextButtons(_ primary: String?, _ secondary: String?, book: Book, summary s: TitleSummary,
+                             step: TitleSummary.NextStep, position: ReadingPosition) -> some View {
+        if let primary {
+            Button { runNext(step, primary: true, book: book, summary: s, position: position) } label: {
+                Text(primary).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .background(Theme.ground, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        if let secondary {
+            Button { runNext(step, primary: false, book: book, summary: s, position: position) } label: {
+                Text(secondary).font(.body).foregroundStyle(Theme.ground)
+                    .padding(.horizontal, 16).frame(minHeight: 46)
+                    .overlay(Capsule().stroke(Theme.ground.opacity(0.4), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func nextWords(_ book: Book, summary s: TitleSummary, step: TitleSummary.NextStep)
+        -> (String, String, String?, String?) {
+        let paperName = s.line { $0.isPaper }?.copy.name.lowercased() ?? "paper copy"
+        switch step {
+        case .start:
+            let names = s.lines.map { $0.copy.name.lowercased() }
+            if names.count > 1 {
+                return ("START", "Start with any copy. Your place shows here for each one.",
+                        s.audioID != nil ? "Start listening" : (s.textID == bookID ? "Start reading" : "In print"),
+                        s.audioID != nil && s.textID == bookID ? "Read" : (s.audioID != nil && s.paperID != nil ? "In print" : nil))
+            }
+            return ("START", "Ready when you are.",
+                    s.audioID != nil || s.textID == bookID ? "Start listening" : "In print",
+                    s.textID == bookID && book.convertedCount > 0 ? "Read" : nil)
+        case .listenFromPaper(let page, _):
+            return ("NEXT", "Your \(paperName) is ahead, at page \(page). Pick up the audiobook there?",
+                    "Listen from about p. \(page)", audioPlace(s))
+        case .paperBehind(let page):
+            return ("NEXT", "You've heard further than you've read in print. In your \(paperName) that's about page \(page).",
+                    "Keep listening", "Mark p. \(page)")
+        case .resume:
+            if let audio = s.line({ $0 == .audiobook }), audio.fraction > 0 {
+                return ("NEXT", "Pick up at \(audio.place).", "Keep listening",
+                        s.textID == bookID && book.convertedCount > 0 ? "Read" : nil)
+            }
+            if let text = s.line({ $0 == .epub || $0 == .scan }), text.fraction > 0 {
+                return ("NEXT", "Pick up at \(text.place).", "Keep reading", "Listen")
+            }
+            if let paper = s.line({ $0.isPaper }) {
+                return ("NEXT", "You're at \(paper.place) in print.", "Log a sitting", nil)
+            }
+            return ("NEXT", "Carry on where you left off.", "Continue", nil)
+        case .playNext(let id):
+            let title = library.book(id: id)?.title ?? "the next book"
+            return ("PLAY NEXT", "Next in your reading order: \(title).", "Open \(title)", nil)
+        case .finished:
+            return ("FINISHED", "Nothing else is waiting in your reading order.", "Choose what's next", nil)
+        }
+    }
+
+    private func audioPlace(_ s: TitleSummary) -> String? {
+        guard let audio = s.line({ $0 == .audiobook }), audio.fraction > 0, audio.place.hasPrefix("chapter") else { return nil }
+        return audio.place.components(separatedBy: " of ").first?.capitalized
+    }
+
+    private func runNext(_ step: TitleSummary.NextStep, primary: Bool, book: Book, summary s: TitleSummary, position: ReadingPosition) {
+        switch step {
+        case .start:
+            if primary {
+                if s.audioID != nil || s.textID == bookID { listen(book, summary: s, position: position) }
+                else if let paper = s.paperID { printTarget = PlayerTarget(id: paper) }
+            } else if s.audioID != nil && s.textID == bookID {
+                readAlong = true
+            } else if let paper = s.paperID {
+                printTarget = PlayerTarget(id: paper)
+            }
+        case .listenFromPaper(_, let seconds):
+            guard let audio = s.audioID else { return }
+            if primary { player.playNarrator(bookID: audio, atSeconds: seconds) }
+            else if let audioBook = library.book(id: audio) { player.play(bookID: audio, from: audioBook.position) }
+            openPlayer(audio)
+        case .paperBehind(let page):
+            if primary { listen(book, summary: s, position: position) }
+            else if let paper = s.paperID {
+                library.logPrint(bookID: paper, minutes: 0, upTo: page)
+            }
+        case .resume:
+            let audioStarted = (s.line({ $0 == .audiobook })?.fraction ?? 0) > 0
+            let textStarted = (s.line({ $0 == .epub || $0 == .scan })?.fraction ?? 0) > 0
+            if audioStarted {
+                if primary { listen(book, summary: s, position: position) } else { readAlong = true }
+            } else if textStarted {
+                if primary { readAlong = true } else { listen(book, summary: s, position: position) }
+            } else if let paper = s.paperID {
+                printTarget = PlayerTarget(id: paper)
+            } else {
+                listen(book, summary: s, position: position)
+            }
+        case .playNext(let id):
+            nextBook = library.titleID(for: id)
+        case .finished:
+            dismiss()
+        }
+    }
+
+    // MARK: Copies
+
+    private func copiesSection(_ s: TitleSummary) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionTitle("Your copies")
+            ForEach(s.lines) { line in
+                Button { openCopy(line.copy) } label: {
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: line.copy.symbol).foregroundStyle(Theme.accent).frame(width: 24)
+                            .padding(.top, 2).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(line.copy.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text(line.place).font(.subheadline).foregroundStyle(Theme.secondary)
+                            if let note = line.note {
+                                Text(note).font(.footnote).foregroundStyle(Theme.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        Spacer(minLength: 8)
+                        if line.fraction > 0 {
+                            Text("\(Int((line.fraction * 100).rounded()))%").font(.subheadline.monospacedDigit())
+                                .foregroundStyle(Theme.accent)
+                        }
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.secondary).padding(.top, 4).accessibilityHidden(true)
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(line.copy.name), \(line.place)\(line.note.map { ", " + $0 } ?? "")")
+            }
+            // The copy this title is missing, if any: one search, free first.
+            if !library.isPaperOnly(bookID), library.partner(of: bookID) == nil {
+                missingRow(isAudio ? "Ebook" : "Audiobook", isAudio ? "book" : "headphones",
+                           detail: "Not in your library", action: "Get") { findingEdition = true }
+            }
+            if s.paperID == nil, library.book(id: bookID).map({ library.kind(of: $0) == .book }) == true {
+                missingRow("On paper", "book.closed", detail: "Have it in print? Add it here", action: "Add") {
+                    printTarget = PlayerTarget(id: s.textID ?? s.audioID ?? bookID)
+                }
+            }
+            editionLine
+        }
+    }
+
+    private func missingRow(_ name: String, _ symbol: String, detail: String, action: String, run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).foregroundStyle(Theme.secondary).frame(width: 24).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(.body.weight(.semibold)).foregroundStyle(Theme.secondary)
+                    Text(detail).font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+                Spacer()
+                Text(action).font(.body.weight(.semibold)).foregroundStyle(Theme.accent)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Theme.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(name): \(detail). \(action)")
+    }
+
+    @ViewBuilder private var editionLine: some View {
+        if library.linkedCopies(of: bookID).count > 1 {
+            if library.editionMarkedFine(bookID) {
+                Label("You marked these editions as fine", systemImage: "checkmark.seal")
+                    .font(.footnote).foregroundStyle(Theme.accent).padding(.horizontal, 4)
+            } else if let edition {
+                switch edition {
+                case .same:
+                    Label("Same edition across your copies", systemImage: "checkmark.seal")
+                        .font(.footnote).foregroundStyle(Theme.accent).padding(.horizontal, 4)
+                case .different(let reasons):
+                    Label("Different editions. \(reasons.first ?? "")", systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(Theme.warning).padding(.horizontal, 4)
+                        .fixedSize(horizontal: false, vertical: true)
+                case .unknown:
+                    EmptyView()
+                }
+            }
+        }
+    }
+
+    private func openCopy(_ copy: LinkedCopy) {
+        switch copy.kind {
+        case .audiobook: openPlayer(copy.bookID)
+        case .epub, .scan:
+            if copy.bookID == bookID { readAlong = true } else { nextBook = copy.bookID }
+        case .paper: printTarget = PlayerTarget(id: copy.bookID)
+        }
+    }
+
+    // MARK: Notes
+
+    @ViewBuilder private var notesSection: some View {
+        let notes = library.titleNotes(for: bookID)
+        if let newest = notes.first {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    sectionTitle("Your notes · \(notes.count)")
+                    Spacer()
+                    Button("See all") { notesOpen = true }.font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                }
+                Button { notesOpen = true } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(newest.text).font(.system(.body, design: .serif)).foregroundStyle(Theme.ink)
+                            .lineLimit(5).multilineTextAlignment(.leading)
+                        if let own = newest.note, !own.isEmpty {
+                            Text(own).font(.subheadline).foregroundStyle(Theme.ink).lineLimit(3)
+                        }
+                        Text("\(newest.kind == .highlight ? "Highlight" : "Saved moment") · \(newest.createdAt.formatted(date: .abbreviated, time: .omitted))")
+                            .font(.caption).foregroundStyle(Theme.secondary)
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    // MARK: In this book
+
+    private func inThisBook(_ book: Book, summary s: TitleSummary, position: ReadingPosition) -> some View {
+        let sections = library.sections(for: bookID)
+        let now = BookSections.index(of: position.page, in: sections) ?? 0
+        let hasText = s.textID == bookID && book.convertedCount > 0
+        let isBook = library.kind(of: book) == .book
+        return VStack(alignment: .leading, spacing: 8) {
+            sectionTitle("In this book")
+            if hasText, !isFinishedStage(s) {
+                StorySoFarCard(bookID: bookID)
+            }
+            VStack(spacing: 0) {
+                if hasText {
+                    rowButton("Talks", detail: talksLine()) {
+                        chatOpen = ChatOpening(position: position, quote: nil, persona: .author)
+                    }
+                }
+                if isBook {
+                    rowButton("Shadow study", detail: library.shadowStudy(for: bookID) != nil ? "continue" : "guess what each chapter holds") {
+                        showShadowStudy = true
+                    }
+                }
+                if !sections.isEmpty {
+                    rowButton("Chapters", detail: "\(sections.count) · you're in \(now + 1)") { showContents = true }
+                }
+            }
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+    }
+
+    private func talksLine() -> String {
+        let chat = library.chat(for: bookID)
+        let replies = chat.messages.filter { $0.speaker == .persona }
+        guard let last = chat.messages.last else { return "ask the author or Jung" }
+        let author = ChatPersona.author.displayName(authorName: authorName)
+        let withAuthor = replies.filter { ($0.persona ?? .author) == .author }.count
+        let withJung = replies.filter { $0.persona == .jung }.count
+        var parts: [String] = []
+        if withAuthor > 0 { parts.append("\(withAuthor) with \(author == "The author" ? "the author" : author)") }
+        if withJung > 0 { parts.append("\(withJung) with Jung") }
+        parts.append("last \(last.date.formatted(date: .abbreviated, time: .omitted))")
+        return parts.joined(separator: " · ")
+    }
+
+    private func rowButton(_ title: String, detail: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.body).foregroundStyle(Theme.ink)
+                    Text(detail).font(.subheadline).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline.opacity(0.35)).frame(height: 1).padding(.leading, 14) }
+    }
+
+    // MARK: History
+
+    @ViewBuilder
+    private func historySection(_ book: Book, position: ReadingPosition) -> some View {
+        let all = library.titleSittings(for: bookID).filter { $0.sitting.duration >= 60 }
+        if !all.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle("History")
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(all.prefix(5))) { entry in
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text(entry.sitting.start.formatted(.dateTime.month(.abbreviated).day()))
+                                .font(.subheadline.monospacedDigit()).foregroundStyle(Theme.secondary)
+                                .frame(minWidth: 56, alignment: .leading)
+                            Text("\(historyVerb(entry.bookID)) \(ListeningTime.short(entry.sitting.duration))")
+                                .font(.subheadline).foregroundStyle(Theme.ink)
+                        }
+                    }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                let own = library.sittings(for: bookID)
+                if own.contains(where: { $0.duration >= 60 }), !library.isFinished(bookID) {
+                    StrataView(sittings: own,
+                               progress: Double(position.page + 1) / Double(max(book.pageCount, 1)),
+                               moments: library.notes(for: bookID).filter { $0.kind == .moment }.map(\.createdAt)) { sitting in
+                        goBack = sitting
+                    }
+                    .frame(height: 120)
+                    Text("Touch and hold, then drag across to find a sitting; let go to go back there.")
+                        .font(.footnote).foregroundStyle(Theme.secondary)
+                }
+            }
+            .confirmationDialog(goBack.map { "Go back to \(SittingLog.label($0))?" } ?? "",
+                                isPresented: Binding(get: { goBack != nil }, set: { if !$0 { goBack = nil } }),
+                                titleVisibility: .visible, presenting: goBack) { sitting in
+                Button("Go back there") { player.go(to: sitting.to, in: bookID) }
+            }
+        }
+    }
+
+    private func historyVerb(_ id: UUID) -> String {
+        if library.isAudio(id) { return "Listened" }
+        if library.isPaperOnly(id) { return "Read in print" }
+        return "Read"
+    }
+
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text).font(.headline).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            .padding(.horizontal, 4)
+    }
 
     private func openPlayer(_ id: UUID) {
         playerTarget = PlayerTarget(id: id)
-    }
-
-    private func metaLine(_ book: Book) -> String {
-        var parts = [isAudio ? "Audiobook" : library.kind(of: book).title,
-                     "\(book.pageCount) \(book.pageCount == 1 ? unit.lowercased() : unit.lowercased() + "s")"]
-        if let audio = library.audioInfo(for: bookID) { parts.append(AudioChapters.durationLabel(audio.duration)) }
-        if narratorID != nil { parts.append("with the narrator") }
-        if let shelf = library.shelf(containing: bookID) { parts.append("on \(shelf.name)") }
-        if library.isFinished(bookID) { parts.append("finished") }
-        return parts.joined(separator: " · ")
     }
 
     private func conversionCard(_ book: Book) -> some View {
@@ -312,167 +785,4 @@ struct BookPageView: View {
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private func progress(_ book: Book, position: ReadingPosition, bookLeft: Double) -> some View {
-        let audio = library.audioInfo(for: bookID)
-        let heard = active ? player.audioSeconds : (audio?.seconds ?? 0)
-        let fraction = audio.map { heard / max($0.duration, 1) } ?? Double(position.page + 1) / Double(max(book.pageCount, 1))
-        let bookLeft = audio.map { max(0, $0.duration - heard) / max(settings.speedMultiplier, 0.1) } ?? bookLeft
-        let place: String = {
-            if audio != nil, let found = library.section(for: bookID, page: position.page) { return found.section.title }
-            if library.hasChapters(bookID), let found = library.section(for: bookID, page: position.page) {
-                return "\(found.section.title) · page \(position.page + 1)"
-            }
-            return "\(unit) \(position.page + 1) of \(book.pageCount)"
-        }()
-        return VStack(spacing: 8) {
-            HStack {
-                Text(place).lineLimit(2)
-                Spacer()
-                Text("\(Int((fraction * 100).rounded()))% · about \(ListeningTime.label(bookLeft)) left")
-            }
-            .font(.footnote)
-            .foregroundStyle(Theme.secondary)
-            ProgressView(value: fraction).tint(Theme.accent)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func actions(_ book: Book, position: ReadingPosition) -> some View {
-        VStack(spacing: 10) {
-            if let narratorID {
-                // Paired: the narrator first, from the same chapter as the ebook's place.
-                Button {
-                    if !(narratorActive && player.isPlaying), let start = library.narratorStart(forText: bookID) {
-                        player.playNarrator(bookID: start.audioID, atSeconds: start.seconds)
-                    }
-                    openPlayer(narratorID)
-                } label: {
-                    Label("Listen to the narrator", systemImage: "headphones")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(Theme.ground)
-                        .frame(maxWidth: .infinity, minHeight: 54)
-                        .background(Theme.ink, in: Capsule())
-                }
-            }
-            // A book with its narrator has no Apple-voice button: the narrator always reads it.
-            if narratorID == nil {
-                Button {
-                    if !(active && player.isPlaying) { player.play(bookID: bookID, from: position) }
-                    openPlayer(bookID)
-                } label: {
-                    Label(position == .start ? "Start listening" : "Resume listening", systemImage: "play.fill")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(Theme.ground)
-                        .frame(maxWidth: .infinity, minHeight: 54)
-                        .background(Theme.ink, in: Capsule())
-                }
-            }
-            if !isAudio {
-                Button { readAlong = true } label: {
-                    Text("Read from \(unit.lowercased()) \(position.page + 1)")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Theme.ink)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .overlay(Capsule().stroke(Theme.ink.opacity(0.5), lineWidth: 1.5))
-                }
-            }
-        }
-    }
-
-    /// One Ask on the page. The deeper conversations sit together under Go deeper, and only for books (not documents).
-    private func tiles(_ book: Book, position: ReadingPosition) -> some View {
-        let author = ChatPersona.author.displayName(authorName: authorName)
-        return HStack(spacing: 10) {
-            tile(title: author == "The author" ? "Ask the author" : "Ask \(author)",
-                 systemImage: "bubble.left.and.bubble.right") {
-                chatOpen = ChatOpening(position: position, quote: nil, persona: .author)
-            }
-            if library.kind(of: book) == .book {
-                Menu {
-                    Button("Ask Jung about this book", systemImage: "circle.lefthalf.filled") {
-                        chatOpen = ChatOpening(position: position, quote: nil, persona: .jung)
-                    }
-                    Button("Shadow study", systemImage: "list.number") { showShadowStudy = true }
-                } label: {
-                    tileLabel(title: "Go deeper", systemImage: "sparkles")
-                }
-                .accessibilityHint("Ask Jung, or a shadow study.")
-            }
-        }
-        .disabled(book.convertedCount == 0)
-    }
-
-    private func tileLabel(title: String, systemImage: String) -> some View {
-        VStack(spacing: 8) {
-            Image(systemName: systemImage)
-                .font(.title3)
-                .foregroundStyle(Theme.accent)
-                .accessibilityHidden(true)
-            Text(title)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Theme.ink)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, minHeight: 92)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-    }
-
-    private func tile(title: String, systemImage: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { tileLabel(title: title, systemImage: systemImage) }
-    }
-
-    private func contentsPreview(_ book: Book, position: ReadingPosition) -> some View {
-        let sections = library.sections(for: bookID)
-        let now = BookSections.index(of: position.page, in: sections) ?? 0
-        guard !sections.isEmpty else { return AnyView(EmptyView()) }
-        let start = max(0, now - 1)
-        let end = min(sections.count - 1, start + 2)
-        return AnyView(VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Contents").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-                Spacer()
-                Button { showContents = true } label: {
-                    Text("All \(library.hasChapters(bookID) ? library.chapterCount(for: bookID) : sections.count)")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-            }
-            ForEach(start...max(start, end), id: \.self) { index in
-                let section = sections[index]
-                let isNow = index == now
-                let converted = section.pages.contains { book.pages[safe: $0]?.text != nil }
-                Button {
-                    if converted { player.go(to: ReadingPosition(page: section.pages.lowerBound, chunk: 0), in: bookID) }
-                } label: {
-                    HStack(spacing: 10) {
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(isNow ? Theme.accent : .clear)
-                            .frame(width: 4, height: 20)
-                        Text(section.title)
-                            .foregroundStyle(index < now ? Theme.secondary : Theme.ink)
-                            .lineLimit(2)
-                        Spacer()
-                        Text(rowDetail(book, section: section, index: index, now: now))
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(isNow ? Theme.accent : Theme.secondary)
-                    }
-                    .frame(minHeight: 48)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .overlay(alignment: .top) { Rectangle().fill(Theme.hairline.opacity(0.35)).frame(height: 1) }
-            }
-        })
-    }
-
-    private func rowDetail(_ book: Book, section: BookSection, index: Int, now: Int) -> String {
-        guard section.pages.contains(where: { book.pages[safe: $0]?.text != nil }) else { return "Not converted yet" }
-        if index < now { return "Heard" }
-        if index == now { return "Now" }
-        let words = section.pages.reduce(0) { $0 + (book.pages[safe: $1]?.text.map(ListeningTime.cachedWords) ?? 0) }
-        return ListeningTime.label(ListeningTime.seconds(words: words, speed: settings.speedMultiplier))
-    }
 }

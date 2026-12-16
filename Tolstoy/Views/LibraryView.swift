@@ -585,18 +585,28 @@ struct LibrarySearchResults: View {
             }
             ForEach(hits) { hit in
                 let copies: [LinkedCopy] = hit.id.hasPrefix("t-") ? library.linkedCopies(of: hit.bookID) : []
+                // 0.62.0: one row per title, each copy as a small label; the page shows them all.
                 NavigationLink(value: LibraryRoute.book(hit.bookID)) {
                     HStack(spacing: 12) {
-                        BookCover(title: hit.title, pdfURL: library.pdfURL(for: hit.bookID), width: 36)
+                        BookCover(title: hit.title, pdfURL: library.pdfURL(for: hit.bookID), width: 40)
                             .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(hit.title).foregroundStyle(Theme.ink)
-                            if let author = library.author(of: hit.bookID) {
-                                Text(author).font(.footnote).foregroundStyle(Theme.secondary)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(hit.title).font(.system(.body, design: .serif).weight(.semibold)).foregroundStyle(Theme.ink)
+                            let line = Self.statusLine(hit, library: library)
+                            if !line.isEmpty {
+                                Text(line).font(.footnote).foregroundStyle(Theme.secondary)
                             }
                             if copies.count > 1 {
-                                Label("\(copies.count) linked copies", systemImage: "link")
-                                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                                HStack(spacing: 6) {
+                                    ForEach(copies) { copy in
+                                        Text(copy.name)
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(Theme.accent)
+                                            .padding(.horizontal, 8).padding(.vertical, 3)
+                                            .background(Theme.accent.opacity(0.12), in: Capsule())
+                                    }
+                                }
+                                .accessibilityHidden(true)
                             } else if let detail = hit.detail {
                                 Text(detail).font(.footnote).foregroundStyle(Theme.secondary)
                             }
@@ -604,28 +614,31 @@ struct LibrarySearchResults: View {
                     }
                     .frame(minHeight: 44)
                 }
-                // Each linked copy on its own line, so an audiobook and its ebook never look like duplicates.
-                if copies.count > 1 {
-                    ForEach(Self.rows(copies, under: hit.id)) { row in
-                        let copy = row.copy
-                        NavigationLink(value: LibraryRoute.book(copy.bookID)) {
-                            HStack(spacing: 10) {
-                                Image(systemName: copy.symbol).frame(width: 24).foregroundStyle(Theme.accent)
-                                Text(copy.name).foregroundStyle(Theme.ink)
-                                Spacer()
-                                Text(Self.place(of: copy, library: library)).font(.footnote).foregroundStyle(Theme.secondary)
-                            }
-                            .frame(minHeight: 44)
-                            .padding(.leading, 48)
-                        }
-                        .accessibilityLabel("\(copy.name) of \(hit.title)")
-                    }
-                } else if hit.id.hasPrefix("t-"), let other = library.linkCandidate(for: hit.bookID), let otherBook = library.book(id: other) {
+                .accessibilityLabel(copies.count > 1
+                    ? "\(hit.title), \(Self.statusLine(hit, library: library)), \(copies.map(\.name).joined(separator: ", "))"
+                    : hit.title)
+                if copies.count <= 1, hit.id.hasPrefix("t-"), let other = library.linkCandidate(for: hit.bookID), let otherBook = library.book(id: other) {
                     LinkPrompt(bookID: hit.bookID, other: other, otherIsAudio: library.isAudio(other), title: otherBook.title)
                 }
             }
         }
         .scrollContentBackground(.hidden)
+    }
+
+    /// Author and where the reader is across the title's copies ("Anthony Burgess · Reading, 79%").
+    @MainActor
+    static func statusLine(_ hit: Hit, library: Library) -> String {
+        var parts: [String] = []
+        if let author = library.author(of: hit.bookID), !author.isEmpty { parts.append(author) }
+        if hit.id.hasPrefix("t-") {
+            let summary = library.titleSummary(for: hit.bookID, speed: 1, withTime: false)
+            switch summary.stage {
+            case .finished: parts.append("Finished")
+            case .reading: parts.append("Reading, \(Int((summary.fraction * 100).rounded()))%")
+            case .notStarted: break
+            }
+        }
+        return parts.joined(separator: " · ")
     }
 
     /// A copy under a search result, with an id unique in the whole list.

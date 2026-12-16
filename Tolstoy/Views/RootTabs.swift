@@ -78,6 +78,20 @@ struct RootTabs: View {
     }
 }
 
+/// Room under a screen pushed inside a tab, where the tab's mini player sits (0.62.0). The mini player is attached
+/// outside each tab's navigation stack, so screens pushed inside it (Settings, Storage, Insights) didn't leave room
+/// for it and their last rows sat underneath.
+private struct MiniPlayerRoom: ViewModifier {
+    @Environment(SpeechPlayer.self) private var player
+    func body(content: Content) -> some View {
+        content.safeAreaPadding(.bottom, player.bookID != nil ? 76 : 0)
+    }
+}
+
+extension View {
+    func roomForMiniPlayer() -> some View { modifier(MiniPlayerRoom()) }
+}
+
 extension RootTabs {
     /// The loaded book, one tap from the full player, on Notes as on Library.
     @ViewBuilder

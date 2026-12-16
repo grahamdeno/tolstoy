@@ -429,7 +429,7 @@ extension SettingsView {
     func page<Destination: View>(_ title: String, systemImage: String, tint: UInt32, summary: String,
                                  @ViewBuilder destination: @escaping () -> Destination) -> some View {
         NavigationLink {
-            destination()
+            destination().roomForMiniPlayer()
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: systemImage)
@@ -568,7 +568,7 @@ extension SettingsView {
                 }
             Section {
                 NavigationLink {
-                    NaturalVoicesView()
+                    NaturalVoicesView().roomForMiniPlayer()
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Natural voices (test)").foregroundStyle(Theme.ink)
@@ -577,7 +577,7 @@ extension SettingsView {
                     .frame(minHeight: 44)
                 }
                 NavigationLink {
-                    GoogleVoicesView()
+                    GoogleVoicesView().roomForMiniPlayer()
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Google voices").foregroundStyle(Theme.ink)

@@ -578,6 +578,25 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.62.0 One title, one page (book profile)
+
+- Approved 2026-12-15 (Graham chose concept 4 with concept 1's action row, the cover wash, the one-title search,
+  suggestions 1 to 6 and the not started, finished and one-copy states; design board "Tolstoy book profile concepts").
+- `BookPageView` is the title's page: an audiobook with an ebook opens as the ebook's page, a paper-only book linked to
+  an audiobook as the audiobook's (`Library.titleID`). Cover wash, lighter, following light or dark (`CoverBackdrop(light:)`;
+  plain paper in Matte; flat with Reduce Transparency).
+- Ring of progress across copies (furthest copy counts), time left and a finish estimate from recent sittings
+  (`TitleSummary.pace`). Up to four actions: Listen, Read, In print, Ask, Notes. One Next card (`TitleSummary.next`):
+  start, listen from about the paper page when print is ahead, the printed page when the audiobook is ahead, resume,
+  or the next book in the reading order when finished.
+- Your copies (place in each, folder or removed note, Get or Add for what's missing, edition line from the on-phone
+  check: `Library.quickEditionVerdict`, no Open Library lookup), your newest note, In this book (story so far, talks,
+  shadow study, chapters), History across copies with Strata.
+- Search: one row per title with copy labels and "Reading, 79%". Menu: "Unlink from the hardcover" names the linked
+  copy; "I have it in print" hidden when the paper copy is on the linked book.
+- Screens pushed under You (Settings, Storage, Insights) leave room for the mini player (`roomForMiniPlayer`).
+- No stored data changes; nothing new is sent. Tests: `TitleSummaryTests`.
+
 ## v0.61.13 Select part of a reply
 
 - Approved 2026-12-15 (Graham: "I want to be able to select text and copy the selection").

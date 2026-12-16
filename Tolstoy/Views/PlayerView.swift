@@ -5,6 +5,9 @@ import SwiftUI
 struct CoverBackdrop: View {
     let bookID: UUID
     let title: String
+    /// 0.62.0: the book page's wash, lighter at the top (following light or dark) and plain from below the fold.
+    var light = false
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     @Environment(Library.self) private var library
     @State private var image: UIImage?
@@ -22,7 +25,7 @@ struct CoverBackdrop: View {
         // Color.clear takes the screen's size; the image is drawn on top of it and clipped, so a wide or tall
         // cover can never make the page wider than the screen.
         Color.clear.ignoresSafeArea().overlay {
-            if let image {
+            if let image, !reduceTransparency {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
@@ -37,7 +40,11 @@ struct CoverBackdrop: View {
         .overlay {
             // Dark enough at the top that light text stays readable even over a white scanned page.
             LinearGradient(
-                stops: [
+                stops: light ? [
+                    .init(color: Theme.ground.opacity(reduceTransparency ? 0.8 : 0.6), location: 0),
+                    .init(color: Theme.ground.opacity(reduceTransparency ? 0.85 : 0.72), location: 0.35),
+                    .init(color: Theme.ground, location: 0.62),
+                ] : [
                     .init(color: Theme.ground.opacity(0.84), location: 0),
                     .init(color: Theme.ground.opacity(0.9), location: 0.4),
                     .init(color: Theme.ground, location: 0.68),

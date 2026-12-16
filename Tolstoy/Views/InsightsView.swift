@@ -109,6 +109,7 @@ struct InsightsView: View {
             .background(Theme.ground)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .roomForMiniPlayer()
         } label: {
             Label(title, systemImage: systemImage).foregroundStyle(Theme.ink).frame(minHeight: 44)
         }
