@@ -578,6 +578,19 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.64.0 Home: Keep going as a book card
+
+- Approved 2026-12-15 (Graham: "Yes", Home mockup on the design board).
+- Keep going is a small book page: the cover's wash (`CardWash`; plain in Matte, with Reduce Transparency or Increase
+  Contrast), a cover in a progress ring (`CoverRing`), the title (two lines), one status line, and the book page's
+  buttons: Listen (or Pause), Read, In print, Talk. Talk opens the book's conversation; the Talk section is gone
+  (Talk about your library stays in Discover). Catch up stays when the paper copy is ahead.
+- Also reading: other Now reading books as small covers with rings; tapping one brings it into the card until another
+  book is played.
+- Order: Keep going, Also reading, Needs you, Short on time? ("Listen for 15 min", "Finish something short"),
+  In progress, Up next, This week. No big title: a small date line and today's time. Headings without icons.
+- No stored data changes; nothing new is sent.
+
 ## v0.63.0 Player: the wave and a lighter screen
 
 - Approved 2026-12-15 (Graham: "I like it", player mockups on the design board).

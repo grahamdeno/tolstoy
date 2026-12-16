@@ -1,9 +1,9 @@
 import SwiftUI
 import AVFoundation
 
-/// Home (from 0.51.0): what you need at a glance. Keep going (Listen leads when headphones or CarPlay are
-/// connected; Catch up when your paper copy is ahead), Talk, I have…, Needs you, What's new, Up next and
-/// This week. Sections with nothing to say don't show. Everything here is worked out on the phone.
+/// Home (from 0.51.0; 0.64.0 layout): what you need at a glance. Keep going as a small book page (cover wash, ring,
+/// Listen, Read, In print, Talk; Catch up when your paper copy is ahead), Also reading, Needs you, Short on time?,
+/// In progress, Up next and This week. Sections with nothing to say don't show. Everything here is worked out on the phone.
 struct HomeView: View {
     /// Opens the You tab (This week's details).
     var openYou: () -> Void = {}
@@ -40,6 +40,8 @@ struct HomeView: View {
     @State private var goMissing = false
     @State private var tidying = false
     @State private var showingJobs = false
+    /// 0.64.0: the book picked from Also reading.
+    @State private var picked: UUID?
 
     struct LastChat: Identifiable {
         let id = UUID()
@@ -57,12 +59,19 @@ struct HomeView: View {
             ScrollView {
                 // 0.61.11: lazy, as the Library is, so switching to Home doesn't hold up the tab bar's animation.
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    Text(Date(), format: .dateTime.weekday(.wide))
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                        .padding(.horizontal, 20)
+                    // 0.64.0: a small date line and today's time in place of the big title.
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(Date(), format: .dateTime.weekday(.wide).month(.wide).day())
+                        Spacer()
+                        if let today = todaySeconds, today >= 60 { Text("\(ListeningTime.short(today)) today") }
+                    }
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                    .padding(.horizontal, 20).padding(.top, 8)
+                    .accessibilityElement(children: .combine)
                     if let book = current {
                         header("Keep going", "play")
                         keepGoing(book).padding(.horizontal, 16)
+                        alsoReading(book)
                     } else if library.books.isEmpty {
                         header("Start", "plus")
                         Button { openLibrary() } label: {
@@ -73,13 +82,11 @@ struct HomeView: View {
                         Text("PDFs, EPUBs, audiobooks or books on paper, from the Library.")
                             .font(.footnote).foregroundStyle(Theme.secondary).padding(.horizontal, 20).padding(.top, 6)
                     }
-                    header("Talk", "bubble.left.and.bubble.right")
-                    talk.padding(.horizontal, 16)
+                    needsYou
                     if let book = current, !library.isPaperOnly(book.id) {
-                        header("I have…", "clock")
+                        header("Short on time?", "clock")
                         timeChips(book).padding(.horizontal, 16)
                     }
-                    needsYou
                     whatsNew
                     upNext
                     thisWeek
@@ -88,6 +95,7 @@ struct HomeView: View {
             }
             .background(Theme.ground.ignoresSafeArea())
             .navigationTitle("Home")
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: LibraryRoute.self) { route in
                 switch route {
                 case .book(let id): BookPageView(bookID: id)
@@ -119,6 +127,8 @@ struct HomeView: View {
                     ChatView(bookID: id, position: nil, quotedPassage: nil, initialPersona: c.persona).claudeAccessGate()
                 }
             }
+            .sheet(item: $printFor) { target in PlayerSheet.print.view(bookID: target.id) }
+            .onChange(of: player.bookID) { _, _ in picked = nil }
             .navigationDestination(isPresented: $goLibraryChat) { LibraryChatView().claudeAccessGate() }
             .onChange(of: goLibraryChat) { _, open in if !open { loadChat() } }
             .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
@@ -139,6 +149,8 @@ struct HomeView: View {
 
     /// The book being listened to (its ebook when linked), or else the one opened most recently that's on Now reading.
     private var current: Book? {
+        // 0.64.0: a book picked from Also reading leads until another is played.
+        if let picked, let book = library.book(id: picked), !library.isFinished(picked) { return book }
         if let id = player.bookID {
             let textID = library.pairedText(forAudio: id) ?? id
             if let book = library.book(id: textID), !library.isFinished(textID) { return book }
@@ -157,7 +169,8 @@ struct HomeView: View {
     private func keepGoing(_ book: Book) -> some View {
         let listening = player.isListening(to: book.id) && player.isPlaying
         let canRead = !library.isAudio(book.id) && !library.isPaperOnly(book.id) && book.convertedCount > 0
-        return VStack(alignment: .leading, spacing: 12) {
+        let summary = library.titleSummary(for: book.id, speed: 1, withTime: false)
+        return VStack(alignment: .leading, spacing: 14) {
             if let name = route.name {
                 Label("\(name) connected", systemImage: route.isCar ? "car" : "headphones")
                     .font(.subheadline).foregroundStyle(Theme.accent)
@@ -167,21 +180,20 @@ struct HomeView: View {
                 if let loaded = player.bookID, player.isListening(to: book.id) { openPlayer(loaded) } else { path = [.book(book.id)] }
             } label: {
                 HStack(spacing: 14) {
-                    BookCover(title: book.title, pdfURL: library.pdfURL(for: book.id), width: 66).accessibilityHidden(true)
+                    CoverRing(bookID: book.id, title: book.title, fraction: summary.fraction, size: 96)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(book.title).font(.system(.title3, design: .serif)).foregroundStyle(Theme.ink).lineLimit(3)
-                        Text(chapterLine).font(.footnote).foregroundStyle(Theme.secondary)
-                        // 0.61.11: an audiobook still in the reader's folder has no length yet.
+                        Text(book.title).font(.system(.title3, design: .serif).weight(.semibold))
+                            .foregroundStyle(Theme.ink).lineLimit(2)
+                        Text(statusLine).font(.footnote).foregroundStyle(Theme.ink.opacity(0.8))
                         if let audioID = library.isAudio(book.id) ? book.id : library.pairedAudio(forText: book.id),
                            AudioStorage.shared.folderBooks[audioID] != nil {
-                            Label("In your folder · copied when you play it", systemImage: "icloud.and.arrow.down")
-                                .font(.footnote).foregroundStyle(Theme.secondary)
-                        } else if let bookLeft {
-                            Label("\(narrated ? "Narrator" : "Your voice") · \(ListeningTime.short(bookLeft)) left",
-                                  systemImage: narrated ? "headphones" : "waveform")
-                                .font(.footnote).foregroundStyle(Theme.secondary)
+                            Text("In your folder · copied when you play it").font(.footnote).foregroundStyle(Theme.ink.opacity(0.8))
+                        } else if let paper = summary.line({ $0.isPaper }), paper.fraction > 0 {
+                            Text("\(narrated ? "Narrator" : "Your voice") · your \(paper.copy.name.lowercased()) is at \(paper.place.components(separatedBy: " of ").first ?? paper.place)")
+                                .font(.footnote).foregroundStyle(Theme.ink.opacity(0.8))
+                        } else {
+                            Text(narrated ? "Narrator" : "Your voice").font(.footnote).foregroundStyle(Theme.ink.opacity(0.8))
                         }
-                        ProgressView(value: progress(book)).tint(Theme.ink).accessibilityHidden(true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -189,26 +201,27 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
-            ButtonRow {
-                if listening {
-                    Button { player.toggle(bookID: player.bookID ?? book.id) } label: { Label("Pause", systemImage: "pause.fill") }
-                        .buttonStyle(.tolstoyPrimary)
-                } else if route.name != nil || !canRead {
-                    Button { listen(book) } label: { Label("Listen", systemImage: "play.fill") }
-                        .buttonStyle(.tolstoyPrimary)
-                } else {
-                    Button { listen(book) } label: { Label("Listen", systemImage: "play.fill") }
-                        .buttonStyle(.tolstoySecondary)
-                }
-                if canRead {
-                    Button { path = [.reader(book.id)] } label: { Label("Read", systemImage: "book") }
-                        .buttonStyle(.tolstoySecondary)
+            .accessibilityHint("Opens the book's page")
+
+            let actions = cardActions(book, listening: listening, canRead: canRead, summary: summary)
+            HStack(spacing: 8) {
+                ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
+                    Button(action: action.run) {
+                        VStack(spacing: 4) {
+                            Image(systemName: action.symbol).font(.title3).accessibilityHidden(true)
+                            Text(action.title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .foregroundStyle(index == 0 ? Theme.onAccent : Theme.accent)
+                        .frame(maxWidth: .infinity, minHeight: 62)
+                        .background(index == 0 ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.surface.opacity(0.75)),
+                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(action.title)
                 }
             }
             if let ahead = paperAhead(book) {
-                Divider()
                 HStack(spacing: 8) {
-                    Image(systemName: "arrow.left.arrow.right").foregroundStyle(Theme.secondary).accessibilityHidden(true)
                     Text("Your \(ahead.format) is ahead, at page \(ahead.page)").font(.subheadline).foregroundStyle(Theme.ink)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button("Catch up") { catchUp(book, to: ahead.fraction) }
@@ -218,8 +231,85 @@ struct HomeView: View {
                 }
             }
         }
-        .padding(14)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(16)
+        .background { CardWash(bookID: book.id, title: book.title) }
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private struct CardAction {
+        let title: String
+        let symbol: String
+        let run: () -> Void
+    }
+
+    /// The same buttons as the book page, in the same order: Listen (or Pause), Read, In print, Talk.
+    private func cardActions(_ book: Book, listening: Bool, canRead: Bool, summary: TitleSummary) -> [CardAction] {
+        var out: [CardAction] = []
+        if listening {
+            out.append(CardAction(title: "Pause", symbol: "pause.fill") { player.toggle(bookID: player.bookID ?? book.id) })
+        } else if summary.audioID != nil || canRead {
+            out.append(CardAction(title: "Listen", symbol: "headphones") { listen(book) })
+        }
+        if canRead {
+            out.append(CardAction(title: "Read", symbol: "book") { path = [.reader(book.id)] })
+        }
+        if let paper = summary.paperID {
+            out.append(CardAction(title: "In print", symbol: "book.closed") { printFor = PrintTarget(id: paper) })
+        }
+        if canRead {
+            out.append(CardAction(title: "Talk", symbol: "bubble.left") {
+                chatOpen = LastChat(bookID: book.id, persona: .author, who: "", title: book.title, text: "", date: Date())
+            })
+        }
+        return Array(out.prefix(4))
+    }
+
+    struct PrintTarget: Identifiable { let id: UUID }
+    @State private var printFor: PrintTarget?
+
+    /// One line: where you are and how long is left ("Chapter 16 · 1 h 35 m left").
+    private var statusLine: String {
+        var parts: [String] = []
+        if let chapterTitle, !chapterTitle.isEmpty { parts.append(chapterTitle) }
+        if let bookLeft, bookLeft >= 60 { parts.append("\(ListeningTime.short(bookLeft)) left") }
+        return parts.isEmpty ? "Pick up where you left off" : parts.joined(separator: " · ")
+    }
+
+    /// Today's listening and reading, from the reader's own activity.
+    private var todaySeconds: Double? {
+        library.activityWithAudible.days[ReadingActivity.key(for: Date())]?.total
+    }
+
+    // MARK: Also reading
+
+    /// Other books on Now reading, last opened first: small covers with rings; tap one to bring it into the card.
+    @ViewBuilder
+    private func alsoReading(_ book: Book) -> some View {
+        let here = Set([book.id, library.partner(of: book.id)].compactMap { $0 })
+        let others = library.shelfBooks
+            .filter { library.isReadingNow($0.id) && !here.contains($0.id) && library.titleID(for: $0.id) == $0.id }
+            .sorted { (library.lastOpened[$0.id] ?? .distantPast) > (library.lastOpened[$1.id] ?? .distantPast) }
+            .prefix(8)
+        if !others.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 14) {
+                    ForEach(Array(others)) { other in
+                        Button { withAnimation(.snappy) { picked = other.id } } label: {
+                            CoverRing(bookID: other.id, title: other.title,
+                                      fraction: library.titleSummary(for: other.id, speed: 1, withTime: false).fraction, size: 60)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(other.title)
+                        .accessibilityHint("Shows this book in Keep going")
+                    }
+                }
+                .padding(.horizontal, 18)
+            }
+            .padding(.top, 12)
+            Text("Also reading · tap one to bring it up")
+                .font(.caption).foregroundStyle(Theme.secondary)
+                .padding(.horizontal, 20).padding(.top, 4)
+        }
     }
 
     private var chapterLine: String {
@@ -354,9 +444,9 @@ struct HomeView: View {
 
     private func timeChips(_ book: Book) -> some View {
         HStack(spacing: 8) {
-            chip("15 min", "then stops") { listen(book, minutes: 15) }
+            chip("Listen for 15 min", "then it stops") { listen(book, minutes: 15) }
                 .accessibilityHint("Listens for 15 minutes, then stops")
-            chip("Something short", "least time left") { goShort = true }
+            chip("Finish something short", "least time left") { goShort = true }
                 .accessibilityHint("Shows your unfinished books with the least time left")
         }
     }
@@ -581,10 +671,11 @@ struct HomeView: View {
         }
     }
 
+    /// 0.64.0: plain headings, no icons.
     private func header(_ title: String, _ symbol: String) -> some View {
-        Label(title, systemImage: symbol)
-            .font(.subheadline)
-            .foregroundStyle(Theme.secondary)
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.ink)
             .padding(.horizontal, 20)
             .padding(.top, 22)
             .padding(.bottom, 8)
@@ -630,6 +721,64 @@ struct WeekSummary {
             line = "\(time) this week, mostly \(top)"
         } else {
             line = "\(time) this week"
+        }
+    }
+}
+
+/// 0.64.0: a cover inside a progress ring, as on the book page.
+struct CoverRing: View {
+    let bookID: UUID
+    let title: String
+    let fraction: Double
+    var size: CGFloat = 96
+
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        let line = max(4, size / 16)
+        ZStack {
+            Circle().stroke(Theme.ink.opacity(0.14), lineWidth: line)
+            Circle()
+                .trim(from: 0, to: fraction > 0 ? max(0.01, min(fraction, 1)) : 0)
+                .stroke(Theme.accent, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            BookCover(title: title, pdfURL: library.pdfURL(for: bookID), width: size * 0.42)
+        }
+        .frame(width: size, height: size)
+        .accessibilityElement()
+        .accessibilityLabel("\(Int((fraction * 100).rounded())) percent through")
+    }
+}
+
+/// 0.64.0: the book's cover, blurred and washed light, behind a card. Plain surface in Matte, with Reduce Transparency
+/// or Increase Contrast.
+struct CardWash: View {
+    let bookID: UUID
+    let title: String
+
+    @Environment(Library.self) private var library
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var image: UIImage?
+
+    var body: some View {
+        if Look.shared.paper || reduceTransparency || contrast == .increased {
+            Theme.surface
+        } else {
+            ZStack {
+                Theme.surface
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                        .blur(radius: 40, opaque: true).scaleEffect(1.5)
+                        .printed()
+                } else {
+                    Paper.pigment(CoverCloth.cloth(for: title).cloth).opacity(0.6)
+                }
+                Theme.ground.opacity(0.62)
+            }
+            .clipped()
+            .accessibilityHidden(true)
+            .task(id: bookID) { image = ThumbnailCache.image(for: library.pdfURL(for: bookID)) }
         }
     }
 }
