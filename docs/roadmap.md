@@ -585,7 +585,7 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
   book in any format (and its main title), and each title is listed once.
 - Home's card: the main title only (before a subtitle's colon), chapter names without track numbers ("00 - "), and
   "Read by <name>" from the file's tags (or "Audiobook") in place of "Narrator".
-- No grey band behind the status bar over the cover (iOS 26's top scroll edge is hidden on Home).
+- No grey band behind the status bar over the cover on Home and the book page (iOS 26's top scroll edge is hidden there; `noTopScrollEdge()`).
 
 ## v0.69.0 Find another narrator and Switch (approved 2026-12-16; mockups approved 15:41, "build it and get it into TestFlight")
 

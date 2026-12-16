@@ -137,7 +137,7 @@ struct HomeView: View {
             }
             .background(Theme.ground.ignoresSafeArea())
             // 0.69.1: no soft band at the top edge over the cover (iOS 26 draws one under the status bar).
-            .modifier(NoTopScrollEdge())
+            .noTopScrollEdge()
             .navigationTitle("Home")
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: LibraryRoute.self) { route in
@@ -846,14 +846,3 @@ struct CoverRing: View {
 }
 
 
-
-/// iOS 26 softens a scroll view's top edge under the status bar; on Home that showed as a grey strip over the cover.
-private struct NoTopScrollEdge: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.scrollEdgeEffectHidden(true, for: .top)
-        } else {
-            content
-        }
-    }
-}

@@ -120,6 +120,8 @@ struct BookPageView: View {
         .navigationTitle(book.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
+        // 0.69.1: no grey band under the status bar over the cover.
+        .noTopScrollEdge()
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)

@@ -148,3 +148,19 @@ enum Haptics {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 }
+
+/// iOS 26 softens a scroll view's top edge under the status bar. Over a book's faded cover (Home, the book page) that
+/// showed as a grey strip, so those screens turn it off; the cover runs up under the clock (0.69.1).
+private struct NoTopScrollEdge: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func noTopScrollEdge() -> some View { modifier(NoTopScrollEdge()) }
+}
