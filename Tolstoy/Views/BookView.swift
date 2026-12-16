@@ -320,13 +320,13 @@ struct BookView: View {
                             bookTitle: book.title,
                             style: style,
                             listen: { player.play(bookID: bookID, from: here) },
-                            plainTap: { chrome.toggle() },
                             listenFromWord: { offset in player.play(bookID: bookID, from: here, atCharacter: offset) },
                             ask: { chatOpen = ChatOpening(position: here, quote: chunk) },
                             highlight: {
                                 library.toggleHighlight(bookID: bookID, at: here, text: chunk)
                                 UINotificationFeedbackGenerator().notificationOccurred(.success)
-                            }
+                            },
+                            plainTap: { chrome.toggle() }
                         )
                         .id(anchorID(here))
                     }
