@@ -578,6 +578,17 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.63.0 Player: the wave and a lighter screen
+
+- Approved 2026-12-15 (Graham: "I like it", player mockups on the design board).
+- The scrubber is always the wave (`MoodWave`): shaped and coloured by the chapter's mood whenever there's text
+  (no longer only with Mood colours on); a narrated audiobook borrows its linked ebook's chapter mood when both have the
+  same number of chapters; otherwise an even wave in one colour (`MoodWave.evenWave`). Mood is scored on the phone
+  when the player opens. Mood colours (clouds) and mood words stay settings, off by default.
+- Layout: larger cover, the book's title then the chapter, the sentence in the book's serif (three lines) with Read
+  along as a link; no glass panels, the backdrop washed toward the ground under the text and controls.
+- No stored data changes; nothing new is sent.
+
 ## v0.62.0 One title, one page (book profile)
 
 - Approved 2026-12-15 (Graham chose concept 4 with concept 1's action row, the cover wash, the one-title search,

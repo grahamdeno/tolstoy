@@ -55,7 +55,7 @@ theme (Paper, Sepia, Ink) sit on top.
   Used for the player's panels and buttons, the mini player, Lens's rail and cards, tips and floating labels.
 - **Covers:** cloth with a foil monogram until the page renders; the spine, monogram and corner scale with width.
 - **Ribbon:** the one mark for Want to read (longer is higher on the list), bookmarks, and Bound.
-- **Scrubber:** a thick bar with no knob, or the mood ribbon when Atmosphere is on; VoiceOver adjusts it.
+- **Scrubber:** the wave (0.63.0): mood-shaped and coloured when there is text, an even one-colour wave otherwise; ringed thumb on the line; VoiceOver adjusts it.
 
 ## Motion and haptics
 

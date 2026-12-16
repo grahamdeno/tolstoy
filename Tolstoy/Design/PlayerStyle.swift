@@ -166,11 +166,8 @@ struct ThickScrubber: View {
                 if let ribbon, !ribbon.isEmpty {
                     MoodWave(scores: ribbon, played: fraction).frame(height: 52)
                 } else {
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Theme.secondary.opacity(0.3))
-                        Capsule().fill(PlayerStyle.indigo).frame(width: max(10, geo.size.width * fraction))
-                    }
-                    .frame(height: 10)
+                    // 0.63.0: the same wave, even and in one colour, so the player always looks the same.
+                    MoodWave(scores: MoodWave.evenWave, played: fraction, plain: PlayerStyle.indigo).frame(height: 52)
                 }
             }
             .frame(maxHeight: .infinity)
@@ -200,7 +197,7 @@ struct ThickScrubber: View {
                 if now { ended = false }
             }
         }
-        .frame(height: 44)
+        .frame(height: 56)
         .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityValue(valueText)
@@ -229,6 +226,11 @@ struct MoodWave: View {
     var points = 24
     /// Bound draws the whole line with no place marker.
     var thumb = true
+    /// 0.63.0: one colour for the whole line, for the even wave drawn when there's no mood to follow.
+    var plain: Color? = nil
+
+    /// The even wave shown when a chapter has no mood scores (an audiobook with no text linked): two gentle swells.
+    static let evenWave: [Double] = (0..<24).map { sin(Double($0) / 23 * .pi * 4) * 0.16 }
 
     /// The mood, averaged into a few points so it reads as a wave, scaled to -1...1.
     static func levels(_ scores: [Double], points: Int) -> [Double] {
@@ -260,8 +262,8 @@ struct MoodWave: View {
             let stops = levels.enumerated().map { i, v in
                 Gradient.Stop(color: MoodPalette.color(v / 2.5), location: Double(i) / Double(levels.count - 1))
             }
-            let shading = GraphicsContext.Shading.linearGradient(Gradient(stops: stops), startPoint: .zero,
-                                                                  endPoint: CGPoint(x: size.width, y: 0))
+            let shading: GraphicsContext.Shading = plain.map { GraphicsContext.Shading.color($0) }
+                ?? .linearGradient(Gradient(stops: stops), startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0))
             let style = StrokeStyle(lineWidth: line, lineCap: .round, lineJoin: .round)
             let x = line / 2 + (size.width - line) * min(max(played, 0), 1)
             context.drawLayer { ahead in

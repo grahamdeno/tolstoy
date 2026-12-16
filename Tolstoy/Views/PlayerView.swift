@@ -259,16 +259,22 @@ struct PlayerView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     topBar(book)
-                    BookCover(title: book.title, pdfURL: library.pdfURL(for: bookID), width: 150)
-                        .lift(opacity: 0.45, radius: 24, y: 14)
+                    BookCover(title: book.title, pdfURL: library.pdfURL(for: bookID), width: 200)
+                        .lift(opacity: 0.35, radius: 22, y: 14)
                         .padding(.top, 4)
 
                     VStack(spacing: 8) {
-                        Text(chaptered ? (found?.section.title ?? "") : "\(library.unitName(for: bookID)) \(here.page + 1) of \(book.pageCount)")
-                            .font(.title3.weight(.bold))
+                        // 0.63.0: the book's title, then where you are in it.
+                        Text(book.title)
+                            .font(.system(.title2, design: .serif).weight(.semibold))
                             .foregroundStyle(Theme.ink)
                             .multilineTextAlignment(.center)
+                            .lineLimit(3)
                             .accessibilityAddTraits(.isHeader)
+                        Text(chaptered ? (found?.section.title ?? "") : "\(library.unitName(for: bookID)) \(here.page + 1) of \(book.pageCount)")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.ink.opacity(0.85))
+                            .multilineTextAlignment(.center)
                         if settings.moodWords, let mood = moodScore(at: here) {
                             HStack(spacing: 8) {
                                 Text("\(MoodPalette.word(mood)) now")
@@ -332,11 +338,9 @@ struct PlayerView: View {
                                 .multilineTextAlignment(.center)
                         }
                     }
-                    // Text sits on glass, never straight on the colour clouds, so it keeps its contrast.
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 14)
+                    // 0.63.0: no panel; the backdrop is washed toward the ground under the text so it keeps its contrast.
+                    .padding(.horizontal, 4)
                     .frame(maxWidth: .infinity)
-                    .glass(RoundedRectangle(cornerRadius: 28, style: .continuous))
 
                     if audio == nil, !dozedHandled, !(active && player.isPlaying),
                        let dozed = DozedOff.find(in: library.listenLog(for: bookID)) {
@@ -352,10 +356,6 @@ struct PlayerView: View {
                         controls(book)
                         bottomRow(book)
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.top, 14)
-                    .padding(.bottom, 8)
-                    .glass(RoundedRectangle(cornerRadius: 36, style: .continuous))
                     .padding(.top, 8)
                 }
                 .padding(.horizontal, 20)
@@ -381,11 +381,19 @@ struct PlayerView: View {
             ZStack {
                 CloudBackdrop(bookID: bookID, title: book.title, mood: moodScore(at: here))
                 StrataBackdrop(sittings: library.sittings(for: bookID), playing: active && player.isPlaying)
+                // 0.63.0: washed light toward the ground from the middle down, where the text and controls sit.
+                LinearGradient(stops: [
+                    .init(color: Theme.ground.opacity(0.25), location: 0),
+                    .init(color: Theme.ground.opacity(0.55), location: 0.4),
+                    .init(color: Theme.ground.opacity(0.82), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
             }
         }
-        .onAppear { if settings.moodColours { library.refreshMood(for: bookID) } }
-        .onChange(of: settings.moodColours) { _, on in if on { library.refreshMood(for: bookID) } }
-        .onChange(of: book.convertedCount) { _, _ in if settings.moodColours { library.refreshMood(for: bookID) } }
+        // 0.63.0: the wave follows the mood whenever there's text, so it's scored (on the phone) whenever the player opens.
+        .onAppear { library.refreshMood(for: library.pairedText(forAudio: bookID) ?? bookID) }
+        .onChange(of: book.convertedCount) { _, _ in library.refreshMood(for: bookID) }
         .sheet(item: $sheet, onDismiss: {
             // Night Glass opens after the Timer sheet closes, never on top of it.
             if nightGlassAfterSheet { nightGlassAfterSheet = false; nightGlass = true }
@@ -616,11 +624,21 @@ struct PlayerView: View {
         return library.mood(for: bookID)?.score(at: here)
     }
 
-    /// The chapter's mood ribbon, when mood colours are on and the scores line up with the paragraphs.
+    /// The chapter's mood wave whenever the scores line up with the paragraphs (0.63.0: no longer only with mood colours).
     private func ribbon(span: ClosedRange<Int>?, count: Int) -> [Double]? {
-        guard settings.moodColours, let span, let mood = library.mood(for: bookID) else { return nil }
+        guard let span, let mood = library.mood(for: bookID) else { return nil }
         let scores = mood.scores(pages: span)
         return scores.count == count ? scores : nil
+    }
+
+    /// 0.63.0: a narrated audiobook's chapter mood, borrowed from its linked ebook's matching chapter. Only when both
+    /// have the same number of chapters, so the mood is never drawn from the wrong chapter.
+    private func audioRibbon(_ audio: AudioInfo, chapter: Int) -> [Double]? {
+        guard let textID = library.pairedText(forAudio: bookID), let mood = library.mood(for: textID) else { return nil }
+        let sections = library.sections(for: textID)
+        guard sections.count == audio.chapters.count, let section = sections[safe: chapter] else { return nil }
+        let scores = mood.scores(pages: section.pages)
+        return scores.count > 1 ? scores : nil
     }
 
     /// One row for everything else: Speed, Timer, Contents, Save and Notes. Each opens one thing.
@@ -696,7 +714,8 @@ struct PlayerView: View {
                     player.seek(toSeconds: value, in: bookID)
                     scrub = nil
                 },
-                onCancel: { scrub = nil })
+                onCancel: { scrub = nil },
+                ribbon: audioRibbon(audio, chapter: chapter))
             HStack {
                 Text(ListeningTime.label(max(0, (scrub ?? seconds) - start)))
                 Spacer()
@@ -780,13 +799,13 @@ private struct LiveSentence: View {
             Button(action: open) {
                 VStack(spacing: 6) {
                     Text(text)
-                        .font(.system(.title3, design: .serif))
+                        .font(.system(.body, design: .serif))
                         .foregroundStyle(Theme.ink.opacity(0.95))
                         .multilineTextAlignment(.center)
-                        .lineLimit(5)
-                    Label("Read along", systemImage: "text.book.closed")
+                        .lineLimit(3)
+                    Text("Read along")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.ink)
+                        .foregroundStyle(Theme.accent)
                 }
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
