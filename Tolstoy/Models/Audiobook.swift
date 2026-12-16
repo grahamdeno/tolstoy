@@ -141,12 +141,20 @@ enum TitleMatch {
     /// Loosely alike: most of the shorter title's words (ignoring small ones) appear in the other, as with
     /// "War and Peace Part 1" and "War & Peace". Used only together with a matching length.
     static func similar(_ a: String, _ b: String) -> Bool {
-        let small: Set<String> = ["and", "of", "the", "a", "an", "part", "book", "unabridged", "audiobook", "edition", "vol", "volume"]
+        // 0.64.1: everyday title words ("how to", "your", "guide") no longer count, and a match needs two shared
+        // words, unless both titles are one word. "How to hypnotize" isn't "The Yes Brain: How to Cultivate…", and
+        // "Six metaphysical meditations" isn't "Meditations".
+        let small: Set<String> = ["and", "of", "the", "a", "an", "part", "book", "unabridged", "audiobook", "edition", "vol",
+                                  "volume", "how", "to", "in", "on", "for", "your", "you", "my", "with", "what", "why",
+                                  "guide", "introduction", "by", "at", "from", "is", "it", "its", "this", "that", "be",
+                                  "become", "every", "all", "new", "art", "classic"]
         let wa = Set(key(a).split(separator: " ").map(String.init)).subtracting(small)
         let wb = Set(key(b).split(separator: " ").map(String.init)).subtracting(small)
         let shorter = wa.count <= wb.count ? wa : wb, longer = wa.count <= wb.count ? wb : wa
         guard !shorter.isEmpty else { return false }
-        return Double(shorter.intersection(longer).count) / Double(shorter.count) >= 0.6
+        let shared = shorter.intersection(longer).count
+        if shorter.count == 1 { return longer.count == 1 && shared == 1 }
+        return shared >= 2 && Double(shared) / Double(shorter.count) >= 0.75
     }
 
     /// Two recordings of the same length to within a minute (and at least ten minutes long, so short pieces don't match).

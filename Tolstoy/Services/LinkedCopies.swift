@@ -58,8 +58,20 @@ extension Library {
     func audiobookYouHave(for textID: UUID) -> UUID? {
         guard let text = book(id: textID), !isAudio(textID), !isPaperOnly(textID), pairedAudio(forText: textID) == nil else { return nil }
         let free = books.filter { isAudio($0.id) && pairedText(forAudio: $0.id) == nil }
-        return free.first { TitleMatch.same($0.title, text.title) }?.id
-            ?? free.first { TitleMatch.similar($0.title, text.title) }?.id
+        // 0.64.1: never two books whose authors are both known and differ.
+        let theirs = lastName(author(of: textID))
+        let fits: (Book) -> Bool = { audio in
+            guard let a = self.lastName(self.author(of: audio.id)), let b = theirs else { return true }
+            return a == b
+        }
+        return free.first { TitleMatch.same($0.title, text.title) && fits($0) }?.id
+            ?? free.first { TitleMatch.similar($0.title, text.title) && fits($0) }?.id
+    }
+
+    private func lastName(_ name: String?) -> String? {
+        guard let name, let last = name.split(whereSeparator: { $0 == " " || $0 == "," }).last else { return nil }
+        let key = TitleMatch.key(String(last))
+        return key.isEmpty ? nil : key
     }
 
     /// Links an audiobook and an ebook found by title.

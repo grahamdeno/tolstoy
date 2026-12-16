@@ -594,6 +594,9 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
   (`CoverTint.vivid`) before falling back to the cloth colour.
 - Save in the player on an audiobook linked only to a paper copy saved an empty moment on the paper copy at its start
   ("Chapter 1"). It now stays on the audiobook, and with no text says where: "Chapter 21 · 12:04 in".
+- Missing audiobooks matched wrong books ("How to hypnotize" with "The Yes Brain: How to Cultivate…"). The loose title
+  match (`TitleMatch.similar`) ignores everyday words (how, to, your, guide…), needs two shared words covering three
+  quarters of the shorter title (or both one word), and a suggestion is never made when both authors are known and differ.
 
 ## v0.64.0 Home: Keep going as a book card
 

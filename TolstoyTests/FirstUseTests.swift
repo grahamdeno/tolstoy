@@ -235,6 +235,11 @@ final class ShelfOrderTests: XCTestCase {
         XCTAssertTrue(TitleMatch.similar("War and Peace Part 1", "War & Peace"))
         XCTAssertTrue(TitleMatch.similar("Anna Karenina (Unabridged)", "Anna Karenina, Book One"))
         XCTAssertFalse(TitleMatch.similar("War and Peace", "Peace Talks"))
+        // 0.64.1: everyday words and a single shared word no longer match.
+        XCTAssertFalse(TitleMatch.similar("How to hypnotize", "The Yes Brain How to Cultivate Courage Curiosity"))
+        XCTAssertFalse(TitleMatch.similar("Six metaphysical meditations", "Meditations"))
+        XCTAssertFalse(TitleMatch.similar("The Design Thinking Playbook", "Design Thinking in Business and IT"))
+        XCTAssertTrue(TitleMatch.similar("Meditations", "Meditations (Unabridged)"))
         XCTAssertTrue(TitleMatch.sameLength(36_000, 36_045))
         XCTAssertFalse(TitleMatch.sameLength(36_000, 36_200))
         XCTAssertFalse(TitleMatch.sameLength(300, 310), "short pieces never match on length")
