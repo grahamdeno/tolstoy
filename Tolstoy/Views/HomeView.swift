@@ -55,7 +55,8 @@ struct HomeView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                // 0.61.11: lazy, as the Library is, so switching to Home doesn't hold up the tab bar's animation.
+                LazyVStack(alignment: .leading, spacing: 0) {
                     Text(Date(), format: .dateTime.weekday(.wide))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                         .padding(.horizontal, 20)
@@ -125,7 +126,11 @@ struct HomeView: View {
             }
             .task(id: placeKey) { await measure() }
             .task(id: library.books.count) { await lookForWork() }
-            .task(id: library.audible?.imported) { notBackedUp = library.audibleNotBackedUp.count }
+            .task(id: library.audible?.imported) {
+                try? await Task.sleep(for: .milliseconds(600))
+                guard !Task.isCancelled else { return }
+                notBackedUp = library.audibleNotBackedUp.count
+            }
             .onAppear { route = AudioRoute.current(); loadChat() }
         }
     }
@@ -166,7 +171,12 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(book.title).font(.system(.title3, design: .serif)).foregroundStyle(Theme.ink).lineLimit(3)
                         Text(chapterLine).font(.footnote).foregroundStyle(Theme.secondary)
-                        if let bookLeft {
+                        // 0.61.11: an audiobook still in the reader's folder has no length yet.
+                        if let audioID = library.isAudio(book.id) ? book.id : library.pairedAudio(forText: book.id),
+                           AudioStorage.shared.folderBooks[audioID] != nil {
+                            Label("In your folder · copied when you play it", systemImage: "icloud.and.arrow.down")
+                                .font(.footnote).foregroundStyle(Theme.secondary)
+                        } else if let bookLeft {
                             Label("\(narrated ? "Narrator" : "Your voice") · \(ListeningTime.short(bookLeft)) left",
                                   systemImage: narrated ? "headphones" : "waveform")
                                 .font(.footnote).foregroundStyle(Theme.secondary)
@@ -433,6 +443,9 @@ struct HomeView: View {
     }
 
     private func lookForWork() async {
+        // 0.61.11: after the tab has finished switching, so the work below doesn't stall the tab bar's animation.
+        try? await Task.sleep(for: .milliseconds(600))
+        guard !Task.isCancelled else { return }
         notBackedUp = library.audibleNotBackedUp.count
         // Authors from the reader's own Audible export first, so the links below can check them.
         library.fillAudiobookAuthorsFromAudible()

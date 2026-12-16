@@ -44,10 +44,15 @@ extension Library {
         var made: [(audio: UUID, text: UUID)] = []
         var used = Set<UUID>()
         let audios = books.filter { isAudio($0.id) && pairedText(forAudio: $0.id) == nil && (only?.contains($0.id) ?? true) }
+        guard !audios.isEmpty else { return [] }
+        // Unlinked books by title key, worked out once (0.61.11), so each audiobook looks only at same-titled books.
+        var byTitle: [String: [(id: UUID, title: String, author: String?, paper: Bool)]] = [:]
+        for book in books where !isAudio(book.id) && pairedAudio(forText: book.id) == nil && kind(of: book) == .book {
+            byTitle[TitleMatch.key(book.title), default: []].append((book.id, book.title, author(of: book.id), isPaperOnly(book.id)))
+        }
         for audio in audios {
-            let texts = books.filter { !isAudio($0.id) && pairedAudio(forText: $0.id) == nil && !used.contains($0.id) && kind(of: $0) == .book }
-                .map { (id: $0.id, title: $0.title, author: author(of: $0.id), paper: isPaperOnly($0.id)) }
-            guard let textID = AutoLink.pick(audio: (audio.title, author(of: audio.id)), texts: texts) else { continue }
+            let texts = (byTitle[TitleMatch.key(audio.title)] ?? []).filter { !used.contains($0.id) }
+            guard !texts.isEmpty, let textID = AutoLink.pick(audio: (audio.title, author(of: audio.id)), texts: texts) else { continue }
             if !apply || pair(audio: audio.id, text: textID) {
                 used.insert(textID)
                 made.append((audio.id, textID))
