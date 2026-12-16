@@ -597,6 +597,8 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Missing audiobooks matched wrong books ("How to hypnotize" with "The Yes Brain: How to Cultivate…"). The loose title
   match (`TitleMatch.similar`) ignores everyday words (how, to, your, guide…), needs two shared words covering three
   quarters of the shorter title (or both one word), and a suggestion is never made when both authors are known and differ.
+- Storage: the book in the player says "playing now" (why it has no button); Remove from iPhone is one word, Remove,
+  on the button (VoiceOver still says Remove from iPhone).
 
 ## v0.64.0 Home: Keep going as a book card
 

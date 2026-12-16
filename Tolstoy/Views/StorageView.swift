@@ -256,7 +256,8 @@ private struct StorageRow: View {
         if row.busy { return "Copying…" }
         let kind = row.inFolder ? "Copy in your folder" : row.needsConfirm ? "Matched on LibriVox"
             : row.canDownloadAgain ? "Can download again" : "Only copy"
-        return kind + " · \(StorageView.size(row.bytes))"
+        // 0.64.1: say why a row has no button.
+        return kind + " · \(StorageView.size(row.bytes))" + (playing ? " · playing now" : "")
     }
 
     var body: some View {
@@ -271,9 +272,11 @@ private struct StorageRow: View {
             } else if row.removed {
                 Button(row.inFolder ? "Copy to iPhone" : "Download", action: download).buttonStyle(.bordered)
             } else if row.inFolder && !playing {
-                Button("Remove from iPhone", role: .destructive, action: removeFromPhone).buttonStyle(.bordered)
+                Button("Remove", role: .destructive, action: removeFromPhone).buttonStyle(.bordered)
+                    .accessibilityLabel("Remove from iPhone")
             } else if row.canDownloadAgain && !playing {
-                Button("Remove from iPhone", role: .destructive, action: remove).buttonStyle(.bordered)
+                Button("Remove", role: .destructive, action: remove).buttonStyle(.bordered)
+                    .accessibilityLabel("Remove from iPhone")
             } else if row.canMove && !playing {
                 Button("Move to folder", action: move).buttonStyle(.bordered)
             }
