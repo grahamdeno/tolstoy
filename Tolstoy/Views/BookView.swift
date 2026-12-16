@@ -28,6 +28,9 @@ struct BookView: View {
     @State private var pendingPlace: ReadingPosition?
     @State private var placeTask: Task<Void, Never>?
     @State private var showPrinted = false
+    /// 0.65.0: the bars show after a tap on the page and go again on the next tap or when you scroll.
+    @State private var chrome = false
+    @State private var showContents = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -70,6 +73,9 @@ struct BookView: View {
                 .padding(.bottom, 28)
             }
             .background(theme.paper.color.ignoresSafeArea())
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting, chrome { withAnimation(.easeOut(duration: 0.2)) { chrome = false } }
+            }
             .onAppear {
                 library.markOpened(bookID)
                 proxy.scrollTo(scrollTarget(book.position, book: book), anchor: .top)
@@ -105,21 +111,12 @@ struct BookView: View {
         .toolbarBackground(theme.paper.color, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(theme == .ink || theme == .matteNight ? .dark : .light, for: .navigationBar)
+        // 0.65.0: nothing over the text while reading; the tab bar never shows in the reader.
+        .toolbar(chrome ? .visible : .hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
+        .animation(.easeOut(duration: 0.2), value: chrome)
         .fullScreenCover(isPresented: $showPrinted) { PalimpsestView(bookID: bookID).claudeAccessGate() }
         .toolbar {
-            // Ribbons: the reader's ribbon hangs from the bar, clear of the text. Pull it down, or tap it, to bookmark.
-            if book.convertedCount > 0 {
-                ToolbarItem(placement: .topBarLeading) {
-                    BookmarkRibbon { saveBookmark(book) }
-                }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    chatOpen = ChatOpening(position: currentPosition(book), quote: nil)
-                } label: {
-                    Label("Ask", systemImage: "bubble.left.and.bubble.right")
-                }
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showReading = true
@@ -163,12 +160,14 @@ struct BookView: View {
         }
         .safeAreaInset(edge: .bottom) {
             if book.convertedCount > 0 {
-                MiniPlayer(book: narratorBook ?? book, openPlayer: { showPlayer = true }, talk: {
-                    chatOpen = ChatOpening(position: currentPosition(book), quote: nil)
-                })
-                .darkUnlessPaper()
+                if chrome {
+                    readerBar(book).transition(.move(edge: .bottom).combined(with: .opacity))
+                } else {
+                    quietFooter(book).transition(.opacity)
+                }
             }
         }
+        .sheet(isPresented: $showContents) { ContentsSheet(bookID: bookID).claudeAccessGate() }
         .fullScreenCover(isPresented: $showPlayer) { PlayerView(bookID: narratorBook?.id ?? bookID, onDeleted: onDeleted).claudeAccessGate() }
         .onAppear { startReadingClock() }
         .onDisappear { commitPlace(); logReading() }
@@ -321,6 +320,7 @@ struct BookView: View {
                             bookTitle: book.title,
                             style: style,
                             listen: { player.play(bookID: bookID, from: here) },
+                            plainTap: { chrome.toggle() },
                             listenFromWord: { offset in player.play(bookID: bookID, from: here, atCharacter: offset) },
                             ask: { chatOpen = ChatOpening(position: here, quote: chunk) },
                             highlight: {
@@ -348,6 +348,124 @@ struct BookView: View {
 
     /// Time on the page counts as reading only when the book isn't also playing (that counts as listening).
     /// Ribbons: pulling the reader's ribbon down saves this place as a moment.
+    // MARK: Bars (0.65.0)
+
+    private var listeningHere: Bool { (player.isActive(for: bookID) || narrating) && player.bookID != nil }
+
+    private func footerLine(_ book: Book) -> (String, String?) {
+        let here = currentPosition(book)
+        let section = library.section(for: bookID, page: here.page)
+        let place = library.isEPUB(bookID)
+            ? (section?.section.title ?? "\(Int((Double(here.page + 1) / Double(max(book.pageCount, 1)) * 100).rounded()))%")
+            : "page \(here.page + 1) of \(book.pageCount)"
+        let times = ListeningTime.estimate(book: book, at: here, speed: settings.speedMultiplier, section: section?.section.pages)
+        let left = times.unitLeft >= 60 ? "\(ListeningTime.short(times.unitLeft)) left in \(section == nil ? library.unitName(for: bookID) : "chapter")" : nil
+        return (place, left)
+    }
+
+    /// While reading: one quiet line and a hairline of progress. Tap it for the bars.
+    private func quietFooter(_ book: Book) -> some View {
+        let (place, left) = footerLine(book)
+        let here = currentPosition(book)
+        let fraction = Double(here.page + 1) / Double(max(book.pageCount, 1))
+        return Button { chrome = true } label: {
+            VStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    if listeningHere && player.isPlaying {
+                        Circle().fill(theme.accent.color).frame(width: 7, height: 7).accessibilityHidden(true)
+                        Text("Reading aloud · \(place)")
+                    } else {
+                        Text(place.prefix(1).uppercased() + place.dropFirst())
+                    }
+                    Spacer()
+                    if let left { Text(left) }
+                }
+                .font(.caption)
+                .foregroundStyle(theme.ink.color.opacity(0.6))
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(theme.ink.color.opacity(0.1))
+                        Capsule().fill(theme.accent.color).frame(width: max(3, geo.size.width * fraction))
+                    }
+                }
+                .frame(height: 3)
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 8)
+            .padding(.bottom, 6)
+            .frame(minHeight: 44)
+            .background(theme.paper.color)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(place)\(left.map { ", " + $0 } ?? ""). Show the reader's controls")
+    }
+
+    /// After a tap: progress, then Save, Back, Play or Pause, Chapters and Talk in one bar.
+    private func readerBar(_ book: Book) -> some View {
+        let (place, left) = footerLine(book)
+        let here = currentPosition(book)
+        let fraction = Double(here.page + 1) / Double(max(book.pageCount, 1))
+        let playingHere = listeningHere && player.isPlaying
+        let ink = theme.ink.color
+        return VStack(spacing: 8) {
+            Button { showPlayer = true } label: {
+                VStack(spacing: 2) {
+                    MoodWave(scores: MoodWave.evenWave, played: fraction, plain: theme.accent.color)
+                        .frame(height: 26)
+                    HStack {
+                        Text(place.prefix(1).uppercased() + place.dropFirst())
+                        Spacer()
+                        if let left { Text(left) }
+                    }
+                    .font(.caption2).foregroundStyle(ink.opacity(0.65))
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open the player. \(place)")
+            HStack {
+                barButton("Save", "bookmark") { saveBookmark(book) }
+                barButton("Back", "gobackward") { if listeningHere { player.skipParagraphs(-1) } }
+                    .disabled(!listeningHere)
+                Button {
+                    Haptics.tap()
+                    if listeningHere { player.toggle(bookID: player.bookID ?? bookID) }
+                    else { player.play(bookID: bookID, from: here) }
+                } label: {
+                    Image(systemName: playingHere ? "pause.fill" : "play.fill")
+                        .font(.title2)
+                        .foregroundStyle(theme.paper.color)
+                        .frame(width: 56, height: 56)
+                        .background(ink, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel(playingHere ? "Pause" : "Listen from here")
+                barButton("Chapters", "list.bullet") { showContents = true }
+                barButton("Talk", "bubble.left") { chatOpen = ChatOpening(position: here, quote: nil) }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 10)
+        .padding(.bottom, 10)
+        .background(theme.paper.color.opacity(0.97), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .shadow(color: .black.opacity(Look.shared.paper ? 0 : 0.14), radius: 16, y: 4)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 4)
+    }
+
+    private func barButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: symbol).font(.body)
+                Text(title).font(.caption2)
+            }
+            .foregroundStyle(theme.ink.color.opacity(0.85))
+            .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.plain)
+    }
+
     private func saveBookmark(_ book: Book) {
         let here = currentPosition(book)
         library.addNote(ReadingNote(kind: .moment, position: here, text: library.passage(bookID: bookID, at: here) ?? ""), to: bookID)
@@ -460,6 +578,8 @@ private struct ParagraphRow: View {
     var listenFromWord: (Int) -> Void = { _ in }
     var ask: () -> Void = {}
     var highlight: () -> Void = {}
+    /// 0.65.0: a tap while nothing is playing shows or hides the reader's bars.
+    var plainTap: () -> Void = {}
 
     @Environment(SpeechPlayer.self) private var player
     @State private var width: CGFloat = 0
@@ -511,7 +631,7 @@ private struct ParagraphRow: View {
             .onTapGesture { location in
                 // While listening, a tap moves the voice to that word. Otherwise a single tap does nothing, so
                 // scrolling never starts audio by accident (0.54.0); double tap or Listen from here starts it.
-                guard player.isPlaying else { return }
+                guard player.isPlaying else { plainTap(); return }
                 // Inside the text's padding: find the word under the finger and listen from it.
                 let point = CGPoint(x: location.x - 12, y: location.y - 10)
                 let offset = WordHit.characterIndex(in: text, at: point, width: width - 16,

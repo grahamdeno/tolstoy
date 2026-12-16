@@ -578,6 +578,19 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.65.0 Reader: nothing on the page
+
+- Approved 2026-12-16 (Graham: "Yes", reader mockups on the design board).
+- While reading: only the text. The top bar is hidden, the tab bar never shows in the reader, and the mini player card
+  is replaced by a quiet footer: a dot while reading aloud, the page (or chapter for EPUBs), time left in the chapter,
+  and a hairline of progress. Tap the footer, or tap the page while nothing is playing, for the bars.
+- After a tap: the top bar (back, Aa, ⋯) and one bottom bar: the even wave and place (tap to open the player), Save,
+  Back, Play or Pause, Chapters, Talk. Scrolling or another tap hides them. The bookmark ribbon and the Ask button
+  moved into the bar (Save, Talk).
+- While listening, a tap on a word still moves the voice there (unchanged); the footer shows the bars.
+- Not changed: the spoken word keeps its filled mark for following along (the mockup's underline was for the sentence).
+- No stored data changes; nothing new is sent.
+
 ## v0.64.1 The cover's colour in Matte
 
 - 2026-12-16, from Graham's build 46 check: in Matte the book page had no cover colour (plain paper), though the
