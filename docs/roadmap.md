@@ -583,6 +583,9 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Books in your folder: an Audible backup's companion PDFs ("Thinking, Fast and Slow [B005TKKCWC] (4).pdf") were
   listed as 71 new books. File names now drop bracketed tags, copy numbers and "(Unabridged)", match against every
   book in any format (and its main title), and each title is listed once.
+- Find another narrator searched LibriVox with the full title and subtitle and read LibriVox's "none found" (a 404) as
+  a broken reply ("The site sent back something Tolstoy couldn't read"). It now searches the main title without backup
+  tags, matches on it, and a 404 is no results (also for Find a free book).
 - Find another narrator sits in the main ⋯ menu of an audiobook (book page and player), not inside Get; "Ask about
   this" is "Talk about this".
 - Home's card: the main title only (before a subtitle's colon), chapter names without track numbers ("00 - "), and

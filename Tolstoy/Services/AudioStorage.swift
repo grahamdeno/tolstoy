@@ -853,7 +853,12 @@ enum FolderScanner {
     /// The book's title from a file name, without what backups add: "[B005TKKCWC]" (an Audible ASIN or other
     /// bracketed tag), a copy number "(4)", "(Unabridged)", and underscores.
     static func title(of url: URL) -> String {
-        var name = (realURL(url).lastPathComponent as NSString).deletingPathExtension.replacingOccurrences(of: "_", with: " ")
+        clean((realURL(url).lastPathComponent as NSString).deletingPathExtension)
+    }
+
+    /// A title without bracketed tags, copy numbers, "(Unabridged)" and underscores.
+    static func clean(_ title: String) -> String {
+        var name = title.replacingOccurrences(of: "_", with: " ")
         for pattern in [#"\[[^\]]*\]"#, #"\((?:\d{1,3}|unabridged|abridged)\)"#] {
             name = name.replacingOccurrences(of: pattern, with: " ", options: [.regularExpression, .caseInsensitive])
         }

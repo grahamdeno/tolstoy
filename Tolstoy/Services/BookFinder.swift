@@ -46,7 +46,10 @@ enum BookFinder {
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.setValue(agent, forHTTPHeaderField: "User-Agent")
         guard let (data, response) = try? await session.data(for: request) else { throw FinderError.unreachable }
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw FinderError.badReply }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        // 0.69.1: LibriVox says "none found" with a 404; that's no results, read as an empty answer.
+        if status == 404 { return Data() }
+        guard status == 200 else { throw FinderError.badReply }
         return data
     }
 
@@ -156,7 +159,13 @@ enum BookFinder {
         parts.queryItems = [URLQueryItem(name: "title", value: title), URLQueryItem(name: "format", value: "json"),
                             URLQueryItem(name: "extended", value: "1"), URLQueryItem(name: "limit", value: "20"),
                             URLQueryItem(name: "fields", value: "{id,title,authors,url_zip_file,totaltimesecs,num_sections,sections}")]
-        let data = try await get(parts.url!)
+        // LibriVox answers "none found" with a 404 and an error body: that is no results, not a fault (0.69.1).
+        var request = URLRequest(url: parts.url!, timeoutInterval: 30)
+        request.setValue(agent, forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await session.data(for: request) else { throw FinderError.unreachable }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 404 { return [] }
+        guard status == 200 else { throw FinderError.badReply }
         let books = (try? JSONDecoder().decode(LibriVoxSectionsReply.self, from: data))?.books ?? []
         return books.compactMap { book in
             guard let zip = book.url_zip_file.flatMap(URL.init(string:)), zip.scheme == "https" || zip.scheme == "http" else { return nil }

@@ -93,9 +93,13 @@ struct FindNarratorSheet: View {
         }
         mine = known
         do {
-            let all = try await BookFinder.librivoxRecordings(title: book.title)
+            // 0.69.1: searched and matched by the main title ("Thus Spake Zarathustra", not its subtitle), without
+            // backup tags such as "[B00…]" or "(Unabridged)".
+            let wanted = TitleText.main(FolderScanner.clean(book.title))
+            let all = try await BookFinder.librivoxRecordings(title: wanted)
             let fitting = all.filter { rec in
-                TitleMatch.same(rec.found.title, book.title) && !SwitchAsk.authorsConflict(rec.found.author, author)
+                (TitleMatch.same(rec.found.title, book.title) || TitleMatch.same(TitleText.main(rec.found.title), wanted))
+                    && !SwitchAsk.authorsConflict(rec.found.author, author)
             }
             let others = fitting.filter {
                 !NarratorFinder.isMine(id: $0.id, readers: $0.readers, seconds: $0.found.seconds.map(Double.init), mine: known)
