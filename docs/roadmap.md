@@ -578,6 +578,15 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.69.1 Fixes from build 52 on the phone
+
+- Books in your folder: an Audible backup's companion PDFs ("Thinking, Fast and Slow [B005TKKCWC] (4).pdf") were
+  listed as 71 new books. File names now drop bracketed tags, copy numbers and "(Unabridged)", match against every
+  book in any format (and its main title), and each title is listed once.
+- Home's card: the main title only (before a subtitle's colon), chapter names without track numbers ("00 - "), and
+  "Read by <name>" from the file's tags (or "Audiobook") in place of "Narrator".
+- No grey band behind the status bar over the cover (iOS 26's top scroll edge is hidden on Home).
+
 ## v0.69.0 Find another narrator and Switch (approved 2026-12-16; mockups approved 15:41, "build it and get it into TestFlight")
 
 - Story (Graham approved 15:38): "As a listener, I want to find other recordings of an audiobook I have, with my

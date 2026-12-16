@@ -30,4 +30,20 @@ final class FolderScannerTests: XCTestCase {
         XCTAssertEqual(FolderScanner.realURL(url).lastPathComponent, "War_and_Peace.epub")
         XCTAssertEqual(FolderScanner.title(of: url), "War and Peace")
     }
+
+    func testBackupTagsAndCopyNumbersAreNotPartOfTheTitle() {
+        XCTAssertEqual(FolderScanner.title(of: URL(fileURLWithPath: "/x/Thinking, Fast and Slow [B005TKKCWC] (4).pdf")),
+                       "Thinking, Fast and Slow")
+        XCTAssertEqual(FolderScanner.title(of: URL(fileURLWithPath: "/x/Dune (Unabridged).pdf")), "Dune")
+        XCTAssertEqual(FolderScanner.title(of: URL(fileURLWithPath: "/x/1984.pdf")), "1984", "a title that is a number stays")
+    }
+
+    func testChapterNumbersAreDroppedForShow() {
+        XCTAssertEqual(TitleText.chapter("00 - Zarathustra's Prologue"), "Zarathustra's Prologue")
+        XCTAssertEqual(TitleText.chapter("Track 3: Morning"), "Morning")
+        XCTAssertEqual(TitleText.chapter("03. The Gift"), "The Gift")
+        XCTAssertEqual(TitleText.chapter("12"), "12")
+        XCTAssertEqual(TitleText.chapter("Chapter One"), "Chapter One")
+        XCTAssertEqual(TitleText.main("Thus Spake Zarathustra: A Book for All and None"), "Thus Spake Zarathustra")
+    }
 }

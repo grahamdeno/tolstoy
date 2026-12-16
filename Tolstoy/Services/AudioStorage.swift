@@ -794,17 +794,21 @@ extension AudioStorage {
     }
 
     /// EPUBs and PDFs in the folder (two levels down at most) whose names don't match a book already in the library.
+    /// 0.69.1: matched against every book in any format, so an audiobook's companion PDF ("Title [ASIN] (4).pdf",
+    /// as Audible backups name them) counts as that book; one file per title is listed.
     func folderDocuments() async -> [URL] {
         guard let library, let base = resolvedFolder() else { return [] }
-        let known = library.books.filter { !library.isAudio($0.id) }.map(\.title)
+        let known = library.books.map(\.title)
         let found = await Task.detached(priority: .utility) { () -> [URL] in
             let scoped = base.startAccessingSecurityScopedResource()
             defer { if scoped { base.stopAccessingSecurityScopedResource() } }
             return FolderScanner.documents(under: base)
         }.value
+        var seen: Set<String> = []
         return found.filter { url in
             let title = FolderScanner.title(of: url)
-            return !known.contains { TitleMatch.same($0, title) }
+            guard !known.contains(where: { TitleMatch.same($0, title) || TitleMatch.same(TitleText.main($0), title) }) else { return false }
+            return seen.insert(title.lowercased()).inserted
         }
     }
 
@@ -846,10 +850,15 @@ enum FolderScanner {
         return url.deletingLastPathComponent().appendingPathComponent(String(name.dropFirst().dropLast(".icloud".count)))
     }
 
+    /// The book's title from a file name, without what backups add: "[B005TKKCWC]" (an Audible ASIN or other
+    /// bracketed tag), a copy number "(4)", "(Unabridged)", and underscores.
     static func title(of url: URL) -> String {
-        (realURL(url).lastPathComponent as NSString).deletingPathExtension
-            .replacingOccurrences(of: "_", with: " ")
-            .trimmingCharacters(in: .whitespaces)
+        var name = (realURL(url).lastPathComponent as NSString).deletingPathExtension.replacingOccurrences(of: "_", with: " ")
+        for pattern in [#"\[[^\]]*\]"#, #"\((?:\d{1,3}|unabridged|abridged)\)"#] {
+            name = name.replacingOccurrences(of: pattern, with: " ", options: [.regularExpression, .caseInsensitive])
+        }
+        name = name.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        return name.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "-–")))
     }
 }
 

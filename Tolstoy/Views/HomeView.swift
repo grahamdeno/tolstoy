@@ -23,6 +23,8 @@ struct HomeView: View {
     @State private var path: [LibraryRoute] = []
     @State private var route = AudioRoute.current()
     @State private var chapterTitle: String?
+    /// 0.69.1: the narrator's name from the audiobook's tags, when it has one.
+    @State private var narratorName: String?
     @State private var chapterLeft: Double?
     @State private var bookLeft: Double?
     @State private var narrated = false
@@ -134,6 +136,8 @@ struct HomeView: View {
                 }
             }
             .background(Theme.ground.ignoresSafeArea())
+            // 0.69.1: no soft band at the top edge over the cover (iOS 26 draws one under the status bar).
+            .modifier(NoTopScrollEdge())
             .navigationTitle("Home")
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: LibraryRoute.self) { route in
@@ -222,7 +226,9 @@ struct HomeView: View {
                 HStack(spacing: 14) {
                     CoverRing(bookID: book.id, title: book.title, fraction: summary.fraction, size: 96)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(book.title).font(.system(.title3, design: .serif).weight(.semibold))
+                        // 0.69.1: the main title only; "Thus Spake Zarathustra: A Book for All and None" shows its part
+                        // before the colon (the full title is on the book page and read by VoiceOver).
+                        Text(TitleText.main(book.title)).font(.system(.title3, design: .serif).weight(.semibold))
                             .foregroundStyle(Theme.ink).lineLimit(2)
                         Text(statusLine).font(.footnote).foregroundStyle(Theme.ink.opacity(0.8))
                         if let audioID = library.isAudio(book.id) ? book.id : library.pairedAudio(forText: book.id),
@@ -231,12 +237,12 @@ struct HomeView: View {
                         } else if let paper = summary.line({ $0.isPaper }), paperAhead(book) == nil {
                             // The paper copy's page when logged; otherwise just that you have it on paper too.
                             // Not when Catch up below already names the page (design review).
-                            Text("\(narrated ? "Narrator" : "iPhone voice") · " + (paper.fraction > 0
+                            Text("\(voiceLine) · " + (paper.fraction > 0
                                  ? "your \(paper.copy.name.lowercased()) is at \(paper.place.components(separatedBy: " of ").first ?? paper.place)"
                                  : "also in \(paper.copy.name.lowercased())"))
                                 .font(.footnote).foregroundStyle(Theme.ink.opacity(0.8))
                         } else {
-                            Text(narrated ? "Narrator" : "iPhone voice").font(.footnote).foregroundStyle(Theme.ink.opacity(0.8))
+                            Text(voiceLine).font(.footnote).foregroundStyle(Theme.ink.opacity(0.8))
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -426,20 +432,32 @@ struct HomeView: View {
         UIAccessibility.post(notification: .announcement, argument: "Moved to page \(target + 1)")
     }
 
+    /// "Read by Thomas Common" for a narrated audiobook with a name in its tags, "Audiobook" without one, or "iPhone voice".
+    private var voiceLine: String {
+        guard narrated else { return "iPhone voice" }
+        return narratorName.map { "Read by \($0)" } ?? "Audiobook"
+    }
+
     private func measure() async {
         guard let book = current else { return }
         if let audioID = library.isAudio(book.id) ? book.id : library.pairedAudio(forText: book.id),
            let info = library.audioInfo(for: audioID) {
             let chapter = info.chapter(at: info.seconds)
-            chapterTitle = info.chapters[safe: chapter]?.title
+            chapterTitle = info.chapters[safe: chapter].map { TitleText.chapter($0.title) }
             chapterLeft = max(0, info.end(of: chapter) - info.seconds)
             bookLeft = max(0, info.duration - info.seconds)
             narrated = !library.madeAudio.contains(audioID)
+            if narrated, let url = library.audioFileURL(for: audioID) {
+                narratorName = await NarratorFinder.narrator(of: url, author: library.author(of: audioID))
+            } else {
+                narratorName = nil
+            }
             return
         }
         narrated = false
         let section = library.section(for: book.id, page: book.position.page)?.section
-        chapterTitle = section?.title
+        chapterTitle = section.map { TitleText.chapter($0.title) }
+        narratorName = nil
         guard book.convertedCount > 0 else { chapterLeft = nil; bookLeft = nil; return }
         let snapshot = book
         let range = section?.pages
@@ -827,3 +845,15 @@ struct CoverRing: View {
     }
 }
 
+
+
+/// iOS 26 softens a scroll view's top edge under the status bar; on Home that showed as a grey strip over the cover.
+private struct NoTopScrollEdge: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            content
+        }
+    }
+}
