@@ -578,6 +578,23 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## Planned for v0.69.0: Find another narrator and Switch (approved 2026-12-16)
+
+- Story (Graham approved 15:38): "As a listener, I want to find other recordings of an audiobook I have, with my
+  current one recognised and left out, so I can switch to a narrator I like."
+  - Find another narrator (audiobook ⋯ and player) lists free LibriVox readers and paid store recordings (Claude web
+    search, as Find a cheap copy), each with narrator and length; paid ones open in Safari.
+  - Yours is recognised and left out by narrator (file tags), length within 1%, LibriVox id, or Audible ASIN.
+  - Free ones can play a sample before downloading.
+- Switch: when the new recording arrives (download, or folder scan for a bought one), one card asks "Switch to this
+  recording?" Switch links it like the old one, carries the place by chapter and fraction, moves notes and clips,
+  takes the old one's place on Now reading and in the reading order, and copies it to the phone if needed. The old
+  recording leaves the library with the 10-second Undo; then its phone files are deleted.
+- Graham allowed (15:38): the old recording's copy in his folder is moved to Recently Deleted (iCloud Drive), or to a
+  "Removed by Tolstoy" folder where a provider has no trash. Only that recording's recorded files, only after
+  Switch. This is the first time Tolstoy changes the folder; the privacy promise and guard change with it.
+- Mockup first.
+
 ## v0.68.0 Notes from chats, books in your folder, delete with Undo, First Page at launch
 
 - Graham, 2026-12-16: "I approve it all" (the next round) and "I approve all the mockups" (ChatNote, FolderScan).
