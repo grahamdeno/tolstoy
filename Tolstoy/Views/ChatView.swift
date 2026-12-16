@@ -293,10 +293,7 @@ private struct MessageBubble: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.accent)
                 }
-                ReplyText(text: message.text)
-                    .font(fromReader ? .body : .system(.body, design: .serif))
-                    .foregroundStyle(fromReader ? Theme.onAccent : Theme.ink)
-                    .textSelection(.enabled)
+                ReplyText(text: message.text, serif: !fromReader, color: fromReader ? Theme.onAccent : Theme.ink)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .background(

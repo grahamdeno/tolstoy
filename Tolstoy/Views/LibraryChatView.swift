@@ -98,19 +98,14 @@ struct LibraryChatView: View {
     @ViewBuilder
     private func bubble(_ message: LibraryChatMessage) -> some View {
         if message.fromReader {
-            Text(message.text)
+            ReplyText(text: message.text, serif: false, color: Theme.onAccent)
                 .padding(.horizontal, 12).padding(.vertical, 9)
-                .foregroundStyle(Theme.onAccent)
                 .background(Theme.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .frame(maxWidth: .infinity, alignment: .trailing)
-                .textSelection(.enabled)
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 ReplyText(text: message.text)
-                    .font(.system(.body, design: .serif))
-                    .foregroundStyle(Theme.ink)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 ReadAloudButton(text: message.text, id: message.id.uuidString)
                 if message.proposalFirst != nil || message.proposalLast != nil {
                     ProposalCard(message: message) { updated in

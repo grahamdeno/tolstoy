@@ -38,14 +38,11 @@ struct NotesChatView: View {
                     }
                     ForEach(messages) { message in
                         VStack(alignment: .leading, spacing: 2) {
-                            ReplyText(text: message.text)
-                                .font(message.fromReader ? .body : .system(.body, design: .serif))
-                                .foregroundStyle(Theme.ink)
+                            ReplyText(text: message.text, serif: !message.fromReader)
                                 .padding(12)
                                 .frame(maxWidth: .infinity, alignment: message.fromReader ? .trailing : .leading)
                                 .background(message.fromReader ? Theme.ink.opacity(0.08) : Theme.surface,
                                             in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                .textSelection(.enabled)
                             if !message.fromReader {
                                 ReadAloudButton(text: message.text, id: message.id.uuidString)
                             }

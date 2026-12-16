@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import Tolstoy
 
 /// 0.60.0: chat replies read aloud with Kokoro, in short pieces.
@@ -27,6 +28,17 @@ final class ReadAloudTests: XCTestCase {
     func testMarkdownShowsAsFormatting() {
         let shown = ReplyText.attributed("**Bold** and *italic*")
         XCTAssertEqual(String(shown.characters), "Bold and italic")
+    }
+
+    /// 0.61.13: replies are UIKit text so part of one can be selected; the formatting carries over.
+    func testSelectableReplyKeepsBoldItalicAndLinks() {
+        let styled = ReplyText.styled("**Bold** and *italic* [here](https://example.com)", serif: true, color: .black)
+        XCTAssertEqual(styled.string, "Bold and italic here")
+        let bold = styled.attribute(.font, at: 0, effectiveRange: nil) as? UIFont
+        XCTAssertTrue(bold?.fontDescriptor.symbolicTraits.contains(.traitBold) == true)
+        let italic = styled.attribute(.font, at: 9, effectiveRange: nil) as? UIFont
+        XCTAssertTrue(italic?.fontDescriptor.symbolicTraits.contains(.traitItalic) == true)
+        XCTAssertNotNil(styled.attribute(.link, at: 16, effectiveRange: nil))
     }
 }
 

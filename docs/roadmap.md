@@ -578,6 +578,14 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.61.13 Select part of a reply
+
+- Approved 2026-12-15 (Graham: "I want to be able to select text and copy the selection").
+- Replies and your own messages in the author and Jung, library and notes chats, and shadow study feedback, are now
+  UIKit text (`SelectableText` in `ReadAloudButton.swift`): touch and hold, drag the handles, Copy just that part.
+  Markdown, serif, Dynamic Type and links kept. SwiftUI's `.textSelection` only copied the whole reply on iPhone.
+- Tests: `ReadAloudTests.testSelectableReplyKeepsBoldItalicAndLinks`.
+
 ## v0.61.12 Revisit never blank
 
 - Revisit picked only highlights from finished books; with books finished on Audible and no highlights in them it showed nothing. Now finished books' highlights first, then any highlight, then saved moments, with a line when there are none.
