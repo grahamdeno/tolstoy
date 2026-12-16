@@ -1324,6 +1324,13 @@ final class Library {
         if hasFoundCover(bookID) { return pdfURL(for: bookID) }
         let others = linkedCopies(of: bookID).map(\.bookID).filter { $0 != bookID }
         if let chosen = others.first(where: { hasFoundCover($0) }) { return pdfURL(for: chosen) }
+        // 0.65.0: then a printed book's own cover (a paper copy's from its ISBN, an ebook's or scan's) over an
+        // audiobook's square art, so the title looks like the book on the shelf.
+        if isAudio(bookID), let printed = others.first(where: { !isAudio($0) &&
+            (FileManager.default.fileExists(atPath: store.coverURL(for: $0).path)
+             || FileManager.default.fileExists(atPath: pdfURL(for: $0).path)) }) {
+            return pdfURL(for: printed)
+        }
         return pdfURL(for: bookID)
     }
 

@@ -4,6 +4,63 @@ import SwiftUI
 /// The book's own cover, blurred and darkened to fill the screen behind the book page and its sheets.
 /// 0.64.1: the cover's colour as soft watercolour clouds, for Matte (no blurred picture, no glass, no glow).
 /// Used behind the book page and Home's Keep going card. Plain under Increase Contrast.
+/// 0.65.0: the book's own cover, zoomed in, cropped and very faded behind the player and the book page, drifting
+/// slowly (still with Reduce Motion). Plain ground under Increase Contrast; the cloth colour when there's no picture.
+struct FadedCover: View {
+    let bookID: UUID
+    let title: String
+    /// Fades to plain ground from this far down (1 = no fade).
+    var fadeFrom: Double = 1
+
+    @Environment(Library.self) private var library
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var image: UIImage?
+    @State private var drift = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            ZStack {
+                Theme.ground
+                if contrast != .increased {
+                    if let image {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: w * 1.6, height: h * 1.25)
+                            .offset(x: drift ? -w * 0.14 : w * 0.1, y: drift ? -h * 0.05 : h * 0.03)
+                            .frame(width: w, height: h)
+                            .clipped()
+                            .blur(radius: 2)
+                            .saturation(0.85)
+                            .printed()
+                            .opacity(scheme == .dark ? 0.26 : 0.2)
+                    } else {
+                        Paper.pigment(CoverCloth.cloth(for: title).cloth).opacity(0.18)
+                    }
+                    if fadeFrom < 1 {
+                        LinearGradient(stops: [
+                            .init(color: Theme.ground.opacity(0), location: fadeFrom * 0.55),
+                            .init(color: Theme.ground, location: fadeFrom),
+                        ], startPoint: .top, endPoint: .bottom)
+                    }
+                }
+            }
+            .frame(width: w, height: h)
+            .clipped()
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+        .task(id: bookID) { image = ThumbnailCache.image(for: library.titleCoverURL(for: bookID)) }
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 45).repeatForever(autoreverses: true)) { drift = true }
+        }
+    }
+}
+
 struct TitleClouds: View {
     let bookID: UUID
     let title: String
@@ -56,10 +113,9 @@ struct CoverBackdrop: View {
     @State private var image: UIImage?
 
     var body: some View {
-        if Look.shared.paper && light {
-            // 0.64.1: Matte's book page gets the cover's colour as soft watercolour clouds (no blur of the picture,
-            // no glass), fading to plain paper below the fold.
-            TitleClouds(bookID: bookID, title: title).ignoresSafeArea()
+        if light {
+            // 0.65.0: the book page shows the cover itself, faded and cropped, fading to the ground below the fold.
+            FadedCover(bookID: bookID, title: title, fadeFrom: 0.62)
         } else if Look.shared.paper {
             // Matte: plain paper, no blurred cover.
             Theme.ground.ignoresSafeArea().accessibilityHidden(true)
@@ -437,8 +493,14 @@ struct PlayerView: View {
         .fontDesign(.rounded)
         .background {
             ZStack {
-                CloudBackdrop(bookID: bookID, title: book.title, mood: moodScore(at: here))
-                StrataBackdrop(sittings: library.sittings(for: bookID), playing: active && player.isPlaying)
+                // 0.65.0: the cover, faded, cropped and drifting. Mood colours (a setting) keep the colour clouds and
+                // the sitting layers instead.
+                if settings.moodColours {
+                    CloudBackdrop(bookID: bookID, title: book.title, mood: moodScore(at: here))
+                    StrataBackdrop(sittings: library.sittings(for: bookID), playing: active && player.isPlaying)
+                } else {
+                    FadedCover(bookID: bookID, title: book.title)
+                }
                 // 0.63.0: washed light toward the ground from the middle down, where the text and controls sit.
                 // 0.64.1: only the lower half, so the clouds behind the cover keep their colour.
                 LinearGradient(stops: [

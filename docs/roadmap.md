@@ -589,6 +589,12 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
   moved into the bar (Save, Talk).
 - While listening, a tap on a word still moves the voice there (unchanged); the footer shows the bars.
 - Not changed: the spoken word keeps its filled mark for following along (the mockup's underline was for the sentence).
+- The player and the book page show the cover itself behind them (Graham, 2026-12-16: "a very faded version of the
+  book cropped and panned"): `FadedCover`, zoomed, cropped, faded to about a fifth, drifting slowly over 45 seconds
+  (still with Reduce Motion; plain under Increase Contrast). Replaces the blue cloud and the sitting layers, which
+  showed as flat bands; Mood colours on keeps the clouds and layers.
+- A title's picture: a chosen cover first, then a printed copy's own cover (paper from its ISBN, ebook, scan) over an
+  audiobook's art.
 - No stored data changes; nothing new is sent.
 
 ## v0.64.1 The cover's colour in Matte
