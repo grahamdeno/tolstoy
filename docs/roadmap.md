@@ -578,6 +578,24 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.67.0 One accent, solid Home card, no Discover tab, Add a book and Where it goes
+
+- Graham, 2026-12-16: "1. Solid 2. Yes 3. Yes 4. Yes" to the audit decisions, and "I approve the last" to the Add
+  sheet, Where it goes and Download saved mockups.
+- One accent app-wide: the player's indigo (`#4F3FF0` light, `#9C93FF` dark; sepia `#4434D6`) replaces ink blue.
+  All pass AA on ground and surface, and text on the accent passes too. Matte keeps its muted accent.
+- Home's Keep going card is solid paper (surface, hairline, soft lift; no shadow in Matte) over the faded cover.
+- The Discover tab is gone (audit 6.1): Talk about your library, Check editions, Missing audiobooks and Export book
+  list are in Library > Organize; What to read next tops Reading order; Find a short read stays on Home; Free is in
+  Add a book.
+- Add a book: one + at the top of Library and Home opens From Files, From your folder (asks for a folder the first
+  time), A paper copy, Free, and Backup folders with .part pieces. The Add pill and the pull-down are gone.
+- Where it goes: after an add (once for a batch), Read next, Somewhere in the middle (halfway down the books not
+  finished) or Read last, with "Always do this" (Settings > New books go changes or clears it). Not now leaves them at
+  the top as before. Only the reading order changes (`want-order.json`); `AppSettings.newBookPlacement` is a setting.
+- Not yet: Download saved (free downloads saved to your folder first, then "Add to your library now?"). Next version.
+- Nothing new is sent; no stored book data changes.
+
 ## v0.66.1 Design audit: plain fixes
 
 - From the design audit of 2026-12-16 (`docs/audit/design-audit-2026-12-16.md`); Graham: "Yes" to the plain fixes.

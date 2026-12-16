@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The pills at the top of the Library (from 0.46.0): Add, Organize, Shelves and Now reading. Tapping a pill,
+/// The pills at the top of the Library (from 0.46.0): Organize, Shelves and Now reading (Add moved to the + in 0.67.0). Tapping a pill,
 /// or pulling down on the row, opens its panel of actions on glass; tapping it again, or pushing up, closes it.
 /// Replaces the + menu and the list at the bottom of the Library.
 struct LibraryActionBar: View {
@@ -39,6 +39,11 @@ struct LibraryActionBar: View {
         var tidyTitles: () -> Void
         var newShelf: () -> Void
         var reorderShelves: () -> Void
+        // 0.67.0: from the Discover tab, which is gone.
+        var talkLibrary: () -> Void
+        var checkEditions: () -> Void
+        var missingAudiobooks: () -> Void
+        var exportList: () -> Void
     }
 
     let actions: Actions
@@ -54,7 +59,8 @@ struct LibraryActionBar: View {
 
     /// Jobs shows only while something is running or just finished.
     private var pills: [Pill] {
-        Pill.allCases.filter { $0 != .jobs || JobsPanel.hasJobs(conversion: conversion, onDevice: onDevice) }
+        // 0.67.0: Add is the + in the bar (Add a book sheet), so its pill and the pull-down are gone.
+        Pill.allCases.filter { $0 != .add && ($0 != .jobs || JobsPanel.hasJobs(conversion: conversion, onDevice: onDevice)) }
     }
 
     var body: some View {
@@ -69,12 +75,6 @@ struct LibraryActionBar: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 24).onEnded { value in
-                if value.translation.height > 30, open == nil { toggle(.add) }
-                else if value.translation.height < -30, open != nil { toggle(nil) }
-            }
-        )
     }
 
     // MARK: Pills
@@ -146,6 +146,14 @@ struct LibraryActionBar: View {
                       hint: "Finds a cover for books that have none.", run: actions.findCovers, disabled: checkingCovers),
                 Circle_(title: "Tidy titles", systemImage: "character.cursor.ibeam",
                       hint: "Cleans up titles that look like file names. You choose which.", run: actions.tidyTitles),
+                Circle_(title: "Check editions", systemImage: "checkmark.seal",
+                      hint: "Are your audiobook, ebook and paper copy the same edition?", run: actions.checkEditions),
+                Circle_(title: "Missing audiobooks", systemImage: "headphones",
+                      hint: "Books with no audiobook, and audiobooks to link", run: actions.missingAudiobooks),
+                Circle_(title: "Talk about your library", systemImage: "bubble.left.and.text.bubble.right",
+                      hint: "Ask Claude about your books and reading order", run: actions.talkLibrary),
+                Circle_(title: "Export book list", systemImage: "list.bullet.rectangle",
+                      hint: "For sharing, with ISBNs", run: actions.exportList),
             ])
         case .shelves:
             VStack(spacing: 14) {

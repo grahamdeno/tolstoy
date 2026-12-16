@@ -141,6 +141,13 @@ struct SettingsView: View {
                         }
                     }
                     .frame(minHeight: 44)
+                    // 0.67.0: set by "Always do this" on Where it goes; Ask each time clears it.
+                    Picker("New books go", selection: Binding(get: { settings.newBookPlacement ?? "ask" },
+                                                              set: { settings.newBookPlacement = $0 == "ask" ? nil : $0 })) {
+                        Text("Ask each time").tag("ask")
+                        ForEach(WantList.Placement.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .frame(minHeight: 44)
                 } header: { Text("Books") }
 
                 Section {

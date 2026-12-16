@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// The app's places, named and always in the same spot at the bottom: Home, Library, Notes, Discover, You (your reading,
+/// The app's places, named and always in the same spot at the bottom: Home, Library, Notes, You (your reading,
 /// with Settings at its top right).
 /// Replaces the row of unlabeled icons that used to sit at the top of the home screen.
 struct RootTabs: View {
-    enum Place: Hashable { case home, library, notes, discover, profile }
+    // 0.67.0: Discover is gone; its tools moved to Library's Organize, Home and the reading order.
+    enum Place: Hashable { case home, library, notes, profile }
 
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
@@ -16,6 +17,9 @@ struct RootTabs: View {
     @State private var opening: UUID?
     @State private var readerOpening: UUID?
     @State private var started = false
+    @State private var placement = PlacementAsk.shared
+    /// 0.67.0: Home's + asks the Library to open Add a book.
+    @State private var addRequest = false
 
     var body: some View {
         TabView(selection: $place) {
@@ -23,16 +27,14 @@ struct RootTabs: View {
             Tab("Home", systemImage: "house", value: Place.home) {
                 // No mini player on Home: Keep going is the same book, and tapping it opens the player.
                 HomeView(openYou: { place = .profile }, openLibrary: { place = .library },
+                         addBook: { place = .library; addRequest = true },
                          openPlayer: { fullPlayer = .init(id: $0) }).claudeAccessGate()
             }
             Tab("Library", systemImage: "books.vertical", value: Place.library) {
-                LibraryView(opening: $opening, readerOpening: $readerOpening)
+                LibraryView(opening: $opening, readerOpening: $readerOpening, addRequest: $addRequest)
             }
             Tab("Notes", systemImage: "highlighter", value: Place.notes) {
                 AllNotesView().safeAreaInset(edge: .bottom) { miniPlayer }
-            }
-            Tab("Discover", systemImage: "safari", value: Place.discover) {
-                DiscoverView().safeAreaInset(edge: .bottom) { miniPlayer }.claudeAccessGate()
             }
             // Your reading, with Settings one tap away at the top right.
             Tab("You", systemImage: "person.crop.circle", value: Place.profile) {
@@ -41,6 +43,8 @@ struct RootTabs: View {
         }
         .tint(Theme.accent)
         .filePickerHost(filePicker)
+        // 0.67.0: where new books go in the reading order, once per add or batch.
+        .sheet(item: $placement.pending) { PlaceBookSheet(bookIDs: $0.bookIDs) }
         // Restoring replaces the whole library: nothing else can be touched until it's done.
         .overlay {
             if backup.isRestoring {

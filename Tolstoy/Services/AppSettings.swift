@@ -82,6 +82,12 @@ final class AppSettings {
         didSet { defaults.set(driftCheck, forKey: Keys.drift) }
     }
 
+    /// Where new books go in the reading order without asking (0.67.0): "next", "middle" or "last"; nil asks each time.
+    /// Set by "Always do this" on the placement sheet; cleared in Settings.
+    var newBookPlacement: String? {
+        didSet { defaults.set(newBookPlacement, forKey: "newBookPlacement") }
+    }
+
     /// Atmosphere: the player's colour follows the mood of the passage (worked out on the phone).
     var moodColours: Bool {
         didSet { defaults.set(moodColours, forKey: "moodColours") }
@@ -234,6 +240,7 @@ final class AppSettings {
         fadeOut = defaults.object(forKey: Keys.fade) as? Bool ?? true
         driftCheck = defaults.object(forKey: Keys.drift) as? Bool ?? false
         moodColours = defaults.object(forKey: "moodColours") as? Bool ?? false
+        newBookPlacement = defaults.string(forKey: "newBookPlacement")
         moodWords = defaults.object(forKey: "moodWords") as? Bool ?? false
         undertone = defaults.object(forKey: "undertone") as? Bool ?? false
         lockScreenSentence = defaults.object(forKey: "lockScreenSentence") as? Bool ?? false

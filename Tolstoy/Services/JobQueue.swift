@@ -178,6 +178,10 @@ final class JobQueue {
                     LockScreen.notifyAdded(line, bookID: result.book.id)
                 }
                 UIAccessibility.post(notification: .announcement, argument: line)
+                // 0.67.0: a new book (not a copy for one already here) asks where it goes in the reading order.
+                if ticket.forBook == nil, let settings {
+                    PlacementAsk.shared.ask([result.book.id], library: library, settings: settings)
+                }
             }
         } catch {
             state = .failed((error as? LocalizedError)?.errorDescription ?? "Couldn't add it. Try again.")

@@ -14,6 +14,7 @@ struct LibraryView: View {
     private func addFromBackup() {
         filePicker.pick([.folder, .item], multiple: true) { result in
             guard case .success(let urls) = result, !urls.isEmpty else { return }
+            PlacementAsk.shared.begin(library)
             SplitImporter.shared.run(urls, library: library)
             addingFromBackup = true
         }
@@ -24,6 +25,8 @@ struct LibraryView: View {
             Task { @MainActor in
                     let outcome = await ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
                     shelfSuggestions.suggest(for: outcome.added.map(\.id))
+                    // 0.67.0: where the new books go in the reading order, asked once for the batch.
+                    PlacementAsk.shared.ask(outcome.added.map(\.id), library: library, settings: settings)
                     // One item opens straight away; several stay on the library so you can see them all.
                     if outcome.added.count == 1, outcome.decisions.isEmpty, let only = outcome.added.first { path.append(.book(only.id)) }
                     importNotice = outcome.notice
@@ -67,6 +70,14 @@ struct LibraryView: View {
     @State private var findingFree = false
     @State private var askTidy = false
     @State private var addingPaper = false
+    /// 0.67.0: the + opens Add a book; its choice runs after the sheet closes.
+    @State private var addingBook = false
+    @State private var addChoice: AddBookSheet.Choice?
+    @State private var addingFromFolder = false
+    @State private var goTalkLibrary = false
+    @State private var goEditions = false
+    @State private var goMissing = false
+    @State private var bookList: BookListFile?
     @State private var scanningBooks = false
     @State private var tidying = false
     @State private var noDuplicates = false
@@ -81,6 +92,8 @@ struct LibraryView: View {
     @Binding var opening: UUID?
     /// A book to open in the reader (Read along from the player on another tab, 0.53.0).
     @Binding var readerOpening: UUID?
+    /// 0.67.0: Add a book asked for from Home's +.
+    @Binding var addRequest: Bool
     @State private var dialogs = LibraryDialogState()
     @State private var path: [LibraryRoute] = []
 
@@ -138,6 +151,13 @@ struct LibraryView: View {
                 if let id, library.book(id: id) != nil { path = [.book(id), .reader(id)] }
                 readerOpening = nil
             }
+            .onChange(of: addRequest, initial: true) { _, asked in
+                guard asked else { return }
+                addRequest = false
+                path = []
+                // An empty library has no + in the bar; Add a book opens either way.
+                addingBook = true
+            }
             .onChange(of: opening, initial: true) { _, id in
                 // A widget opens its book's page.
                 if let id, library.book(id: id) != nil { path = [.book(id)] }
@@ -158,10 +178,24 @@ struct LibraryView: View {
             }
             .alert("No duplicates found", isPresented: $noDuplicates) { Button("OK", role: .cancel) {} }
             .sheet(item: $coverQueue) { CoverPickerSheet(bookIDs: $0.bookIDs) }
-            .sheet(isPresented: $addingPaper) { AddPaperBookSheet() }
-            .fullScreenCover(isPresented: $scanningBooks) { BatchScanView() }
+            .sheet(isPresented: $addingPaper, onDismiss: placeNew) { AddPaperBookSheet() }
+            .fullScreenCover(isPresented: $scanningBooks, onDismiss: placeNew) { BatchScanView() }
+            .sheet(isPresented: $addingBook, onDismiss: runAddChoice) { AddBookSheet(choice: $addChoice) }
+            .sheet(isPresented: $addingFromFolder, onDismiss: placeNew) { AddFromFolderSheet() }
+            .sheet(item: $bookList) { BookListSheet(file: $0) }
+            .navigationDestination(isPresented: $goTalkLibrary) { LibraryChatView().claudeAccessGate() }
+            .navigationDestination(isPresented: $goEditions) { EditionsView().claudeAccessGate() }
+            .navigationDestination(isPresented: $goMissing) { MissingAudiobooksView().claudeAccessGate() }
+            .toolbar {
+                if !library.books.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { addingBook = true } label: { Image(systemName: "plus") }
+                            .accessibilityLabel("Add a book")
+                    }
+                }
+            }
             .sheet(isPresented: $tidying) { TidyTitlesSheet() }
-            .sheet(isPresented: $addingFromBackup) { SplitImportView() }
+            .sheet(isPresented: $addingFromBackup, onDismiss: placeNew) { SplitImportView() }
             .overlay(alignment: .top) {
                 if checkingCovers {
                     HStack(spacing: 8) { ProgressView(); Text("Checking covers…") }
@@ -300,6 +334,7 @@ struct LibraryView: View {
             addFromBackup: closing { addFromBackup() },
             addPaper: closing {
                 // Several at a time with the live scanner; one at a time where it isn't available.
+                PlacementAsk.shared.begin(library)
                 Task { if await BatchScanView.canOpen() { scanningBooks = true } else { addingPaper = true } }
             },
             findFree: closing { findingFree = true },
@@ -320,9 +355,47 @@ struct LibraryView: View {
             },
             tidyTitles: closing { tidying = true },
             newShelf: closing { startNewShelf() },
-            reorderShelves: closing { dialogs.reorderingShelves = true }
+            reorderShelves: closing { dialogs.reorderingShelves = true },
+            talkLibrary: closing { goTalkLibrary = true },
+            checkEditions: closing { goEditions = true },
+            missingAudiobooks: closing { goMissing = true },
+            exportList: closing {
+                Task { bookList = BookListFile(text: await library.bookListText()) }
+            }
         )
     }
+
+    /// Runs the Add a book choice once its sheet has closed.
+    private func runAddChoice() {
+        guard let choice = addChoice else { return }
+        addChoice = nil
+        switch choice {
+        case .files: addBooks()
+        case .backup: addFromBackup()
+        case .free: findingFree = true
+        case .paper:
+            PlacementAsk.shared.begin(library)
+            Task { if await BatchScanView.canOpen() { scanningBooks = true } else { addingPaper = true } }
+        case .folder:
+            if AudioStorage.shared.hasFolder {
+                PlacementAsk.shared.begin(library)
+                addingFromFolder = true
+            } else {
+                filePicker.pickOne([.folder]) { result in
+                    guard case .success(let url) = result else { return }
+                    if let problem = AudioStorage.shared.chooseFolder(url), !AudioStorage.shared.hasFolder {
+                        importNotice = ImportNotice(title: "Couldn't use that folder", message: problem)
+                        return
+                    }
+                    PlacementAsk.shared.begin(library)
+                    addingFromFolder = true
+                }
+            }
+        }
+    }
+
+    /// After an add whose new books aren't known by id: asks where they go.
+    private func placeNew() { PlacementAsk.shared.finish(library, settings: settings) }
 
     private func startNewShelf() {
         dialogs.newShelfName = ""

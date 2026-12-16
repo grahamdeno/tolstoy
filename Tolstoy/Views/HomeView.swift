@@ -9,6 +9,8 @@ struct HomeView: View {
     var openYou: () -> Void = {}
     /// Opens the Library tab (shelf suggestions are reviewed there).
     var openLibrary: () -> Void = {}
+    /// 0.67.0: the + on Home opens Add a book on the Library.
+    var addBook: () -> Void = {}
     /// Opens the full player for the book that's loaded.
     var openPlayer: (UUID) -> Void = { _ in }
 
@@ -65,17 +67,27 @@ struct HomeView: View {
                         Text(Date(), format: .dateTime.weekday(.wide).month(.wide).day())
                         Spacer()
                         if let today = todaySeconds, today >= 60 { Text("\(ListeningTime.short(today)) today") }
+                        if !library.books.isEmpty {
+                            Button(action: addBook) {
+                                Image(systemName: "plus")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(Theme.accent)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel("Add a book")
+                        }
                     }
                     .font(.subheadline).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 20).padding(.top, 8)
-                    .accessibilityElement(children: .combine)
+                    .accessibilityElement(children: .contain)
                     if let book = current {
                         header("Keep going", "play")
                         keepGoing(book).padding(.horizontal, 16)
                         alsoReading(book)
                     } else if library.books.isEmpty {
                         header("Start", "plus")
-                        Button { openLibrary() } label: {
+                        Button { addBook() } label: {
                             Label("Add your first book", systemImage: "doc.badge.plus").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.tolstoyPrimary)
@@ -272,8 +284,11 @@ struct HomeView: View {
             }
         }
         .padding(16)
-        // 0.66.0: on glass over the cover behind (a printed panel in Matte, solid with Reduce Transparency).
-        .glass(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        // 0.67.0: solid paper over the faded cover behind (Graham chose solid over glass, 2026-12-16), so text
+        // never sits on a moving picture. A soft lift outside Matte; Matte draws no shadow.
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.large, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
+        .lift(opacity: 0.12, radius: 18, y: 6)
     }
 
     private struct CardAction {

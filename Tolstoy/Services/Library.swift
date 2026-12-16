@@ -1178,6 +1178,17 @@ final class Library {
         saveWantOrder()
     }
 
+    /// Puts books at the top, halfway down, or at the bottom of the reading order, keeping their order among
+    /// themselves. Only the reading order changes; finished books and books that didn't load keep their places.
+    func place(_ bookIDs: [UUID], at placement: WantList.Placement) {
+        placeAll()
+        let shown = visibleWantOrder
+        let moving = bookIDs.filter { shown.contains($0) }
+        guard !moving.isEmpty else { return }
+        wantOrder = WantList.placing(moving, at: placement, in: wantOrder, shown: Set(shown))
+        saveWantOrder()
+    }
+
     /// Moves a book to the top of the want-to-read list.
     func moveWantToTop(_ bookID: UUID) {
         placeAll()

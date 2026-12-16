@@ -32,6 +32,10 @@ struct WantListView: View {
             if all.isEmpty {
                 EmptyLine(text: "Every book you haven't finished appears here, in the order you choose.")
             } else {
+                // 0.67.0: What to read next, from the Discover tab, sits above the order it informs.
+                if query.isEmpty {
+                    Section("What to read next") { SuggestNextCard() }
+                }
                 if !shownStarted.isEmpty {
                     Section("Reading now · \(shownStarted.count)") {
                         ForEach(shownStarted) { book in startedRow(book) }

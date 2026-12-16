@@ -129,6 +129,44 @@ enum WantList {
         return result
     }
 
+    /// Where new books go in the reading order (0.67.0), chosen once per add or batch.
+    enum Placement: String, CaseIterable, Sendable {
+        case next, middle, last
+        var title: String {
+            switch self {
+            case .next: return "Read next"
+            case .middle: return "Somewhere in the middle"
+            case .last: return "Read last"
+            }
+        }
+    }
+
+    /// The saved order with `moving` taken out and put back together: at the top, halfway down the books still
+    /// shown, or after the last book still shown. Ids in `order` that aren't shown (finished, or didn't load) keep
+    /// their relative places.
+    static func placing(_ moving: [UUID], at placement: Placement, in order: [UUID], shown: Set<UUID>) -> [UUID] {
+        let movingSet = Set(moving)
+        var rest = order.filter { !movingSet.contains($0) }
+        let restShown = rest.filter { shown.contains($0) }
+        let index: Int
+        switch placement {
+        case .next:
+            index = 0
+        case .last:
+            index = (rest.lastIndex { shown.contains($0) } ?? -1) + 1
+        case .middle:
+            // Halfway down the shown books (rounded down), placed just before that book in the saved order.
+            let half = restShown.count / 2
+            if half < restShown.count, let i = rest.firstIndex(of: restShown[half]) {
+                index = i
+            } else {
+                index = (rest.lastIndex { shown.contains($0) } ?? -1) + 1
+            }
+        }
+        rest.insert(contentsOf: moving, at: index)
+        return rest
+    }
+
     /// The order with this book swapped with the one above it. Nil at the top or when it isn't listed.
     static func movingUp(_ id: UUID, in order: [UUID]) -> [UUID]? {
         guard let i = order.firstIndex(of: id), i > 0 else { return nil }
