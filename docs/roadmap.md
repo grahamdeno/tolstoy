@@ -591,6 +591,15 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
   passage being read chosen; tap sentences to add or drop them, add your own words, Save highlight or Save note;
   playback carries on after. Words come from the book's text or a linked ebook; an audiobook with no text is written
   down on the phone (iOS 26, Apple's speech recognizer, about twenty seconds); nothing is sent.
+- Home (Graham, 2026-12-16): the book's cover behind the top of Home like a profile picture (`FadedCover`, stronger
+  than the player's), the Keep going card on glass over it (a printed panel in Matte; solid with Reduce Transparency
+  or Increase Contrast).
+- Designer review before upload (separate agent, 2026-12-16), all fixed: the cover starts far above the screen so a
+  pull-down shows no edge; the date line in ink over a ground wash for contrast; secondary buttons with a hairline so
+  they read as buttons in Matte; buttons two by two at accessibility text sizes; "Something short" and "Listen for
+  15 min" on one line; the paper page not said twice ("also in hardcover"); "iPhone voice"; VoiceOver: card label
+  and value, right hint, Also reading heading above its row with each book's percent; the drift stops if Reduce Motion
+  is turned on; the connected line only when Listen isn't first; CardWash removed.
 - Notes: "Ask about it" reads "Ask" (one line; VoiceOver keeps the full name).
 - No stored data changes (notes and paper pages use the existing files); nothing new is sent.
 

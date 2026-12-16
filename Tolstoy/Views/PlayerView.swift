@@ -11,6 +11,8 @@ struct FadedCover: View {
     let title: String
     /// Fades to plain ground from this far down (1 = no fade).
     var fadeFrom: Double = 1
+    /// How strongly the cover shows, light and dark (Home's header is stronger than the player's).
+    var strength: (light: Double, dark: Double) = (0.2, 0.26)
 
     @Environment(Library.self) private var library
     @Environment(\.colorScheme) private var scheme
@@ -36,7 +38,7 @@ struct FadedCover: View {
                             .blur(radius: 2)
                             .saturation(0.85)
                             .printed()
-                            .opacity(scheme == .dark ? 0.26 : 0.2)
+                            .opacity(scheme == .dark ? strength.dark : strength.light)
                     } else {
                         Paper.pigment(CoverCloth.cloth(for: title).cloth).opacity(0.18)
                     }
@@ -57,6 +59,14 @@ struct FadedCover: View {
         .onAppear {
             guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 45).repeatForever(autoreverses: true)) { drift = true }
+        }
+        .onChange(of: reduceMotion) { _, on in
+            // Stops at once if Reduce Motion is turned on while the screen is open.
+            if on {
+                var still = Transaction()
+                still.disablesAnimations = true
+                withTransaction(still) { drift = false }
+            }
         }
     }
 }

@@ -139,6 +139,7 @@ struct CloudBackdrop: View {
 struct GlassBackground<S: Shape>: ViewModifier {
     let shape: S
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
     private var dark: Bool { scheme == .dark }
 
@@ -148,7 +149,7 @@ struct GlassBackground<S: Shape>: ViewModifier {
             content
                 .background(Theme.surface.opacity(0.94), in: shape)
                 .overlay(shape.stroke(Theme.hairline, lineWidth: 1))
-        } else if reduceTransparency {
+        } else if reduceTransparency || contrast == .increased {
             content
                 .background(Theme.surface, in: shape)
                 .overlay(shape.stroke(Theme.secondary.opacity(0.3), lineWidth: 1))

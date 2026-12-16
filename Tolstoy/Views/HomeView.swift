@@ -40,6 +40,7 @@ struct HomeView: View {
     @State private var goMissing = false
     @State private var tidying = false
     @State private var showingJobs = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// 0.64.0: the book picked from Also reading.
     @State private var picked: UUID?
 
@@ -65,7 +66,7 @@ struct HomeView: View {
                         Spacer()
                         if let today = todaySeconds, today >= 60 { Text("\(ListeningTime.short(today)) today") }
                     }
-                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                    .font(.subheadline).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 20).padding(.top, 8)
                     .accessibilityElement(children: .combine)
                     if let book = current {
@@ -92,6 +93,29 @@ struct HomeView: View {
                     thisWeek
                 }
                 .padding(.bottom, 24)
+                // 0.66.0: the book's cover behind the top of Home, like a profile picture; the card sits on glass
+                // over it. It scrolls with the page and fades to the ground above Needs you.
+                .background(alignment: .top) {
+                    if let book = current {
+                        // Starts far above the screen so a pull-down never shows its top edge (design review).
+                        FadedCover(bookID: book.id, title: book.title, fadeFrom: 1, strength: (light: 0.35, dark: 0.4))
+                            .overlay(alignment: .bottom) {
+                                // Ground-coloured wash under the date line, so it stays readable on the cover.
+                                LinearGradient(colors: [Theme.ground.opacity(0), Theme.ground.opacity(0.5)],
+                                               startPoint: .bottom, endPoint: .top)
+                                    .frame(height: 120)
+                                    .offset(y: -360)
+                            }
+                            .frame(height: 960)
+                            .mask(LinearGradient(stops: [
+                                .init(color: .black, location: 0),
+                                .init(color: .black, location: 0.74),
+                                .init(color: .clear, location: 1),
+                            ], startPoint: .top, endPoint: .bottom))
+                            .offset(y: -480)
+                            .allowsHitTesting(false)
+                    }
+                }
             }
             .background(Theme.ground.ignoresSafeArea())
             .navigationTitle("Home")
@@ -174,10 +198,6 @@ struct HomeView: View {
         let canRead = !library.isAudio(book.id) && !library.isPaperOnly(book.id) && book.convertedCount > 0
         let summary = library.titleSummary(for: book.id, speed: 1, withTime: false)
         return VStack(alignment: .leading, spacing: 14) {
-            if let name = route.name {
-                Label("\(name) connected", systemImage: route.isCar ? "car" : "headphones")
-                    .font(.subheadline).foregroundStyle(Theme.accent)
-            }
             Button {
                 // The book that's loaded opens its player; otherwise its page.
                 if let loaded = player.bookID, player.isListening(to: book.id) { openPlayer(loaded) } else { path = [.book(book.id)] }
@@ -191,14 +211,15 @@ struct HomeView: View {
                         if let audioID = library.isAudio(book.id) ? book.id : library.pairedAudio(forText: book.id),
                            AudioStorage.shared.folderBooks[audioID] != nil {
                             Text("In your folder · copied when you play it").font(.footnote).foregroundStyle(Theme.ink.opacity(0.8))
-                        } else if let paper = summary.line({ $0.isPaper }) {
-                            // 0.64.1: the paper copy's page when one is logged; otherwise that you have it on paper too.
-                            Text("\(narrated ? "Narrator" : "Your voice") · " + (paper.fraction > 0
+                        } else if let paper = summary.line({ $0.isPaper }), paperAhead(book) == nil {
+                            // The paper copy's page when logged; otherwise just that you have it on paper too.
+                            // Not when Catch up below already names the page (design review).
+                            Text("\(narrated ? "Narrator" : "iPhone voice") · " + (paper.fraction > 0
                                  ? "your \(paper.copy.name.lowercased()) is at \(paper.place.components(separatedBy: " of ").first ?? paper.place)"
-                                 : "\(paper.copy.name.lowercased()) too, no page logged yet"))
+                                 : "also in \(paper.copy.name.lowercased())"))
                                 .font(.footnote).foregroundStyle(Theme.ink.opacity(0.8))
                         } else {
-                            Text(narrated ? "Narrator" : "Your voice").font(.footnote).foregroundStyle(Theme.ink.opacity(0.8))
+                            Text(narrated ? "Narrator" : "iPhone voice").font(.footnote).foregroundStyle(Theme.ink.opacity(0.8))
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -206,11 +227,15 @@ struct HomeView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityElement(children: .combine)
-            .accessibilityHint("Opens the book's page")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(book.title), \(statusLine)")
+            .accessibilityValue("\(Int((summary.fraction * 100).rounded())) percent")
+            .accessibilityHint(player.bookID != nil && player.isListening(to: book.id) ? "Opens the player" : "Opens the book's page")
 
             let actions = cardActions(book, listening: listening, canRead: canRead, summary: summary)
-            HStack(spacing: 8) {
+            // Four across; two by two at the largest text sizes so labels are never cut (design review).
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8),
+                                     count: typeSize.isAccessibilitySize ? 2 : max(actions.count, 1)), spacing: 8) {
                 ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
                     Button(action: action.run) {
                         VStack(spacing: 4) {
@@ -219,12 +244,21 @@ struct HomeView: View {
                         }
                         .foregroundStyle(index == 0 ? Theme.onAccent : Theme.accent)
                         .frame(maxWidth: .infinity, minHeight: 62)
-                        .background(index == 0 ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.surface.opacity(0.75)),
+                        .background(index == 0 ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.ink.opacity(0.07)),
                                     in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay {
+                            if index != 0 {
+                                RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.hairline, lineWidth: 1)
+                            }
+                        }
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(action.title)
                 }
+            }
+            if let name = route.name, actions.first?.title != "Listen" {
+                Label("\(name) connected", systemImage: route.isCar ? "car" : "headphones")
+                    .font(.footnote).foregroundStyle(Theme.ink.opacity(0.8))
             }
             if let ahead = paperAhead(book) {
                 HStack(spacing: 8) {
@@ -238,8 +272,8 @@ struct HomeView: View {
             }
         }
         .padding(16)
-        .background { CardWash(bookID: book.id, title: book.title) }
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        // 0.66.0: on glass over the cover behind (a printed panel in Matte, solid with Reduce Transparency).
+        .glass(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
     private struct CardAction {
@@ -301,6 +335,10 @@ struct HomeView: View {
             .sorted { (library.lastOpened[$0.id] ?? .distantPast) > (library.lastOpened[$1.id] ?? .distantPast) }
             .prefix(8)
         if !others.isEmpty {
+            Text("Also reading · tap one to bring it up")
+                .font(.caption).foregroundStyle(Theme.ink.opacity(0.75))
+                .padding(.horizontal, 20).padding(.top, 14)
+                .accessibilityAddTraits(.isHeader)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 14) {
                     ForEach(Array(others)) { other in
@@ -310,16 +348,15 @@ struct HomeView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(other.title)
+                        .accessibilityValue("\(Int((library.titleSummary(for: other.id, speed: 1, withTime: false).fraction * 100).rounded())) percent")
                         .accessibilityHint("Shows this book in Keep going")
                     }
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 2)
             }
-            .padding(.top, 12)
-            Text("Also reading · tap one to bring it up")
-                .font(.caption).foregroundStyle(Theme.secondary)
-                .padding(.horizontal, 20).padding(.top, 4)
+            .padding(.top, 6)
+
         }
     }
 
@@ -455,19 +492,17 @@ struct HomeView: View {
 
     private func timeChips(_ book: Book) -> some View {
         HStack(spacing: 8) {
-            chip("Listen for 15 min", "then it stops") { listen(book, minutes: 15) }
+            chip("Listen for 15 min") { listen(book, minutes: 15) }
                 .accessibilityHint("Listens for 15 minutes, then stops")
-            chip("Finish something short", "least time left") { goShort = true }
+            chip("Something short") { goShort = true }
                 .accessibilityHint("Shows your unfinished books with the least time left")
         }
     }
 
-    private func chip(_ title: String, _ detail: String, action: @escaping () -> Void) -> some View {
+    private func chip(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 2) {
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(detail).font(.caption2).foregroundStyle(Theme.secondary)
-            }
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.85)
             .frame(maxWidth: .infinity, minHeight: 52)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
@@ -762,38 +797,3 @@ struct CoverRing: View {
     }
 }
 
-/// 0.64.0: the book's cover, blurred and washed light, behind a card. Plain surface in Matte, with Reduce Transparency
-/// or Increase Contrast.
-struct CardWash: View {
-    let bookID: UUID
-    let title: String
-
-    @Environment(Library.self) private var library
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
-    @State private var image: UIImage?
-
-    var body: some View {
-        if Look.shared.paper && contrast != .increased {
-            // 0.64.1: Matte gets the cover's colour as watercolour clouds, as on the book page.
-            TitleClouds(bookID: bookID, title: title, fadeFrom: 1)
-        } else if Look.shared.paper || reduceTransparency || contrast == .increased {
-            Theme.surface
-        } else {
-            ZStack {
-                Theme.surface
-                if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
-                        .blur(radius: 40, opaque: true).scaleEffect(1.5)
-                        .printed()
-                } else {
-                    Paper.pigment(CoverCloth.cloth(for: title).cloth).opacity(0.6)
-                }
-                Theme.ground.opacity(0.62)
-            }
-            .clipped()
-            .accessibilityHidden(true)
-            .task(id: bookID) { image = ThumbnailCache.image(for: library.titleCoverURL(for: bookID)) }
-        }
-    }
-}
