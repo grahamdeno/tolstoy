@@ -817,7 +817,8 @@ struct PlayerView: View {
 
     private func saveMoment(_ book: Book) {
         // A narrator with its ebook (0.53.0): save on the ebook, at the synced place, with that passage.
-        if let textID = library.pairedText(forAudio: bookID) {
+        // 0.64.1: only a real ebook or scan; a paper-only copy has no text, so the moment stays on the audiobook.
+        if let textID = library.pairedText(forAudio: bookID), !library.isPaperOnly(textID) {
             library.syncPairedText(fromAudio: bookID)
             if let text = library.book(id: textID) {
                 let passage = library.passage(bookID: textID, at: text.position) ?? ""
@@ -825,7 +826,15 @@ struct PlayerView: View {
             }
         } else {
             let here = position(book)
-            let text = library.passage(bookID: bookID, at: here) ?? ""
+            var text = library.passage(bookID: bookID, at: here) ?? ""
+            // An audiobook with no text: say where it was ("Chapter 21 · 12:04 in"), so the note isn't blank.
+            if let audio, text.trimmingCharacters(in: .whitespacesAndNewlines).count < 40 {
+                let seconds = active ? player.audioSeconds : audio.seconds
+                let chapter = audio.chapter(at: seconds)
+                let into = Int(max(0, seconds - audio.start(of: chapter)))
+                let name = audio.chapters[safe: chapter]?.title ?? "Chapter \(chapter + 1)"
+                text = "\(name) · \(into / 60):\(String(format: "%02d", into % 60)) in"
+            }
             library.addNote(ReadingNote(kind: .moment, position: here, text: text), to: bookID)
         }
         withAnimation { saved = true }

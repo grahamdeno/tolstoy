@@ -592,6 +592,8 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - One cover per title (`Library.titleCoverURL`): a cover chosen with Find a cover on any copy is used by the player,
   the book page, Home and the clouds. A mostly black, white or grey cover takes its brightest colour
   (`CoverTint.vivid`) before falling back to the cloth colour.
+- Save in the player on an audiobook linked only to a paper copy saved an empty moment on the paper copy at its start
+  ("Chapter 1"). It now stays on the audiobook, and with no text says where: "Chapter 21 · 12:04 in".
 
 ## v0.64.0 Home: Keep going as a book card
 
