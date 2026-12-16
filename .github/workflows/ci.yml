@@ -27,7 +27,9 @@ jobs:
   test:
     # Apple-chip runner: the voice packages (MLX, from 0.34.0) build far faster here than on Intel, where the
     # 30-minute limit was reached. Tests only; nothing is signed, uploaded or deployed.
-    runs-on: macos-15
+    # 0.68.0: macos-26, not macos-15: on 2026-12-16 GitHub ran short of macos-15 Apple-chip runners and cancelled
+    # queued jobs after 15 minutes ("not acquired by Runner"), while macos-26 jobs got one in minutes.
+    runs-on: macos-26
     needs: privacy-guard
     timeout-minutes: 60
     steps:
