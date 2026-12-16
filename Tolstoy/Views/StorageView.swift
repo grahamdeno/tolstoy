@@ -37,6 +37,15 @@ struct StorageView: View {
     @State private var removingFromPhone: Row?
 
     @State private var addingFromFolder = false
+    /// 0.62.0: search by title across both lists.
+    @State private var query = ""
+
+    private var shown: [Row] {
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        guard !needle.isEmpty else { return rows }
+        return rows.filter { $0.title.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
+
     var body: some View {
         @Bindable var settings = settings
         Form {
@@ -129,15 +138,18 @@ struct StorageView: View {
             }
 
             // 0.61.0: on the phone and not on the phone in separate sections, so where each copy is can't be mistaken.
+            if !query.trimmingCharacters(in: .whitespaces).isEmpty, shown.isEmpty {
+                Section { Text("No audiobooks match \"\(query)\".").foregroundStyle(Theme.secondary) }
+            }
             Section {
-                ForEach(rows.filter { !$0.removed }) { row in rowView(row) }
+                ForEach(shown.filter { !$0.removed }) { row in rowView(row) }
             } header: {
                 Text("On this iPhone · \(Self.size(rows.filter { !$0.removed }.reduce(0) { $0 + $1.bytes }))")
             } footer: {
                 Text(note ?? "Largest first. Audiobooks made with a Google voice and copies with no known source stay on the phone.")
             }
 
-            let away = rows.filter(\.removed)
+            let away = shown.filter(\.removed)
             if !away.isEmpty {
                 Section {
                     ForEach(away) { row in rowView(row) }
@@ -149,6 +161,7 @@ struct StorageView: View {
             }
         }
         .settingsPage("Storage")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search audiobooks")
         .sheet(isPresented: $addingFromFolder, onDismiss: reload) { AddFromFolderSheet() }
         .task { reload() }
         .onChange(of: storage.removed) { _, _ in reload() }

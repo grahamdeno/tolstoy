@@ -595,6 +595,7 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Search: one row per title with copy labels and "Reading, 79%". Menu: "Unlink from the hardcover" names the linked
   copy; "I have it in print" hidden when the paper copy is on the linked book.
 - Screens pushed under You (Settings, Storage, Insights) leave room for the mini player (`roomForMiniPlayer`).
+- Storage has a search bar (titles, both lists).
 - No stored data changes; nothing new is sent. Tests: `TitleSummaryTests`.
 
 ## v0.61.13 Select part of a reply
