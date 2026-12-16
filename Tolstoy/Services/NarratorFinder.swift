@@ -159,7 +159,7 @@ final class SwitchAsk {
     }
 
     /// Both authors known and their last names differ.
-    static func authorsConflict(_ a: String?, _ b: String?) -> Bool {
+    nonisolated static func authorsConflict(_ a: String?, _ b: String?) -> Bool {
         func last(_ s: String?) -> String? {
             guard let s, !s.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
             return s.split(separator: ",").first.map(String.init)?.split(separator: " ").last.map { $0.lowercased() }
