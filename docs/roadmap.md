@@ -578,6 +578,11 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.61.10 Authors and links for added audiobooks (asked by Graham 2026-12-15)
+
+- Audiobooks with no author take it from the Audible export (by ASIN from the file name, or the only same-named title). A folder book's own tags are read after its first play if still none.
+- An audiobook links by itself with the only unlinked ebook, scan or paper book of the same title whose author doesn't conflict (ebook or scan before paper; two candidates means it's left for the reader). Runs after Add books from this folder and Add from backup folders; for books already added, Home → Needs you → Link, with Undo.
+
 ## v0.61.9 Add books from your folder without downloading (asked by Graham 2026-12-15)
 
 - Settings → Storage → Your folder → Add books from this folder: lists audiobooks in the folder (including byte pieces) that aren't in the library; ticked ones are added as In your folder, without downloading. First play copies or joins them, checks the size and length, and fills in length and chapters. After that they're ordinary audiobooks on the phone. Data change: new Books/folder-books.json; a placeholder audio.json with length 0 until first play; book.json rewritten once with a page per chapter (id, title, date added kept). Needs Opus/Fable data review before any App Store release.

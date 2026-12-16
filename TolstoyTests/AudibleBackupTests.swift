@@ -78,3 +78,26 @@ final class FolderBooksStoreTests: XCTestCase {
         XCTAssertTrue(store.loadFolderBooks().isEmpty)
     }
 }
+
+/// 0.61.10: an audiobook links by itself only with its one matching copy.
+final class AutoLinkTests: XCTestCase {
+    let ebook = UUID(), paper = UUID(), other = UUID()
+
+    func testPrefersEbookOverPaper() {
+        let pick = AutoLink.pick(audio: ("A Clockwork Orange (Unabridged)", "Anthony Burgess"),
+                                 texts: [(ebook, "A Clockwork Orange", nil, false), (paper, "A Clockwork Orange", "Anthony Burgess", true)])
+        XCTAssertEqual(pick, ebook)
+    }
+
+    func testPaperWhenThatsAll() {
+        XCTAssertEqual(AutoLink.pick(audio: ("Walden", nil), texts: [(paper, "Walden", "Henry David Thoreau", true)]), paper)
+    }
+
+    func testTwoEbooksIsUnsure() {
+        XCTAssertNil(AutoLink.pick(audio: ("Walden", nil), texts: [(ebook, "Walden", nil, false), (other, "Walden", nil, false)]))
+    }
+
+    func testAuthorConflictDoesntLink() {
+        XCTAssertNil(AutoLink.pick(audio: ("Confession", "Leo Tolstoy"), texts: [(ebook, "Confession", "Augustine", false)]))
+    }
+}

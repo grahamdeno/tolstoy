@@ -223,6 +223,10 @@ final class SplitImporter {
         let staging = store.root.deletingLastPathComponent().appendingPathComponent("Joining", isDirectory: true)
         Task { @MainActor in
             defer {
+                // 0.61.10: authors from the Audible export, then links with the only matching ebook or paper book.
+                library.fillAudiobookAuthorsFromAudible()
+                let recorded = store.loadSplitImports()
+                library.autoLinkAudiobooks(among: Set(results.compactMap { r in r.outcome == .added ? recorded[r.id] : nil }))
                 running = false
                 current = nil
                 endBackground()

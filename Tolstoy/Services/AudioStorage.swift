@@ -171,6 +171,8 @@ final class AudioStorage {
     private(set) var busy: Set<UUID> = []
     /// Audiobooks added from the folder without downloading, until their first play (0.61.9).
     var folderBooks: [UUID: FolderBook] = [:]
+    /// Links made by the last add from the folder, for Undo (0.61.10).
+    var lastAutoLinks: [(audio: UUID, text: UUID)] = []
     /// The last thing to tell the reader about storage (shown in Settings → Storage).
     var message: String?
 
@@ -685,6 +687,7 @@ extension AudioStorage {
         defer { if scoped { base.stopAccessingSecurityScopedResource() } }
         var done = library.store.loadSplitImports()
         var added = 0
+        var addedIDs: [UUID] = []
         for item in chosen {
             let ext = (item.book.name as NSString).pathExtension.lowercased()
             let fileName = "source.\(AudiobookReader.extensions.contains(ext) ? ext : "m4b")"
@@ -701,11 +704,18 @@ extension AudioStorage {
                 continue
             }
             added += 1
+            addedIDs.append(book.id)
         }
         try? library.store.saveSplitImports(done)
         refreshRemoved()
-        return added == 0 ? "Nothing was added. Try again."
-            : "Added \(Plural.count(added, "audiobook", "audiobooks")). They stay in \(folder.name ?? "your folder") until you play them."
+        guard added > 0 else { return "Nothing was added. Try again." }
+        // 0.61.10: authors from the Audible export, then links with the only matching ebook or paper book.
+        library.fillAudiobookAuthorsFromAudible()
+        let linked = library.autoLinkAudiobooks(among: Set(addedIDs))
+        lastAutoLinks = linked
+        return "Added \(Plural.count(added, "audiobook", "audiobooks"))"
+            + (linked.isEmpty ? "" : ", \(linked.count) linked with your other copies")
+            + ". They stay in \(folder.name ?? "your folder") until you play them."
     }
 
     /// First play of a folder audiobook: copies (or joins) it from the folder, checks the size against the folder's

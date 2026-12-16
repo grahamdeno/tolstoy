@@ -638,6 +638,8 @@ final class Library {
         audioCache[bookID] = .some(info)
         try store.save(fresh)
         if let i = books.firstIndex(where: { $0.id == bookID }) { books[i] = fresh }
+        // Its file is here now: let its own tags be read for an author if none was found (0.61.10).
+        if authors[bookID] == "" { authors.removeValue(forKey: bookID); try? store.saveAuthors(authors) }
     }
 
     func importAudiobook(from url: URL) async throws -> Book {

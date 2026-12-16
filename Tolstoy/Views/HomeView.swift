@@ -27,6 +27,9 @@ struct HomeView: View {
     /// Audible books of the reader's own not in Tolstoy as audiobooks yet (0.61.3).
     @State private var notBackedUp = 0
     @State private var goBackup = false
+    /// Audiobooks that could link by themselves with their only matching copy, and the last links made (0.61.10).
+    @State private var linkReady = 0
+    @State private var linkedNow: [(audio: UUID, text: UUID)] = []
     @State private var unsolvedEditions = 0
     @State private var lastChat: LastChat?
     @State private var chatOpen: LastChat?
@@ -366,9 +369,23 @@ struct HomeView: View {
     private var needsYou: some View {
         let titles = library.titlesToTidy.count
         let shelves = shelfSuggestions.pending.count
-        if !linkable.isEmpty || unsolvedEditions > 0 || titles > 0 || shelves > 0 || notBackedUp > 0 {
+        if !linkable.isEmpty || unsolvedEditions > 0 || titles > 0 || shelves > 0 || notBackedUp > 0 || linkReady > 0 || !linkedNow.isEmpty {
             header("Needs you", "hand.point.up.left")
             VStack(spacing: 0) {
+                if linkReady > 0 {
+                    needRow("link.badge.plus", "\(Plural.count(linkReady, "audiobook matches", "audiobooks match")) your other copies", "Link") {
+                        linkedNow = library.autoLinkAudiobooks()
+                        linkReady = 0
+                        Haptics.success()
+                    }
+                }
+                if !linkedNow.isEmpty {
+                    needRow("checkmark.circle", "Linked \(Plural.count(linkedNow.count, "audiobook", "audiobooks"))", "Undo") {
+                        library.undoAutoLinks(linkedNow)
+                        linkedNow = []
+                        linkReady = library.autoLinkAudiobooks(apply: false).count
+                    }
+                }
                 if notBackedUp > 0 {
                     needRow("icloud.and.arrow.up", "\(Plural.count(notBackedUp, "Audible book", "Audible books")) not backed up", "See") {
                         goBackup = true
@@ -417,6 +434,9 @@ struct HomeView: View {
 
     private func lookForWork() async {
         notBackedUp = library.audibleNotBackedUp.count
+        // Authors from the reader's own Audible export first, so the links below can check them.
+        library.fillAudiobookAuthorsFromAudible()
+        linkReady = library.autoLinkAudiobooks(apply: false).count
         linkable = library.booksMissingAudiobooks.compactMap { b -> (text: UUID, audio: UUID)? in
             library.audiobookYouHave(for: b.id).map { (text: b.id, audio: $0) }
         }
