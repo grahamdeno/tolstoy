@@ -289,6 +289,11 @@ struct RevisitView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    if picks.isEmpty {
+                        Text("Highlight passages while you read, or save moments while you listen, and three come back here at a time.")
+                            .foregroundStyle(Theme.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     ForEach(picks) { pick in
                         VStack(alignment: .leading, spacing: 8) {
                             Text(library.book(id: pick.bookID)?.title ?? "")
@@ -305,6 +310,7 @@ struct RevisitView: View {
                     }
                 }
                 .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(SheetGround())
             .navigationTitle("Revisit")

@@ -758,9 +758,12 @@ final class Library {
     }
 
     func revisitPicks(count: Int = 3) -> [RevisitPick] {
-        let finishedIDs = Set(books.map(\.id).filter { isFinished($0) })
-        let pool = books.filter { finishedIDs.isEmpty || finishedIDs.contains($0.id) }
-            .flatMap { book in notes(for: book.id).filter { $0.kind == .highlight }.map { (book.id, $0) } }
+        // Highlights from finished books first; 0.61.12: if those have none (books finished on Audible, say), any
+        // highlight; then saved moments, so Revisit is never empty while there are notes.
+        let all = books.flatMap { book in notes(for: book.id).map { (book.id, $0) } }
+        let highlights = all.filter { $0.1.kind == .highlight }
+        let finished = highlights.filter { isFinished($0.0) }
+        let pool = !finished.isEmpty ? finished : !highlights.isEmpty ? highlights : all
         return Array(pool.shuffled().prefix(count)).map { RevisitPick(bookID: $0.0, note: $0.1) }
     }
 

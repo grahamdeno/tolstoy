@@ -578,6 +578,10 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.61.12 Revisit never blank
+
+- Revisit picked only highlights from finished books; with books finished on Audible and no highlights in them it showed nothing. Now finished books' highlights first, then any highlight, then saved moments, with a line when there are none.
+
 ## v0.61.11 Home tab switch
 
 - Home builds lazily and its checks (Needs you, Audible, links) wait until the tab has switched, so the tab bar's glass no longer stretches when Home is tapped (same cause as the Library's in 0.56.1). Auto-link looks only at same-titled books. Keep going says "In your folder · copied when you play it" instead of "0 min left" for a folder audiobook.
