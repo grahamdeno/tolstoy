@@ -76,7 +76,11 @@ struct BookMoreItems: View {
                 Button("Edit details", systemImage: "pencil") { open(.edit) }
             }
             Section {
-                if let ask { Button("Ask about this", systemImage: "bubble.left.and.bubble.right", action: ask) }
+                if let ask { Button("Talk about this", systemImage: "bubble.left.and.bubble.right", action: ask) }
+                // 0.69.1: in plain sight, not inside Get (Graham couldn't find it).
+                if audio, !library.madeAudio.contains(bookID) {
+                    Button("Find another narrator", systemImage: "person.wave.2") { open(.narrator) }
+                }
                 if !audio && !paper { Button("Find in book", systemImage: "magnifyingglass") { open(.find) } }
                 Button("Listen log", systemImage: "clock.arrow.circlepath") { open(.log) }
                 if !audio, !paper, let passage = library.passage(bookID: bookID, at: here), !passage.isEmpty {
@@ -122,10 +126,6 @@ struct BookMoreItems: View {
                 Menu {
                     if !library.isPaperOnly(bookID), library.partner(of: bookID) == nil {
                         Button(audio ? "Get the ebook" : "Get the audiobook", systemImage: audio ? "book" : "headphones") { open(.edition) }
-                    }
-                    // 0.69.0: other recordings, with this one left out; Switch when one is in.
-                    if audio, !library.madeAudio.contains(bookID) {
-                        Button("Find another narrator", systemImage: "person.wave.2") { open(.narrator) }
                     }
                     Button(library.lacksCover(bookID) ? "Find a cover" : "Find a different cover", systemImage: "photo") { open(.cover) }
                     if library.hasFoundCover(bookID) {

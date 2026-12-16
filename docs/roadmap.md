@@ -583,6 +583,8 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Books in your folder: an Audible backup's companion PDFs ("Thinking, Fast and Slow [B005TKKCWC] (4).pdf") were
   listed as 71 new books. File names now drop bracketed tags, copy numbers and "(Unabridged)", match against every
   book in any format (and its main title), and each title is listed once.
+- Find another narrator sits in the main ⋯ menu of an audiobook (book page and player), not inside Get; "Ask about
+  this" is "Talk about this".
 - Home's card: the main title only (before a subtitle's colon), chapter names without track numbers ("00 - "), and
   "Read by <name>" from the file's tags (or "Audiobook") in place of "Narrator".
 - No grey band behind the status bar over the cover on Home and the book page (iOS 26's top scroll edge is hidden there; `noTopScrollEdge()`).
