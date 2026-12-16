@@ -416,21 +416,13 @@ private struct LibraryDialogs: ViewModifier {
             .sheet(item: $state.rankingBook) { WantRankView(bookID: $0.id) }
             .sheet(isPresented: $state.reorderingShelves) { ShelfOrderView() }
             .sheet(item: $state.importDecisions) { ImportDecisionsView(list: $0) }
-            .alert(
-                "Delete this title?",
-                isPresented: Binding(get: { state.pendingDelete != nil }, set: { if !$0 { state.pendingDelete = nil } }),
-                presenting: state.pendingDelete
-            ) { book in
-                Button("Delete", role: .destructive) {
-                    conversion.remove(bookID: book.id)
-                    if player.isActive(for: book.id) { player.stop() }
-                    library.delete(bookID: book.id)
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: { book in
-                // Same words as the book's own Delete (0.54.0), naming the linked copies that stay.
-                Text("“\(book.title)” will be deleted from this iPhone, including its file, converted text, notes and conversations."
-                     + (library.otherCopiesLine(deleting: book.id).map { " " + $0 } ?? ""))
+            // 0.68.0 (audit D-63): no alert; Delete acts at once and the Undo banner shows for ten seconds.
+            .onChange(of: state.pendingDelete) { _, book in
+                guard let book else { return }
+                state.pendingDelete = nil
+                conversion.remove(bookID: book.id)
+                if player.isActive(for: book.id) { player.stop() }
+                library.deleteWithUndo(bookID: book.id)
             }
             .alert("New shelf", isPresented: $state.creatingShelf) {
                 TextField("Shelf name", text: $state.newShelfName)

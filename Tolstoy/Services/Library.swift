@@ -1756,6 +1756,36 @@ final class Library {
         mutate(bookID) { $0.title = trimmed }
     }
 
+    /// 0.68.0 (audit D-63): a book deleted with Undo. It leaves the library at once but nothing on disk changes for
+    /// ten seconds; Undo puts it back where it was. If the app closes first, it is simply still there next time.
+    struct HeldDelete: Equatable { let book: Book; let index: Int; let id = UUID()
+        static func == (a: HeldDelete, b: HeldDelete) -> Bool { a.id == b.id } }
+    private(set) var heldDelete: HeldDelete?
+
+    func deleteWithUndo(bookID: UUID) {
+        commitHeldDelete()
+        guard let i = books.firstIndex(where: { $0.id == bookID }) else { return }
+        let held = HeldDelete(book: books.remove(at: i), index: i)
+        heldDelete = held
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            if self?.heldDelete == held { self?.commitHeldDelete() }
+        }
+    }
+
+    func undoDelete() {
+        guard let held = heldDelete else { return }
+        heldDelete = nil
+        books.insert(held.book, at: min(held.index, books.count))
+    }
+
+    /// Deletes the held book for good (after ten seconds, or when another delete starts).
+    func commitHeldDelete() {
+        guard let held = heldDelete else { return }
+        heldDelete = nil
+        delete(bookID: held.book.id)
+    }
+
     func delete(bookID: UUID) {
         try? store.delete(id: bookID)
         AudioStorage.shared.forget(bookID)

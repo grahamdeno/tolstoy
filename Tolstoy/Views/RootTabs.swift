@@ -43,6 +43,35 @@ struct RootTabs: View {
         }
         .tint(Theme.accent)
         .filePickerHost(filePicker)
+        // 0.68.0 (audit D-63): ten seconds to take a delete back.
+        .overlay(alignment: .bottom) {
+            if let held = library.heldDelete {
+                HStack(spacing: 12) {
+                    Text("Deleted “\(held.book.title)”")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(2)
+                    Spacer(minLength: 8)
+                    Button("Undo") {
+                        Haptics.tap()
+                        withAnimation(.snappy) { library.undoDelete() }
+                    }
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(minWidth: 44, minHeight: 44)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
+                .lift(opacity: 0.15, radius: 16, y: 6)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 96)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .onAppear { UIAccessibility.post(notification: .announcement, argument: "Deleted \(held.book.title). Undo is available.") }
+            }
+        }
+        .animation(.snappy, value: library.heldDelete)
         // 0.67.0: where new books go in the reading order, once per add or batch.
         .sheet(item: $placement.pending) { PlaceBookSheet(bookIDs: $0.bookIDs) }
         // Restoring replaces the whole library: nothing else can be touched until it's done.

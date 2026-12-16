@@ -221,20 +221,18 @@ struct BookActionAlerts: ViewModifier {
                 confirmReconvert = false
                 claudeAccess(.convert([bookID], now: true, again: true))
             }
-            .alert(deleteTitle, isPresented: $confirmDelete) {
-                Button("Delete", role: .destructive) {
-                    conversion.remove(bookID: bookID)
-                    if player.isActive(for: bookID) { player.stop() }
-                    onDeleted()
-                    // Let the screen close before the book disappears from under it.
-                    Task { @MainActor in
-                        try? await Task.sleep(nanoseconds: 400_000_000)
-                        library.delete(bookID: bookID)
-                    }
+            // 0.68.0 (audit D-63): no alert; Delete acts at once and the Undo banner shows for ten seconds.
+            .onChange(of: confirmDelete) { _, asked in
+                guard asked else { return }
+                confirmDelete = false
+                conversion.remove(bookID: bookID)
+                if player.isActive(for: bookID) { player.stop() }
+                onDeleted()
+                // Let the screen close before the book disappears from under it.
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    library.deleteWithUndo(bookID: bookID)
                 }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text(deleteMessage)
             }
     }
 }
