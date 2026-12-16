@@ -275,9 +275,12 @@ struct MoodWave: View {
             let levels = Self.levels(scores, points: points)
             guard levels.count > 1 else { return }
             let line: CGFloat = 9
-            let mid = size.height / 2, amp = size.height / 2 - line
+            // 0.65.0: the line starts and ends a knob's width in, so the knob is never cut off at either end.
+            let r: CGFloat = 11
+            let edge: CGFloat = thumb ? r + 3 : line / 2
+            let mid = size.height / 2, amp = max(0, size.height / 2 - max(line, thumb ? r + 3 : line))
             let pts = levels.enumerated().map { i, v in
-                CGPoint(x: line / 2 + (size.width - line) * CGFloat(i) / CGFloat(levels.count - 1), y: mid - CGFloat(v) * amp)
+                CGPoint(x: edge + (size.width - edge * 2) * CGFloat(i) / CGFloat(levels.count - 1), y: mid - CGFloat(v) * amp)
             }
             var path = Path()
             path.move(to: pts[0])
@@ -292,7 +295,7 @@ struct MoodWave: View {
             let shading: GraphicsContext.Shading = plain.map { GraphicsContext.Shading.color($0) }
                 ?? .linearGradient(Gradient(stops: stops), startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0))
             let style = StrokeStyle(lineWidth: line, lineCap: .round, lineJoin: .round)
-            let x = line / 2 + (size.width - line) * min(max(played, 0), 1)
+            let x = edge + (size.width - edge * 2) * min(max(played, 0), 1)
             context.drawLayer { ahead in
                 ahead.clip(to: Path(CGRect(x: x, y: 0, width: size.width - x, height: size.height)))
                 ahead.opacity = 0.3
@@ -307,8 +310,7 @@ struct MoodWave: View {
             let t = Double(levels.count - 1) * min(max(played, 0), 1)
             let i = min(Int(t), levels.count - 2)
             let v = levels[i] + (levels[i + 1] - levels[i]) * (t - Double(i))
-            let r: CGFloat = 11
-            let thumbX: CGFloat = min(max(x, r), size.width - r)
+            let thumbX: CGFloat = x
             let ring = CGRect(x: thumbX - r, y: mid - CGFloat(v) * amp - r, width: r * 2, height: r * 2)
             context.fill(Path(ellipseIn: ring), with: .color(.white))
             context.stroke(Path(ellipseIn: ring), with: .color(PlayerStyle.indigo), lineWidth: 5)

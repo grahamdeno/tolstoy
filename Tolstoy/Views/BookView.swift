@@ -411,8 +411,8 @@ struct BookView: View {
         return VStack(spacing: 8) {
             Button { showPlayer = true } label: {
                 VStack(spacing: 2) {
-                    MoodWave(scores: MoodWave.evenWave, played: fraction, plain: theme.accent.color)
-                        .frame(height: 26)
+                    MoodWave(scores: MoodWave.evenWave, played: fraction, thumb: false, plain: theme.accent.color)
+                        .frame(height: 30)
                     HStack {
                         Text(place.prefix(1).uppercased() + place.dropFirst())
                         Spacer()
