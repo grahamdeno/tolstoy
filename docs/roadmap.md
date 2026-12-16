@@ -599,6 +599,9 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
   quarters of the shorter title (or both one word), and a suggestion is never made when both authors are known and differ.
 - Storage: the book in the player says "playing now" (why it has no button); Remove from iPhone is one word, Remove,
   on the button (VoiceOver still says Remove from iPhone).
+- Home card: Talk for an audiobook with no text opens its shadow study (as Ask does on the book page); the second
+  line names the paper copy's page when logged ("Narrator · your hardcover is at page 199"), or "hardcover too, no
+  page logged yet".
 
 ## v0.64.0 Home: Keep going as a book card
 

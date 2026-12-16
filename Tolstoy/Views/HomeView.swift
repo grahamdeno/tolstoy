@@ -128,6 +128,9 @@ struct HomeView: View {
                 }
             }
             .sheet(item: $printFor) { target in PlayerSheet.print.view(bookID: target.id) }
+            .sheet(item: $shadowFor) { target in
+                ShadowStudyEntry(bookID: target.id).bookSheetStyle(bookID: target.id).claudeAccessGate()
+            }
             .onChange(of: player.bookID) { _, _ in picked = nil }
             .navigationDestination(isPresented: $goLibraryChat) { LibraryChatView().claudeAccessGate() }
             .onChange(of: goLibraryChat) { _, open in if !open { loadChat() } }
@@ -188,8 +191,11 @@ struct HomeView: View {
                         if let audioID = library.isAudio(book.id) ? book.id : library.pairedAudio(forText: book.id),
                            AudioStorage.shared.folderBooks[audioID] != nil {
                             Text("In your folder · copied when you play it").font(.footnote).foregroundStyle(Theme.ink.opacity(0.8))
-                        } else if let paper = summary.line({ $0.isPaper }), paper.fraction > 0 {
-                            Text("\(narrated ? "Narrator" : "Your voice") · your \(paper.copy.name.lowercased()) is at \(paper.place.components(separatedBy: " of ").first ?? paper.place)")
+                        } else if let paper = summary.line({ $0.isPaper }) {
+                            // 0.64.1: the paper copy's page when one is logged; otherwise that you have it on paper too.
+                            Text("\(narrated ? "Narrator" : "Your voice") · " + (paper.fraction > 0
+                                 ? "your \(paper.copy.name.lowercased()) is at \(paper.place.components(separatedBy: " of ").first ?? paper.place)"
+                                 : "\(paper.copy.name.lowercased()) too, no page logged yet"))
                                 .font(.footnote).foregroundStyle(Theme.ink.opacity(0.8))
                         } else {
                             Text(narrated ? "Narrator" : "Your voice").font(.footnote).foregroundStyle(Theme.ink.opacity(0.8))
@@ -260,12 +266,16 @@ struct HomeView: View {
             out.append(CardAction(title: "Talk", symbol: "bubble.left") {
                 chatOpen = LastChat(bookID: book.id, persona: .author, who: "", title: book.title, text: "", date: Date())
             })
+        } else if let audio = summary.audioID, library.kind(of: book) == .book {
+            // 0.64.1: an audiobook with no text talks through its shadow study, as Ask does on the book page.
+            out.append(CardAction(title: "Talk", symbol: "bubble.left") { shadowFor = PrintTarget(id: audio) })
         }
         return Array(out.prefix(4))
     }
 
     struct PrintTarget: Identifiable { let id: UUID }
     @State private var printFor: PrintTarget?
+    @State private var shadowFor: PrintTarget?
 
     /// One line: where you are and how long is left ("Chapter 16 · 1 h 35 m left").
     private var statusLine: String {
