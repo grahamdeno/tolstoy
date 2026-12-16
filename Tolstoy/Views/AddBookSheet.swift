@@ -100,7 +100,13 @@ final class PlacementAsk {
     }
 
     func ask(_ ids: [UUID], library: Library, settings: AppSettings) {
-        let fresh = ids.filter { library.book(id: $0) != nil && !library.isFinished($0) }
+        var fresh = ids.filter { library.book(id: $0) != nil && !library.isFinished($0) }
+        // 0.69.0: another recording of an audiobook already here asks Switch instead (the first one only).
+        if let id = fresh.first(where: { SwitchAsk.existing(for: $0, in: library) != nil }),
+           let old = SwitchAsk.existing(for: id, in: library) {
+            SwitchAsk.shared.offer(old: old, new: id)
+            fresh.removeAll { $0 == id }
+        }
         guard !fresh.isEmpty else { return }
         if let raw = settings.newBookPlacement, let placement = WantList.Placement(rawValue: raw) {
             library.place(fresh, at: placement)

@@ -65,12 +65,13 @@ final class JobQueue {
 
     /// Starts a download. It carries on in the background; the result is added (and linked to `bookID`) when done.
     @discardableResult
-    func get(_ found: BookFinder.Found, for bookID: UUID?) -> Bool {
+    func get(_ found: BookFinder.Found, for bookID: UUID?, replacing: UUID? = nil) -> Bool {
         if let current = download(forFound: found.id), current.isActive { return true }
         let isAudio = found.kind == .audiobook
         let ticket = DownloadTicket(jobID: UUID().uuidString, title: found.title, author: found.author,
                                     isAudio: isAudio, forBook: bookID, seconds: found.seconds,
-                                    sourceID: isAudio ? found.id : nil, download: isAudio ? found.download : nil)
+                                    sourceID: isAudio ? found.id : nil, download: isAudio ? found.download : nil,
+                                    replaces: replacing)
         let cellular = !(settings?.downloadsWiFiOnly ?? false)
         guard BackgroundDownloads.shared.start(found, ticket: ticket, cellular: cellular) else { return false }
         downloads.append(Download(id: ticket.jobID, foundID: found.id, title: found.title,
@@ -178,8 +179,11 @@ final class JobQueue {
                     LockScreen.notifyAdded(line, bookID: result.book.id)
                 }
                 UIAccessibility.post(notification: .announcement, argument: line)
-                // 0.67.0: a new book (not a copy for one already here) asks where it goes in the reading order.
-                if ticket.forBook == nil, let settings {
+                // 0.69.0: another narrator's recording asks Switch, not where it goes. 0.67.0: a new book (not a
+                // copy for one already here) asks where it goes in the reading order.
+                if let old = ticket.replaces, library.book(id: old) != nil {
+                    SwitchAsk.shared.offer(old: old, new: result.book.id)
+                } else if ticket.forBook == nil, let settings {
                     PlacementAsk.shared.ask([result.book.id], library: library, settings: settings)
                 }
             }

@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Network
 import UIKit
@@ -108,6 +109,105 @@ enum BookFinder {
             return Found(id: "lv\(book.id)", kind: .audiobook, title: book.title, author: author,
                          seconds: book.totaltimesecs, download: secure?.url ?? zip,
                          sections: book.num_sections?.value)
+        }
+    }
+
+    // MARK: Other recordings of a book (0.69.0, Find another narrator)
+
+    /// One LibriVox recording of a title, with who reads it and where a sample can be heard.
+    struct Recording: Identifiable, Hashable {
+        var found: Found
+        /// Every reader named on its sections, in order of first appearance.
+        var readers: [String]
+        /// The first section's MP3 at the Internet Archive, for a sample.
+        var sample: URL?
+        var id: String { found.id }
+        /// "Mark Smith", or "Group reading · 11 readers".
+        var narratorLine: String {
+            if readers.isEmpty { return "Reader not listed" }
+            if readers.count == 1 { return readers[0] }
+            if readers.count <= 3 { return readers.joined(separator: ", ") }
+            return "Group reading · \(readers.count) readers"
+        }
+    }
+
+    private struct LibriVoxSectionsReply: Decodable {
+        struct Book: Decodable {
+            struct Author: Decodable { var first_name: String?; var last_name: String? }
+            struct Section: Decodable {
+                struct Reader: Decodable { var display_name: String? }
+                var listen_url: String?
+                var readers: [Reader]?
+            }
+            var id: String
+            var title: String
+            var authors: [Author]?
+            var url_zip_file: String?
+            var totaltimesecs: Int?
+            var num_sections: LibriVoxReply.LooseInt?
+            var sections: [Section]?
+        }
+        var books: [Book]?
+    }
+
+    /// Every LibriVox recording of a title, with its readers. Only the title is sent, to LibriVox.
+    static func librivoxRecordings(title: String) async throws -> [Recording] {
+        var parts = URLComponents(string: "https://librivox.org/api/feed/audiobooks/")!
+        parts.queryItems = [URLQueryItem(name: "title", value: title), URLQueryItem(name: "format", value: "json"),
+                            URLQueryItem(name: "extended", value: "1"), URLQueryItem(name: "limit", value: "20"),
+                            URLQueryItem(name: "fields", value: "{id,title,authors,url_zip_file,totaltimesecs,num_sections,sections}")]
+        let data = try await get(parts.url!)
+        let books = (try? JSONDecoder().decode(LibriVoxSectionsReply.self, from: data))?.books ?? []
+        return books.compactMap { book in
+            guard let zip = book.url_zip_file.flatMap(URL.init(string:)), zip.scheme == "https" || zip.scheme == "http" else { return nil }
+            var secure = URLComponents(url: zip, resolvingAgainstBaseURL: false)
+            secure?.scheme = "https"
+            let author = (book.authors ?? []).map { [$0.first_name, $0.last_name].compactMap { $0 }.joined(separator: " ") }
+                .joined(separator: ", ")
+            var readers: [String] = []
+            for section in book.sections ?? [] {
+                for name in (section.readers ?? []).compactMap(\.display_name) where !name.isEmpty && !readers.contains(name) {
+                    readers.append(name)
+                }
+            }
+            var sample = book.sections?.first?.listen_url.flatMap(URL.init(string:))
+            if var c = sample.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) }) { c.scheme = "https"; sample = c.url }
+            if !isAllowedDownload(sample) { sample = nil }
+            return Recording(found: Found(id: "lv\(book.id)", kind: .audiobook, title: book.title, author: author,
+                                          seconds: book.totaltimesecs, download: secure?.url ?? zip,
+                                          sections: book.num_sections?.value),
+                             readers: readers, sample: sample)
+        }
+    }
+
+    /// Plays the first half minute of a LibriVox recording, streamed from the Internet Archive. Nothing is kept.
+    @MainActor
+    @Observable
+    final class SamplePlayer {
+        static let shared = SamplePlayer()
+        private(set) var playing: String?
+        private var player: AVPlayer?
+        private var stopTask: Task<Void, Never>?
+
+        func toggle(_ recording: Recording) {
+            if playing == recording.id { stop(); return }
+            stop()
+            guard let url = recording.sample, BookFinder.isAllowedDownload(url) else { return }
+            let player = AVPlayer(url: url)
+            self.player = player
+            playing = recording.id
+            player.play()
+            stopTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                if !Task.isCancelled { self?.stop() }
+            }
+        }
+
+        func stop() {
+            stopTask?.cancel()
+            player?.pause()
+            player = nil
+            playing = nil
         }
     }
 
@@ -488,6 +588,8 @@ struct DownloadTicket: Codable, Hashable, Sendable {
     var download: URL? = nil
     /// 0.56.0: downloading again the audio of a book already in the library, not adding a new one.
     var restoreFor: UUID? = nil
+    /// 0.69.0: another recording found with Find another narrator; Switch is offered for this audiobook when it's in.
+    var replaces: UUID? = nil
 }
 
 /// Free-book downloads in a background session: iOS carries on with them when the reader leaves the screen,

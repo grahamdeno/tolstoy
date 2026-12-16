@@ -38,6 +38,7 @@ extension PlayerSheet {
         case .google: MakeAudiobookSheet(bookID: bookID)
         case .edit: EditDetailsSheet(bookID: bookID)
         case .edition: FindEditionSheet(bookID: bookID)
+        case .narrator: FindNarratorSheet(bookID: bookID)
         }
     }
 }
@@ -121,6 +122,10 @@ struct BookMoreItems: View {
                 Menu {
                     if !library.isPaperOnly(bookID), library.partner(of: bookID) == nil {
                         Button(audio ? "Get the ebook" : "Get the audiobook", systemImage: audio ? "book" : "headphones") { open(.edition) }
+                    }
+                    // 0.69.0: other recordings, with this one left out; Switch when one is in.
+                    if audio, !library.madeAudio.contains(bookID) {
+                        Button("Find another narrator", systemImage: "person.wave.2") { open(.narrator) }
                     }
                     Button(library.lacksCover(bookID) ? "Find a cover" : "Find a different cover", systemImage: "photo") { open(.cover) }
                     if library.hasFoundCover(bookID) {

@@ -1758,14 +1758,16 @@ final class Library {
 
     /// 0.68.0 (audit D-63): a book deleted with Undo. It leaves the library at once but nothing on disk changes for
     /// ten seconds; Undo puts it back where it was. If the app closes first, it is simply still there next time.
-    struct HeldDelete: Equatable { let book: Book; let index: Int; let id = UUID()
+    struct HeldDelete: Equatable { let book: Book; let index: Int; var trashFolderCopy = false; let id = UUID()
         static func == (a: HeldDelete, b: HeldDelete) -> Bool { a.id == b.id } }
     private(set) var heldDelete: HeldDelete?
 
-    func deleteWithUndo(bookID: UUID) {
+    /// `trashFolderCopy` (0.69.0, Switch only): when the ten seconds are up, the recording's copy in the reader's
+    /// folder goes to Recently Deleted too.
+    func deleteWithUndo(bookID: UUID, trashFolderCopy: Bool = false) {
         commitHeldDelete()
         guard let i = books.firstIndex(where: { $0.id == bookID }) else { return }
-        let held = HeldDelete(book: books.remove(at: i), index: i)
+        let held = HeldDelete(book: books.remove(at: i), index: i, trashFolderCopy: trashFolderCopy)
         heldDelete = held
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 10_000_000_000)
@@ -1783,7 +1785,54 @@ final class Library {
     func commitHeldDelete() {
         guard let held = heldDelete else { return }
         heldDelete = nil
+        // Before delete(), which forgets the folder record.
+        if held.trashFolderCopy { AudioStorage.shared.trashFolderCopy(of: held.book.id) }
         delete(bookID: held.book.id)
+    }
+
+    /// Switch (0.69.0): the new recording takes the old one's place. Its links with the ebook and paper copy, the
+    /// listening place (same chapter and fraction), notes and clips, shelves, place in the reading order and on Now
+    /// reading move to it; then the old recording is deleted with the ten-second Undo, and its folder copy goes to
+    /// Recently Deleted. Undo brings the old recording back as a second copy.
+    func switchRecording(from oldID: UUID, to newID: UUID) {
+        guard oldID != newID, isAudio(oldID), isAudio(newID), book(id: oldID) != nil, book(id: newID) != nil else { return }
+        // Place
+        if let a = audioInfo(for: oldID), let b = audioInfo(for: newID), a.seconds > 0 {
+            setAudioSeconds(NarratorFinder.seconds(a.seconds, from: a, to: b), for: newID)
+        }
+        // Links
+        if let text = pairedText(forAudio: oldID) { pair(audio: newID, text: text) }
+        // Notes and clips, at the same point in the new recording
+        let old = notes(for: oldID)
+        if !old.isEmpty, let a = audioInfo(for: oldID), let b = audioInfo(for: newID) {
+            var list = notes(for: newID)
+            for var note in old {
+                let at = NarratorFinder.seconds(a.start(of: note.position.page), from: a, to: b)
+                note.position = ReadingPosition(page: b.chapter(at: at), chunk: 0)
+                list.append(note)
+            }
+            notesByBook[newID] = list
+            notesVersion += 1
+            try? store.saveNotes(list, for: newID)
+        }
+        // Shelves
+        if shelves.contains(where: { $0.bookIDs.contains(oldID) }) {
+            for i in shelves.indices where shelves[i].bookIDs.contains(oldID) && !shelves[i].bookIDs.contains(newID) {
+                shelves[i].bookIDs.append(newID)
+            }
+            saveShelves()
+        }
+        // Reading order and Now reading
+        if let i = wantOrder.firstIndex(of: oldID) {
+            wantOrder.removeAll { $0 == newID }
+            wantOrder.insert(newID, at: min(i, wantOrder.count))
+            saveWantOrder()
+        }
+        if let opened = lastOpened[oldID] {
+            lastOpened[newID] = max(opened, lastOpened[newID] ?? .distantPast)
+            try? store.saveRecents(lastOpened)
+        }
+        deleteWithUndo(bookID: oldID, trashFolderCopy: true)
     }
 
     func delete(bookID: UUID) {

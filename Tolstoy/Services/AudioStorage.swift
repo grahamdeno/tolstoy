@@ -852,3 +852,44 @@ enum FolderScanner {
             .trimmingCharacters(in: .whitespaces)
     }
 }
+
+// MARK: Switch: the old recording's copy in the folder (0.69.0)
+
+extension AudioStorage {
+    /// After Switch's ten seconds, the old recording's files in the reader's folder go to Recently Deleted (iCloud
+    /// Drive keeps them 30 days). Where the provider has no trash, they're moved into a "Removed by Tolstoy" folder
+    /// beside them for the reader to empty. Only the files Tolstoy recorded for that book, never anything else.
+    /// Graham allowed this on 2026-12-16; it is the only change Tolstoy makes in the folder.
+    func trashFolderCopy(of bookID: UUID) {
+        let paths = (folder.copies[bookID.uuidString]?.files.map(\.path) ?? []) + (folderBooks[bookID]?.paths ?? [])
+        guard !paths.isEmpty, let base = resolvedFolder() else { return }
+        Task.detached(priority: .utility) {
+            let scoped = base.startAccessingSecurityScopedResource()
+            defer { if scoped { base.stopAccessingSecurityScopedResource() } }
+            for path in Set(paths) { FolderTrash.remove(base.appendingPathComponent(path), under: base) }
+        }
+    }
+}
+
+enum FolderTrash {
+    static let asideFolder = "Removed by Tolstoy"
+
+    /// Trashes one file through Files (coordinated); if the provider can't, moves it aside. Never deletes outright,
+    /// and never touches a path outside the folder.
+    static func remove(_ url: URL, under base: URL) {
+        let root = base.standardizedFileURL.path
+        guard url.standardizedFileURL.path.hasPrefix(root + "/"),
+              FileManager.default.fileExists(atPath: url.path) else { return }
+        var error: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: [.forDeleting], error: &error) { target in
+            if (try? FileManager.default.trashItem(at: target, resultingItemURL: nil)) != nil { return }
+            let aside = base.appendingPathComponent(asideFolder, isDirectory: true)
+            try? FileManager.default.createDirectory(at: aside, withIntermediateDirectories: true)
+            var dest = aside.appendingPathComponent(target.lastPathComponent)
+            if FileManager.default.fileExists(atPath: dest.path) {
+                dest = aside.appendingPathComponent("\(UUID().uuidString.prefix(6)) \(target.lastPathComponent)")
+            }
+            try? FileManager.default.moveItem(at: target, to: dest)
+        }
+    }
+}

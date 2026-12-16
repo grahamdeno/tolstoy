@@ -18,6 +18,7 @@ struct RootTabs: View {
     @State private var readerOpening: UUID?
     @State private var started = false
     @State private var placement = PlacementAsk.shared
+    @State private var switchAsk = SwitchAsk.shared
     /// 0.67.0: Home's + asks the Library to open Add a book.
     @State private var addRequest = false
     /// 0.68.0 (audit D-17): First Page at launch for an empty library; its last step opens Add a book.
@@ -61,7 +62,7 @@ struct RootTabs: View {
         .overlay(alignment: .bottom) {
             if let held = library.heldDelete {
                 HStack(spacing: 12) {
-                    Text("Deleted “\(held.book.title)”")
+                    Text(held.trashFolderCopy ? "Switched to the new recording" : "Deleted “\(held.book.title)”")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.ink)
                         .lineLimit(2)
@@ -82,12 +83,14 @@ struct RootTabs: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 96)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
-                .onAppear { UIAccessibility.post(notification: .announcement, argument: "Deleted \(held.book.title). Undo is available.") }
+                .onAppear { UIAccessibility.post(notification: .announcement, argument: (held.trashFolderCopy ? "Switched to the new recording" : "Deleted \(held.book.title)") + ". Undo is available.") }
             }
         }
         .animation(.snappy, value: library.heldDelete)
         // 0.67.0: where new books go in the reading order, once per add or batch.
         .sheet(item: $placement.pending) { PlaceBookSheet(bookIDs: $0.bookIDs) }
+        // 0.69.0: another recording of an audiobook already here.
+        .sheet(item: $switchAsk.pending) { SwitchRecordingSheet(oldID: $0.old, newID: $0.new) }
         // Restoring replaces the whole library: nothing else can be touched until it's done.
         .overlay {
             if backup.isRestoring {

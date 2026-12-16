@@ -578,7 +578,7 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
-## Planned for v0.69.0: Find another narrator and Switch (approved 2026-12-16)
+## v0.69.0 Find another narrator and Switch (approved 2026-12-16; mockups approved 15:41, "build it and get it into TestFlight")
 
 - Story (Graham approved 15:38): "As a listener, I want to find other recordings of an audiobook I have, with my
   current one recognised and left out, so I can switch to a narrator I like."
@@ -593,7 +593,13 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Graham allowed (15:38): the old recording's copy in his folder is moved to Recently Deleted (iCloud Drive), or to a
   "Removed by Tolstoy" folder where a provider has no trash. Only that recording's recorded files, only after
   Switch. This is the first time Tolstoy changes the folder; the privacy promise and guard change with it.
-- Mockup first.
+- Built: Find another narrator in the book's ⋯ menu (book page and player). LibriVox recordings with their readers
+  (extended API, title only), a 30-second sample streamed from the Internet Archive, Get downloads in the background
+  with `replaces` on the ticket. Search stores with Claude is a tap (web search, title, author and current narrator
+  only). The narrator of the reader's copy is read from the file's tags on the phone. Any newly added audiobook with
+  the same title as one already here (author not conflicting) also asks Switch instead of Where it goes.
+- Not yet: samples on the Switch card itself (play each copy from the player); a bought recording whose title is
+  already in the library is still skipped by the folder scan (add it with Add a book > From Files).
 
 ## v0.68.0 Notes from chats, books in your folder, delete with Undo, First Page at launch
 
