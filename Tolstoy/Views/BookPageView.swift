@@ -190,8 +190,8 @@ struct BookPageView: View {
         return VStack(alignment: .leading, spacing: 14) {
             layout {
                 ZStack {
-                    Circle().stroke(Theme.ink.opacity(0.12), lineWidth: 9)
-                    Circle()
+                    Circle().inset(by: 4.5).stroke(Theme.ink.opacity(0.12), lineWidth: 9)
+                    Circle().inset(by: 4.5)
                         .trim(from: 0, to: s.stage == .notStarted ? 0 : max(0.01, isFinishedStage(s) ? 1 : s.fraction))
                         .stroke(Theme.accent, style: StrokeStyle(lineWidth: 9, lineCap: .round))
                         .rotationEffect(.degrees(-90))

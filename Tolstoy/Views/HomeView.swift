@@ -314,6 +314,7 @@ struct HomeView: View {
                     }
                 }
                 .padding(.horizontal, 18)
+                .padding(.vertical, 2)
             }
             .padding(.top, 12)
             Text("Also reading · tap one to bring it up")
@@ -747,8 +748,9 @@ struct CoverRing: View {
     var body: some View {
         let line = max(4, size / 16)
         ZStack {
-            Circle().stroke(Theme.ink.opacity(0.14), lineWidth: line)
-            Circle()
+            // 0.65.0: drawn inside its frame, so a scrolling row never trims the ring.
+            Circle().inset(by: line / 2).stroke(Theme.ink.opacity(0.14), lineWidth: line)
+            Circle().inset(by: line / 2)
                 .trim(from: 0, to: fraction > 0 ? max(0.01, min(fraction, 1)) : 0)
                 .stroke(Theme.accent, style: StrokeStyle(lineWidth: line, lineCap: .round))
                 .rotationEffect(.degrees(-90))
