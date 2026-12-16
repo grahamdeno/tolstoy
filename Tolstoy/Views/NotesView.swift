@@ -196,7 +196,9 @@ private struct NoteRow: View {
                 // A book owned only on paper has nothing to play or quote to Claude.
                 if !paperOnly {
                     Button("Play", action: play).buttonStyle(.bordered).controlSize(.large)
-                    Button("Ask about it", action: ask).buttonStyle(.bordered).controlSize(.large)
+                    // 0.66.0: one word, one line ("Ask about it" wrapped); VoiceOver keeps the full name.
+                    Button("Ask", action: ask).buttonStyle(.bordered).controlSize(.large)
+                        .accessibilityLabel("Ask about it")
                 }
                 ShareLink(item: QuoteCardImage(text: note.text, bookTitle: titleHint),
                           preview: SharePreview("Quote card", image: Image(systemName: "quote.opening"))) {

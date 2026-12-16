@@ -578,6 +578,22 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.66.0 Reading now, Log place and Clip
+
+- Approved 2026-12-16 (Graham: "Yes to started and the note", reading order and Clip mockups on the design board).
+- Reading order: a search bar (titles and authors); Reading now (started books, last opened first, each copy's place,
+  a progress line, Log place, swipe for Not now) above Up next (your order, numbered, Start on each and by swipe, Read
+  last by swipe). Start puts a book on Reading now and keeps its place in the order. Dragging maps onto the whole order.
+- Log place (`LogPlaceSheet`): choose the copy; paper takes a page number (or a photo, through In print), with
+  "Move the audiobook to about chapter N too" off by default; an audiobook opens its player; an ebook or scan opens at
+  its place; Mark finished.
+- Clip (`ClipSheet`) replaces the player's Save: playback pauses, the sentences around the place appear with the
+  passage being read chosen; tap sentences to add or drop them, add your own words, Save highlight or Save note;
+  playback carries on after. Words come from the book's text or a linked ebook; an audiobook with no text is written
+  down on the phone (iOS 26, Apple's speech recognizer, about twenty seconds); nothing is sent.
+- Notes: "Ask about it" reads "Ask" (one line; VoiceOver keeps the full name).
+- No stored data changes (notes and paper pages use the existing files); nothing new is sent.
+
 ## v0.65.0 Reader: nothing on the page
 
 - Approved 2026-12-16 (Graham: "Yes", reader mockups on the design board).

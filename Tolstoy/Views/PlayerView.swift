@@ -280,6 +280,8 @@ struct PlayerView: View {
     @State private var chatOpen: ChatOpening?
     @State private var showingBound = false
     @State private var saved = false
+    @State private var clipOpen = false
+    @State private var resumeAfterClip = false
     /// Cleared once the listener picks a place or closes the offer.
     @State private var dozedHandled = false
     @State private var nightGlass = false
@@ -515,6 +517,12 @@ struct PlayerView: View {
         // 0.63.0: the wave follows the mood whenever there's text, so it's scored (on the phone) whenever the player opens.
         .onAppear { library.refreshMood(for: library.pairedText(forAudio: bookID) ?? bookID) }
         .onChange(of: book.convertedCount) { _, _ in library.refreshMood(for: bookID) }
+        .sheet(isPresented: $clipOpen, onDismiss: {
+            if resumeAfterClip, active, !player.isPlaying { player.toggle(bookID: bookID) }
+            resumeAfterClip = false
+        }) {
+            ClipSheet(bookID: bookID)
+        }
         .sheet(item: $sheet, onDismiss: {
             // Night Glass opens after the Timer sheet closes, never on top of it.
             if nightGlassAfterSheet { nightGlassAfterSheet = false; nightGlass = true }
@@ -768,7 +776,12 @@ struct PlayerView: View {
             bottomButton(title: "Speed", value: AppSettings.speedLabel(settings.speedMultiplier)) { sheet = .speed }
             bottomButton(title: timerTitle, systemImage: "moon.zzz", highlighted: player.sleepTimer != .off) { sheet = .timer }
             bottomButton(title: "Contents", systemImage: "list.bullet") { sheet = .contents }
-            bottomButton(title: saved ? "Saved" : "Save", systemImage: saved ? "checkmark" : "plus.circle") { saveMoment(book) }
+            // 0.66.0: Clip shows what you're saving: the words around the place, to trim and keep.
+            bottomButton(title: "Clip", systemImage: "text.quote") {
+                resumeAfterClip = active && player.isPlaying
+                if resumeAfterClip { player.toggle(bookID: bookID) }
+                clipOpen = true
+            }
             // 0.61.0: Notes directly; Ask, Voice, Listen log and About are in the one book menu at the top.
             bottomButton(title: "Notes", systemImage: "note.text") { sheet = .notes }
         }
