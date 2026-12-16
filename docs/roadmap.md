@@ -578,6 +578,18 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.66.1 Design audit: plain fixes
+
+- From the design audit of 2026-12-16 (`docs/audit/design-audit-2026-12-16.md`); Graham: "Yes" to the plain fixes.
+- First Page step 2 (D-1): "Your iPhone reads your own pages, free and private. For old or hard pages you can ask
+  Claude later, with your own account." (It said pages are paid to Anthropic, though scans are read on the iPhone first.)
+- Link suggestions (D-33): a merely similar title is offered only when both authors are known and agree; an exact
+  title still matches when one author is missing.
+- One word per thing: Talk (not Ask) on the book page, the mini player and notes; Paper / Paper copy (not In print).
+- Chat replies in sans (D-6): serif means "this came from a book".
+- Read new scans on iPhone first is no longer a switch; it's always on (Claude is offered for hard pages).
+- No stored data changes; nothing new is sent.
+
 ## v0.66.0 Reading now, Log place and Clip
 
 - Approved 2026-12-16 (Graham: "Yes to started and the note", reading order and Clip mockups on the design board).

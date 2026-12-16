@@ -385,7 +385,7 @@ struct PrintSheet: View {
                     Section("Reading on paper") { PrintPanel(bookID: bookID) }
                 }
             }
-            .navigationTitle("In print")
+            .navigationTitle("Paper copy")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { pagesText = library.printCopy(bookID)?.pages.map(String.init) ?? "" }
         }

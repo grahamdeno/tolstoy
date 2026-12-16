@@ -256,7 +256,7 @@ struct MiniPlayer: View {
 
     private var talkButton: some View {
         Button(action: talk) {
-            Text("Ask")
+            Text("Talk")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.accent)
                 .padding(.horizontal, 10)

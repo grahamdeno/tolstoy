@@ -283,14 +283,14 @@ struct BookPageView: View {
             out.append(Action(id: "read", title: "Read", symbol: "book") { readAlong = true })
         }
         if let paper = s.paperID {
-            out.append(Action(id: "print", title: "In print", symbol: "book.closed") { printTarget = PlayerTarget(id: paper) })
+            out.append(Action(id: "print", title: "Paper", symbol: "book.closed") { printTarget = PlayerTarget(id: paper) })
         }
         if hasText {
-            out.append(Action(id: "ask", title: "Ask", symbol: "bubble.left") {
+            out.append(Action(id: "ask", title: "Talk", symbol: "bubble.left") {
                 chatOpen = ChatOpening(position: position, quote: nil, persona: .author)
             })
         } else if library.kind(of: book) == .book {
-            out.append(Action(id: "ask", title: "Ask", symbol: "bubble.left") { showShadowStudy = true })
+            out.append(Action(id: "ask", title: "Talk", symbol: "bubble.left") { showShadowStudy = true })
         }
         out.append(Action(id: "note", title: "Notes", symbol: "pencil") { notesOpen = true })
         return Array(out.prefix(4))
@@ -383,11 +383,11 @@ struct BookPageView: View {
             let names = s.lines.map { $0.copy.name.lowercased() }
             if names.count > 1 {
                 return ("START", "Start with any copy. Your place shows here for each one.",
-                        s.audioID != nil ? "Start listening" : (s.textID == bookID ? "Start reading" : "In print"),
-                        s.audioID != nil && s.textID == bookID ? "Read" : (s.audioID != nil && s.paperID != nil ? "In print" : nil))
+                        s.audioID != nil ? "Start listening" : (s.textID == bookID ? "Start reading" : "Paper copy"),
+                        s.audioID != nil && s.textID == bookID ? "Read" : (s.audioID != nil && s.paperID != nil ? "Paper copy" : nil))
             }
             return ("START", "Ready when you are.",
-                    s.audioID != nil || s.textID == bookID ? "Start listening" : "In print",
+                    s.audioID != nil || s.textID == bookID ? "Start listening" : "Paper copy",
                     s.textID == bookID && book.convertedCount > 0 ? "Read" : nil)
         case .listenFromPaper(let page, _):
             return ("NEXT", "Your \(paperName) is ahead, at page \(page). Pick up the audiobook there?",

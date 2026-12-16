@@ -113,7 +113,7 @@ struct BookMoreItems: View {
                     // Not when the paper copy is already recorded on the linked book: it shows on the book page.
                     let paperOnPartner = library.partner(of: bookID).map { library.printCopy($0) != nil } ?? false
                     if library.kind(of: book) == .book, !paperOnPartner {
-                        Button(library.printCopy(bookID) == nil ? "I have it in print" : "In print", systemImage: "book.closed") { open(.print) }
+                        Button(library.printCopy(bookID) == nil ? "I have a paper copy" : "Paper copy", systemImage: "book.closed") { open(.print) }
                     }
                 } label: {
                     Label("Organize", systemImage: "folder")

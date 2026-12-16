@@ -50,7 +50,8 @@ struct FirstPageView: View {
     private var caption: String {
         switch step {
         case 0: return "This is what a scanned page looks like: only a picture of print. Tolstoy turns pages like this into text you can read and hear."
-        case 1: return "Your own pages are turned into text by Claude, with your own key, and paid to Anthropic from your own account. This one was done ahead of time, so nothing has left your iPhone."
+        // 0.66.1 (design audit D-1): scans are read on the iPhone first, free; Claude is only for hard pages, later.
+        case 1: return "Your iPhone reads your own pages, free and private. For old or hard pages you can ask Claude later, with your own account."
         case 2: return "Now hear it. Each word lights up as it's read. In your own scanned books, open The printed pages from the reader's menu to slide the text aside and see the page as printed."
         default: return "That's Tolstoy. Add a scanned PDF, an EPUB or an audiobook to begin."
         }

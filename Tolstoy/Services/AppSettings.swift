@@ -245,7 +245,8 @@ final class AppSettings {
         appearance = AppearanceMode(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .auto
         Look.shared.paper = defaults.bool(forKey: "matte")
         Look.shared.greyscale = defaults.bool(forKey: "matteGreyscale")
-        readOnPhoneFirst = defaults.object(forKey: "readOnPhoneFirst") as? Bool ?? true
+        // 0.66.1 (design audit 6.3): always; Claude is offered on the book's page for hard pages.
+        readOnPhoneFirst = true
         downloadsWiFiOnly = defaults.bool(forKey: "downloadsWiFiOnly")
         removeFinishedAudio = defaults.bool(forKey: "removeFinishedAudio")
         suggestOnFinish = defaults.bool(forKey: "suggestOnFinish")

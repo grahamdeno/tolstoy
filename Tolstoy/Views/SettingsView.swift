@@ -595,7 +595,7 @@ extension SettingsView {
         @Bindable var settings = settings
         return Form {
             Section {
-                Toggle("Read new scans on iPhone first", isOn: $settings.readOnPhoneFirst)
+                Label("Read on your iPhone first", systemImage: "iphone")
             } header: {
                 Text("New scans")
             } footer: {

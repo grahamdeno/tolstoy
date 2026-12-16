@@ -70,7 +70,8 @@ struct ReadAloudButton: View {
 /// (SwiftUI's `.textSelection` copies only the whole text on iPhone).
 struct ReplyText: View {
     let text: String
-    var serif: Bool = true
+    /// 0.66.1 (design audit D-6): sans by default; serif means "this came from a book".
+    var serif: Bool = false
     var color: Color = Theme.ink
     @Environment(\.dynamicTypeSize) private var typeSize
 

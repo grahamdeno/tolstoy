@@ -197,8 +197,8 @@ private struct NoteRow: View {
                 if !paperOnly {
                     Button("Play", action: play).buttonStyle(.bordered).controlSize(.large)
                     // 0.66.0: one word, one line ("Ask about it" wrapped); VoiceOver keeps the full name.
-                    Button("Ask", action: ask).buttonStyle(.bordered).controlSize(.large)
-                        .accessibilityLabel("Ask about it")
+                    Button("Talk", action: ask).buttonStyle(.bordered).controlSize(.large)
+                        .accessibilityLabel("Talk about it")
                 }
                 ShareLink(item: QuoteCardImage(text: note.text, bookTitle: titleHint),
                           preview: SharePreview("Quote card", image: Image(systemName: "quote.opening"))) {

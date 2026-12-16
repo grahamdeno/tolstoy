@@ -294,7 +294,7 @@ struct HomeView: View {
             out.append(CardAction(title: "Read", symbol: "book") { path = [.reader(book.id)] })
         }
         if let paper = summary.paperID {
-            out.append(CardAction(title: "In print", symbol: "book.closed") { printFor = PrintTarget(id: paper) })
+            out.append(CardAction(title: "Paper", symbol: "book.closed") { printFor = PrintTarget(id: paper) })
         }
         if canRead {
             out.append(CardAction(title: "Talk", symbol: "bubble.left") {

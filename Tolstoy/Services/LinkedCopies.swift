@@ -64,8 +64,13 @@ extension Library {
             guard let a = self.lastName(self.author(of: audio.id)), let b = theirs else { return true }
             return a == b
         }
+        // 0.66.1 (design audit D-33): a merely similar title is offered only when both authors are known and agree.
+        let agree: (Book) -> Bool = { audio in
+            guard let a = self.lastName(self.author(of: audio.id)), let b = theirs else { return false }
+            return a == b
+        }
         return free.first { TitleMatch.same($0.title, text.title) && fits($0) }?.id
-            ?? free.first { TitleMatch.similar($0.title, text.title) && fits($0) }?.id
+            ?? free.first { TitleMatch.similar($0.title, text.title) && agree($0) }?.id
     }
 
     private func lastName(_ name: String?) -> String? {
