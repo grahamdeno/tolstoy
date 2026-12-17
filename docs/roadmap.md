@@ -586,8 +586,8 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
   - a single tap only shows or hides the controls, playing or not;
   - double-tap a word to listen from it; touch and hold for Listen from here;
   - the quiet line at the bottom has its own Pause/Play button, so pausing never needs the controls.
-- The reader's one-time tip keeps its approved wording ("Double-tap a paragraph to listen from there. Touch and hold for
-  more."); a new line naming the tap for controls is proposed to Graham, not shipped.
+- The reader's one-time tip now says: "Tap the page for the controls. Double-tap a word to listen from it; touch and
+  hold for more." (Graham approved, 2026-12-16 22:52).
 - Ships with 0.69.2's Bluetooth pause as build 56.
 
 ## v0.69.2 Pause when Bluetooth disconnects

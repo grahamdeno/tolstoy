@@ -161,7 +161,7 @@ final class PermissionAndTipTests: XCTestCase {
 
     func testTipWordingIsTheApprovedWording() {
         XCTAssertEqual(Tip.playerVoice.text, "For a more natural voice, tap Voice.")
-        XCTAssertEqual(Tip.readerHold.text, "Double-tap a paragraph to listen from there. Touch and hold for more.")
+        XCTAssertEqual(Tip.readerHold.text, "Tap the page for the controls. Double-tap a word to listen from it; touch and hold for more.")
         XCTAssertEqual(Tip.widget.text, "Add the Tolstoy widget to keep this book on your Lock Screen.")
     }
 
