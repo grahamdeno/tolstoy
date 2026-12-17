@@ -578,6 +578,14 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.69.2 Pause when Bluetooth disconnects
+
+- Graham, 2026-12-16: when Bluetooth disconnects the book kept playing through the phone. It paused only when iOS gave
+  the reason "old device unavailable"; a car, CarPlay or some Bluetooth devices disconnect with another reason. Now it
+  pauses whenever the sound was going to headphones, Bluetooth, a car, AirPlay or USB and none of those is left, for
+  every voice (narrator, iPhone voice, Cloud voice). Connecting a device never pauses. `SpeechPlayer.swift` (always
+  reviewed in full): only the route-change rule changed.
+
 ## v0.69.1 Fixes from build 52 on the phone
 
 - Books in your folder: an Audible backup's companion PDFs ("Thinking, Fast and Slow [B005TKKCWC] (4).pdf") were

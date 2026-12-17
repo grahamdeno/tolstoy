@@ -111,14 +111,35 @@ final class SpeechPlayer: NSObject {
             forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
         ) { [weak self] note in
             let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            let previous = (note.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription)?
+                .outputs.map(\.portType) ?? []
+            let current = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType)
             MainActor.assumeIsolated {
-                // Headphones unplugged or disconnected: pause rather than carry on through the speaker.
-                if raw == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { self?.pause() }
+                // Headphones, Bluetooth, the car or AirPlay went away: pause rather than carry on through the
+                // phone's speaker. 0.69.2: decided by the outputs before and after, not only by the reason iOS
+                // gives (a car or some Bluetooth devices disconnect with another reason, and the book kept going).
+                if Self.shouldPauseOnRouteChange(reason: raw, previous: previous, current: current) { self?.pause() }
             }
         }
         NotificationCenter.default.addObserver(forName: .deviceDidShake, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.extendSleepTimer() }
         }
+    }
+
+    /// Outputs that are private to the listener or in a car: losing all of them means the sound would move to the
+    /// phone itself.
+    nonisolated static let personalOutputs: Set<AVAudioSession.Port> = [
+        .headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .carAudio, .airPlay, .usbAudio, .lineOut,
+    ]
+
+    /// Pause when the old route went to headphones, Bluetooth, the car or AirPlay and none of those is left, or when
+    /// iOS says the old device became unavailable.
+    nonisolated static func shouldPauseOnRouteChange(reason: UInt?, previous: [AVAudioSession.Port],
+                                                     current: [AVAudioSession.Port]) -> Bool {
+        if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { return true }
+        let hadPersonal = previous.contains { personalOutputs.contains($0) }
+        let hasPersonal = current.contains { personalOutputs.contains($0) }
+        return hadPersonal && !hasPersonal
     }
 
     // MARK: Controls
