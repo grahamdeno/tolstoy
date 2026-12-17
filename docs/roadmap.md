@@ -584,6 +584,10 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
   library titles had lost their colons and commas ("The Yes Brain How to Cultivate…" vs "The Yes Brain: How to
   Cultivate…"). The folder check now compares titles without punctuation, and accepts one being the other's main
   title followed by more words (main title of two words or more, so "Dune" never matches "Dune Messiah").
+- Not now (Graham, 05:22): just puts the book back on its shelf. The "Set aside" list and Bring back are gone; the
+  hint reads "Touch and hold a book, then Not now, to put it back on its shelf." Opening the book brings it back to
+  Now reading as before. Each Not now is now kept in the book's listen log ("Put back on the shelf", with its place;
+  `log.json` gains the `shelved` event kind).
 - Home: the wash that keeps the date readable started at the date line, so the strip under the clock showed the cover
   brighter than the page. The wash now runs up under the status bar.
 

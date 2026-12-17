@@ -225,6 +225,8 @@ struct ListenEvent: Codable, Identifiable, Hashable {
         case play, pause, moved, timerStopped, finished
         /// Drift: the place when the quiet check went unanswered, just before the sleep timer stopped.
         case drifted
+        /// 0.69.4: taken off Now reading with Not now (back on the shelf), with the place it was left at.
+        case shelved
     }
 
     var id: UUID = UUID()
@@ -244,6 +246,7 @@ struct ListenEvent: Codable, Identifiable, Hashable {
         case .drifted: return "Drifted off here"
         case .timerStopped: return "Sleep timer stopped"
         case .finished: return "Finished the book"
+        case .shelved: return "Put back on the shelf"
         }
     }
 }

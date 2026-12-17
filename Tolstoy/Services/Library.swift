@@ -1421,8 +1421,10 @@ final class Library {
 
     /// "Not now": off Now reading until the reader opens it again. Place, notes and shelves stay.
     func setNotNow(_ bookID: UUID) {
-        guard book(id: bookID) != nil, notNow.insert(bookID).inserted else { return }
+        guard let book = book(id: bookID), notNow.insert(bookID).inserted else { return }
         try? store.saveNotNow(notNow)
+        // 0.69.4: when it went back on the shelf, and where it was left, for the reader's own record.
+        record(ListenEvent(kind: .shelved, position: book.position), for: bookID)
     }
 
     /// On Now reading: unfinished, not set aside, and opened or with converted pages.

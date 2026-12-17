@@ -267,10 +267,6 @@ private struct ReadingNowPanel: View {
     let books: [Book]
     @Environment(Library.self) private var library
 
-    private var setAside: [Book] {
-        library.shelfBooks.filter { library.notNow.contains($0.id) }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if books.isEmpty {
@@ -301,33 +297,13 @@ private struct ReadingNowPanel: View {
                         }
                     }
                 }
-                Text("Touch and hold a book, then Not now, to take it off. Opening it again brings it back.")
+                Text("Touch and hold a book, then Not now, to put it back on its shelf.")
                     .font(.caption)
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if !setAside.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Set aside")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Theme.secondary)
-                        .padding(.bottom, 4)
-                        .accessibilityAddTraits(.isHeader)
-                    ForEach(setAside) { book in
-                        HStack {
-                            Text(book.title)
-                                .font(.subheadline)
-                                .foregroundStyle(Theme.ink)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Button("Bring back") { withAnimation(.snappy) { library.clearNotNow(book.id) } }
-                                .font(.subheadline.weight(.semibold))
-                                .frame(minHeight: 44)
-                                .accessibilityLabel("Bring back \(book.title)")
-                        }
-                    }
-                }
-            }
+            // 0.69.4 (Graham, 2026-12-17): Not now just puts the book back on its shelf. No "Set aside" list or
+            // Bring back; the date is still kept (not-now.json) for his numbers, and opening the book brings it back.
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
