@@ -117,12 +117,17 @@ struct HomeView: View {
                     if let book = current {
                         // Starts far above the screen so a pull-down never shows its top edge (design review).
                         FadedCover(bookID: book.id, title: book.title, fadeFrom: 1, strength: (light: 0.35, dark: 0.4))
-                            .overlay(alignment: .bottom) {
-                                // Ground-coloured wash under the date line, so it stays readable on the cover.
-                                LinearGradient(colors: [Theme.ground.opacity(0), Theme.ground.opacity(0.5)],
-                                               startPoint: .bottom, endPoint: .top)
-                                    .frame(height: 120)
-                                    .offset(y: -360)
+                            .overlay(alignment: .top) {
+                                // Ground-coloured wash from far above the screen down to just under the date line,
+                                // so the date reads on the cover. 0.69.4: it runs up under the status bar too; it
+                                // used to start at the date line, which left the clock's strip brighter than the
+                                // page (Graham's "strip at the top").
+                                LinearGradient(stops: [
+                                    .init(color: Theme.ground.opacity(0.5), location: 0),
+                                    .init(color: Theme.ground.opacity(0.5), location: 0.8),
+                                    .init(color: Theme.ground.opacity(0), location: 1),
+                                ], startPoint: .top, endPoint: .bottom)
+                                    .frame(height: 600)
                             }
                             .frame(height: 960)
                             .mask(LinearGradient(stops: [

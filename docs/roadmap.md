@@ -578,6 +578,15 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.69.4 Folder check and the strip at the top, again
+
+- Graham, 2026-12-17: 17 books still listed in his folder were Audible companion PDFs whose audiobooks he has; the
+  library titles had lost their colons and commas ("The Yes Brain How to Cultivate…" vs "The Yes Brain: How to
+  Cultivate…"). The folder check now compares titles without punctuation, and accepts one being the other's main
+  title followed by more words (main title of two words or more, so "Dune" never matches "Dune Messiah").
+- Home: the wash that keeps the date readable started at the date line, so the strip under the clock showed the cover
+  brighter than the page. The wash now runs up under the status bar.
+
 ## v0.69.3 Reader: a tap never moves your place
 
 - Graham, 2026-12-16, reading while it played: with the controls hidden, tapping the page to reach Pause moved the

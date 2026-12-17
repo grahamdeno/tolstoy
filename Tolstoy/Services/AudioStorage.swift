@@ -807,7 +807,7 @@ extension AudioStorage {
         var seen: Set<String> = []
         return found.filter { url in
             let title = FolderScanner.title(of: url)
-            guard !known.contains(where: { TitleMatch.same($0, title) || TitleMatch.same(TitleText.main($0), title) }) else { return false }
+            guard !known.contains(where: { FolderScanner.sameBook($0, title) }) else { return false }
             return seen.insert(title.lowercased()).inserted
         }
     }
@@ -854,6 +854,27 @@ enum FolderScanner {
     /// bracketed tag), a copy number "(4)", "(Unabridged)", and underscores.
     static func title(of url: URL) -> String {
         clean((realURL(url).lastPathComponent as NSString).deletingPathExtension)
+    }
+
+    /// The same book for the folder check (0.69.4): titles compared without punctuation, case or a leading "The",
+    /// whole; or one is the other's main title followed by more words, as when a library title lost its colon
+    /// ("The Yes Brain How to Cultivate…" and "The Yes Brain: How to Cultivate…"). The main title must be two words
+    /// or more, so "Dune" doesn't swallow "Dune Messiah".
+    static func sameBook(_ a: String, _ b: String) -> Bool {
+        func words(_ s: String) -> [String] {
+            let w = clean(s).lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+            return w.first == "the" && w.count > 1 ? Array(w.dropFirst()) : w
+        }
+        func mainWords(_ s: String) -> [String] { words(TitleText.main(clean(s))) }
+        let wa = words(a), wb = words(b)
+        guard !wa.isEmpty, !wb.isEmpty else { return false }
+        if wa == wb || TitleMatch.same(a, b) { return true }
+        for (main, whole) in [(mainWords(a), wb), (mainWords(b), wa)] where main.count >= 2 && main.count < whole.count {
+            if Array(whole.prefix(main.count)) == main, whole.count > main.count, mainWords(a) != words(a) || mainWords(b) != words(b) {
+                return true
+            }
+        }
+        return false
     }
 
     /// A title without bracketed tags, copy numbers, "(Unabridged)" and underscores.

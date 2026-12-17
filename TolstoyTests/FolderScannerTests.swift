@@ -46,4 +46,20 @@ final class FolderScannerTests: XCTestCase {
         XCTAssertEqual(TitleText.chapter("Chapter One"), "Chapter One")
         XCTAssertEqual(TitleText.main("Thus Spake Zarathustra: A Book for All and None"), "Thus Spake Zarathustra")
     }
+
+    func testCompanionPDFsMatchTheirAudiobookWhateverThePunctuation() {
+        XCTAssertTrue(FolderScanner.sameBook("The Yes Brain How to Cultivate Courage Curiosity and Resilience in Your Child",
+                                             "The Yes Brain: How to Cultivate Courage, Curiosity, and Resilience in Your Child"))
+        XCTAssertTrue(FolderScanner.sameBook("The World in 2050 How to Think About the Future",
+                                             "The World in 2050: How to Think About the Future"))
+        XCTAssertTrue(FolderScanner.sameBook("The Weekend Millionaire's Real Estate Investing Program How to Get Rich in Your Spare Time",
+                                             "The Weekend Millionaire's Real Estate Investing Program: How to Get Rich in Your Spare Time"))
+        XCTAssertTrue(FolderScanner.sameBook("Thus Spake Zarathustra: A Book for All and None", "Thus Spake Zarathustra"))
+    }
+
+    func testDifferentBooksStayDifferent() {
+        XCTAssertFalse(FolderScanner.sameBook("Dune", "Dune Messiah"))
+        XCTAssertFalse(FolderScanner.sameBook("War and Peace", "War and Peace and the Novel"))
+        XCTAssertFalse(FolderScanner.sameBook("The Yes Brain", "The Whole-Brain Child"))
+    }
 }
