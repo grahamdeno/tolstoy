@@ -363,8 +363,32 @@ struct BookView: View {
         return (place, left)
     }
 
-    /// While reading: one quiet line and a hairline of progress. Tap it for the bars.
+    /// While reading: one quiet line and a hairline of progress, with Pause (or Play) always one tap away
+    /// (0.69.3). Tap the line for the bars.
     private func quietFooter(_ book: Book) -> some View {
+        let here = currentPosition(book)
+        let playingHere = listeningHere && player.isPlaying
+        return HStack(spacing: 0) {
+            quietLine(book)
+            Button {
+                Haptics.tap()
+                if listeningHere { player.toggle(bookID: player.bookID ?? bookID) }
+                else { player.play(bookID: bookID, from: here) }
+            } label: {
+                Image(systemName: playingHere ? "pause.fill" : "play.fill")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(theme.accent.color)
+                    .frame(width: 52, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(playingHere ? "Pause" : "Listen from here")
+            .padding(.trailing, 10)
+        }
+        .background(theme.paper.color)
+    }
+
+    private func quietLine(_ book: Book) -> some View {
         let (place, left) = footerLine(book)
         let here = currentPosition(book)
         let fraction = Double(here.page + 1) / Double(max(book.pageCount, 1))
@@ -390,11 +414,11 @@ struct BookView: View {
                 }
                 .frame(height: 3)
             }
-            .padding(.horizontal, 24)
+            .padding(.leading, 24)
+            .padding(.trailing, 4)
             .padding(.top, 8)
             .padding(.bottom, 6)
             .frame(minHeight: 44)
-            .background(theme.paper.color)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -574,7 +598,7 @@ private struct ParagraphRow: View {
     var bookTitle = ""
     let style: ReaderStyle
     let listen: () -> Void
-    /// Tap a word: listen from that word (a character offset into `text`).
+    /// Double-tap a word: listen from that word (a character offset into `text`).
     var listenFromWord: (Int) -> Void = { _ in }
     var ask: () -> Void = {}
     var highlight: () -> Void = {}
@@ -627,11 +651,10 @@ private struct ParagraphRow: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .contentShape(Rectangle())
             .sensoryFeedback(.selection, trigger: taps)
-            .onTapGesture(count: 2, perform: listen)
-            .onTapGesture { location in
-                // While listening, a tap moves the voice to that word. Otherwise a single tap does nothing, so
-                // scrolling never starts audio by accident (0.54.0); double tap or Listen from here starts it.
-                guard player.isPlaying else { plainTap(); return }
+            // 0.69.3 (Graham, 2026-12-16): a single tap only shows or hides the controls, playing or not. It used to
+            // move the voice to the tapped word while playing, so reaching for the controls to pause lost his place.
+            // Moving the voice is deliberate: double-tap a word, or touch and hold for Listen from here.
+            .onTapGesture(count: 2) { location in
                 // Inside the text's padding: find the word under the finger and listen from it.
                 let point = CGPoint(x: location.x - 12, y: location.y - 10)
                 let offset = WordHit.characterIndex(in: text, at: point, width: width - 16,
@@ -639,6 +662,7 @@ private struct ParagraphRow: View {
                 taps += 1
                 if let offset { listenFromWord(offset) } else { listen() }
             }
+            .onTapGesture { plainTap() }
             .contextMenu {
                 Button(action: listen) {
                     Label("Listen from here", systemImage: "play.fill")

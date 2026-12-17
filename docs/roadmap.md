@@ -578,6 +578,18 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.69.3 Reader: a tap never moves your place
+
+- Graham, 2026-12-16, reading while it played: with the controls hidden, tapping the page to reach Pause moved the
+  voice to the tapped word (the 0.54.0 rule "while listening, a tap moves the voice"), often far from where he was.
+  The journey "pause while reading along" was never walked. Now:
+  - a single tap only shows or hides the controls, playing or not;
+  - double-tap a word to listen from it; touch and hold for Listen from here;
+  - the quiet line at the bottom has its own Pause/Play button, so pausing never needs the controls.
+- The reader's one-time tip now says: "Tap the page for the controls. Double-tap a word to listen from it; touch and
+  hold for more." (new wording; Graham approves tips).
+- Ships with 0.69.2's Bluetooth pause as build 56.
+
 ## v0.69.2 Pause when Bluetooth disconnects
 
 - Graham, 2026-12-16: when Bluetooth disconnects the book kept playing through the phone. It paused only when iOS gave
