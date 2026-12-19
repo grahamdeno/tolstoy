@@ -578,6 +578,15 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.69.5 Talk always reaches the author
+
+- Graham, 2026-12-19 ("Where am I supposed to chat with the author now?"): on A Clockwork Orange (audiobook and paper,
+  no ebook) Talk opened the shadow study, and on the paper copy that showed "Convert the first pages of this book".
+  Talk on the book page now always opens the author chat, on the copy with the most in it: converted text, else the
+  audiobook (title, chapter names and place), else the book itself. The shadow study (⋯ menu) uses the same copy, so
+  an audiobook's chapter names drive it. Nothing new is sent: the chat already sends the book's own text, which for an
+  audiobook is its chapter names.
+
 ## v0.69.4 Folder check and the strip at the top, again
 
 - Graham, 2026-12-17: 17 books still listed in his folder were Audible companion PDFs whose audiobooks he has; the
