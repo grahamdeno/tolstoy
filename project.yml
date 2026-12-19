@@ -66,6 +66,57 @@ targets:
               - tolstoy
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: PDF
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - com.adobe.pdf
+          - CFBundleTypeName: EPUB
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - org.idpf.epub-container
+          - CFBundleTypeName: MP3 audio
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.mp3
+          - CFBundleTypeName: MPEG-4 audio
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.mpeg-4-audio
+              - public.aac-audio
+              - public.mpeg-4
+          - CFBundleTypeName: Audiobook
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - com.grahamdeno.tolstoy.audiobook
+          - CFBundleTypeName: Protected audio
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - com.apple.protected-mpeg-4-audio
+          - CFBundleTypeName: Zip archive
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.zip-archive
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.grahamdeno.tolstoy.audiobook
+            UTTypeDescription: Audiobook
+            UTTypeConformsTo:
+              - public.audio
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - m4b
+                - aac
+              public.mime-type:
+                - audio/mp4
+                - audio/x-m4b
+                - audio/aac
   TolstoyWidgets:
     type: app-extension
     platform: iOS

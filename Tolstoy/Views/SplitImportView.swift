@@ -62,7 +62,7 @@ struct SplitImportView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.ground)
-            .navigationTitle("Add from backup folders")
+            .navigationTitle("Adding audiobooks")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Close") { dismiss() } }

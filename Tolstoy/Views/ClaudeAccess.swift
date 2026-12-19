@@ -70,8 +70,8 @@ struct ConvertAsk: Identifiable {
 
     nonisolated static func message(pages: Int, model: TranscriptionModel, again: Bool) -> String {
         let cost = ConvertCost.label(ConvertCost.estimate(pages: pages, model: model))
-        let modelName = model == .accurate ? "Sonnet" : "Haiku"
-        var text = "Costs \(cost) on your Anthropic account with \(modelName), paid to Anthropic. Tolstoy adds nothing."
+        let modelName = model == .accurate ? "the more careful reading" : "the quicker reading"
+        var text = "Costs \(cost) on your Claude account with \(modelName). You pay Claude's maker, and Tolstoy adds nothing."
         if again {
             text += " Each page keeps its current text until its new version is ready, and your place is kept."
         }

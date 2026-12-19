@@ -12,6 +12,23 @@ final class SplitImportTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: root) }
 
+    func testASinglePieceIsNamedPlainly() {
+        XCTAssertEqual(SplitImport.partFileMessage, "This is part of a split audiobook. Add the whole folder instead.")
+    }
+
+    func testFolderOfPiecesIsDetected() throws {
+        let folder = root.appendingPathComponent("Backup", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("a".utf8).write(to: folder.appendingPathComponent("Title.m4b.part00"))
+        try Data("b".utf8).write(to: folder.appendingPathComponent("Title.m4b.part01"))
+        XCTAssertTrue(SplitImport.hasSplitPieces(in: [folder]))
+        let plain = root.appendingPathComponent("Plain", isDirectory: true)
+        try FileManager.default.createDirectory(at: plain, withIntermediateDirectories: true)
+        try Data("audio".utf8).write(to: plain.appendingPathComponent("Walden.m4b"))
+        XCTAssertFalse(SplitImport.hasSplitPieces(in: [plain]))
+        XCTAssertTrue(SplitImport.hasSplitPieces(in: [folder.appendingPathComponent("Title.m4b.part00")]))
+    }
+
     func testPieceNames() {
         XCTAssertEqual(SplitImport.pieceNumber("Title.m4b.part07"), 7)
         XCTAssertEqual(SplitImport.pieceNumber("Title.m4b.part123"), 123)

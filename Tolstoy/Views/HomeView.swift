@@ -48,6 +48,7 @@ struct HomeView: View {
     @State private var goMissing = false
     @State private var tidying = false
     @State private var showingJobs = false
+    @State private var showingTidy = false
     @Environment(\.dynamicTypeSize) private var typeSize
     /// 0.64.0: the book picked from Also reading.
     @State private var picked: UUID?
@@ -98,10 +99,9 @@ struct HomeView: View {
                         }
                         .buttonStyle(.tolstoyPrimary)
                         .padding(.horizontal, 16)
-                        Text("PDFs, EPUBs, audiobooks or books on paper, from the Library.")
+                        Text("An audiobook you own, or a book you have as a file.")
                             .font(.footnote).foregroundStyle(Theme.secondary).padding(.horizontal, 20).padding(.top, 6)
                     }
-                    needsYou
                     if let book = current, !library.isPaperOnly(book.id) {
                         header("Short on time?", "clock")
                         timeChips(book).padding(.horizontal, 16)
@@ -109,6 +109,7 @@ struct HomeView: View {
                     whatsNew
                     upNext
                     thisWeek
+                    tidyPrompt
                 }
                 .padding(.bottom, 24)
                 // 0.66.0: the book's cover behind the top of Home, like a profile picture; the card sits on glass
@@ -162,6 +163,16 @@ struct HomeView: View {
             .onChange(of: goMissing) { _, open in if !open { Task { await lookForWork() } } }
             .sheet(isPresented: $tidying) { TidyTitlesSheet() }
             .sheet(item: $showingFolderScan, onDismiss: { Task { await lookForWork() } }) { FolderScanSheet(scan: $0) }
+            .sheet(isPresented: $showingTidy) {
+                NavigationStack {
+                    ScrollView { needsYou.padding(.vertical, 12) }
+                        .background(Theme.ground)
+                        .navigationTitle("Tidy up")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingTidy = false } } }
+                }
+                .presentationDetents([.medium, .large])
+            }
             .sheet(isPresented: $showingJobs) {
                 NavigationStack {
                     ScrollView { JobsPanel().padding(16) }
@@ -178,9 +189,6 @@ struct HomeView: View {
                 }
             }
             .sheet(item: $printFor) { target in PlayerSheet.print.view(bookID: target.id) }
-            .sheet(item: $shadowFor) { target in
-                ShadowStudyEntry(bookID: target.id).bookSheetStyle(bookID: target.id).claudeAccessGate()
-            }
             .onChange(of: player.bookID) { _, _ in picked = nil }
             .navigationDestination(isPresented: $goLibraryChat) { LibraryChatView().claudeAccessGate() }
             .onChange(of: goLibraryChat) { _, open in if !open { loadChat() } }
@@ -325,22 +333,18 @@ struct HomeView: View {
             out.append(CardAction(title: "Read", symbol: "book") { path = [.reader(book.id)] })
         }
         if let paper = summary.paperID {
-            out.append(CardAction(title: "Paper", symbol: "book.closed") { printFor = PrintTarget(id: paper) })
+            out.append(CardAction(title: "On paper", symbol: "book.closed") { printFor = PrintTarget(id: paper) })
         }
         if canRead {
             out.append(CardAction(title: "Talk", symbol: "bubble.left") {
                 chatOpen = LastChat(bookID: book.id, persona: .author, who: "", title: book.title, text: "", date: Date())
             })
-        } else if let audio = summary.audioID, library.kind(of: book) == .book {
-            // 0.64.1: an audiobook with no text talks through its shadow study, as Ask does on the book page.
-            out.append(CardAction(title: "Talk", symbol: "bubble.left") { shadowFor = PrintTarget(id: audio) })
         }
         return Array(out.prefix(4))
     }
 
     struct PrintTarget: Identifiable { let id: UUID }
     @State private var printFor: PrintTarget?
-    @State private var shadowFor: PrintTarget?
 
     /// One line: where you are and how long is left ("Chapter 16 · 1 h 35 m left").
     private var statusLine: String {
@@ -552,17 +556,52 @@ struct HomeView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: Needs you
+    // MARK: Tidy up
+
+    /// Maintenance stays off Home until someone asks. One quiet row opens the list.
+    private var tidyCount: Int {
+        var count = 0
+        if folderFound != nil { count += 1 }
+        if linkReady > 0 { count += 1 }
+        if !linkedNow.isEmpty { count += 1 }
+        if notBackedUp > 0 { count += 1 }
+        if !linkable.isEmpty { count += 1 }
+        if unsolvedEditions > 0 { count += 1 }
+        if library.titlesToTidy.count > 0 { count += 1 }
+        if shelfSuggestions.pending.count > 0 { count += 1 }
+        return count
+    }
+
+    @ViewBuilder
+    private var tidyPrompt: some View {
+        if tidyCount > 0 {
+            Button { showingTidy = true } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "checklist").foregroundStyle(Theme.secondary).frame(width: 24).accessibilityHidden(true)
+                    Text("Tidy up").foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
+                    Text("\(tidyCount)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                }
+                .padding(.horizontal, 12)
+                .frame(minHeight: 48)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.horizontal, 16)
+            .padding(.top, 22)
+            .accessibilityLabel("Tidy up, \(tidyCount)")
+        }
+    }
 
     @ViewBuilder
     private var needsYou: some View {
         let titles = library.titlesToTidy.count
         let shelves = shelfSuggestions.pending.count
-        if folderFound != nil || !linkable.isEmpty || unsolvedEditions > 0 || titles > 0 || shelves > 0 || notBackedUp > 0 || linkReady > 0 || !linkedNow.isEmpty {
-            header("Needs you", "hand.point.up.left")
+        if tidyCount > 0 {
             VStack(spacing: 0) {
                 if let scan = folderFound {
                     needRow("folder", "\(Plural.count(scan.count, "book", "books")) in your folder \(scan.count == 1 ? "isn't" : "aren't") in Tolstoy yet", "Add") {
+                        showingTidy = false
                         showingFolderScan = scan
                     }
                 }
@@ -582,26 +621,31 @@ struct HomeView: View {
                 }
                 if notBackedUp > 0 {
                     needRow("icloud.and.arrow.up", "\(Plural.count(notBackedUp, "Audible book", "Audible books")) not backed up", "See") {
+                        showingTidy = false
                         goBackup = true
                     }
                 }
                 if !linkable.isEmpty {
                     needRow("link", "\(Plural.count(linkable.count, "audiobook", "audiobooks")) to link", "Review") {
+                        showingTidy = false
                         goMissing = true
                     }
                 }
                 if unsolvedEditions > 0 {
                     needRow("exclamationmark.triangle", unsolvedEditions == 1 ? "1 edition doesn't match" : "\(unsolvedEditions) editions don't match", "Review") {
+                        showingTidy = false
                         goEditions = true
                     }
                 }
                 if titles > 0 {
                     needRow("pencil", titles == 1 ? "1 title looks like a file name" : "\(titles) titles look like file names", "Tidy") {
+                        showingTidy = false
                         tidying = true
                     }
                 }
                 if shelves > 0 {
                     needRow("sparkles", "\(Plural.count(shelves, "suggested shelf", "suggested shelves"))", "Review") {
+                        showingTidy = false
                         openLibrary()
                     }
                 }

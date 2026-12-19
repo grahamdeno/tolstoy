@@ -143,7 +143,7 @@ struct BookView: View {
                     Button {
                         showShadowStudy = true
                     } label: {
-                        Label("Shadow study", systemImage: "list.number")
+                        Label("Guess the chapters", systemImage: "list.number")
                     }
                     if book.convertedCount > 0 && !library.isEPUB(bookID) {
                         Button {
@@ -448,7 +448,7 @@ struct BookView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Open the player. \(place)")
             HStack {
-                barButton("Save", "bookmark") { saveBookmark(book) }
+                barButton("Bookmark", "bookmark") { saveBookmark(book) }
                 barButton("Back", "gobackward") { if listeningHere { player.skipParagraphs(-1) } }
                     .disabled(!listeningHere)
                 Button {

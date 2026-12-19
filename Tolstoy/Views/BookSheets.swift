@@ -51,6 +51,8 @@ struct BookMoreItems: View {
     let askDelete: () -> Void
     /// Ask about this, where the screen can open the conversation at the reader's place.
     var ask: (() -> Void)? = nil
+    /// Opens the bedtime screen. Only the player offers it.
+    var bedtime: (() -> Void)? = nil
 
     @Environment(ConversionQueue.self) private var conversion
     @Environment(Library.self) private var library
@@ -63,67 +65,59 @@ struct BookMoreItems: View {
             // A book only on paper has no text here: no find, quote card, voice, text size or shadow study (0.61.8).
             let paper = library.isPaperOnly(bookID)
             Section {
+                Button("About this book", systemImage: "info.circle") { open(.details) }
+                Button("Edit details", systemImage: "pencil") { open(.edit) }
+                Button("Chapters", systemImage: "list.bullet") { open(.contents) }
+                if !audio, !paper { Button("Voice", systemImage: "waveform") { open(.voice) } }
+                if let bedtime { Button("Bedtime screen", systemImage: "moon.stars", action: bedtime) }
                 Button(library.isFinished(bookID) ? "Mark as not finished" : "Mark as finished", systemImage: "checkmark.circle") {
                     library.setFinished(bookID, !library.isFinished(bookID))
                 }
+            }
+            Menu("Advanced") {
                 if library.isWanted(bookID), library.wantAbove(bookID) != nil {
                     Button("Read next", systemImage: "arrow.up.to.line") { library.moveWantToTop(bookID) }
                 }
                 if library.isWanted(bookID), let place = library.wantRank(bookID), place < library.wantCountOnList {
                     Button("Read last", systemImage: "arrow.down.to.line") { library.moveWantToBottom(bookID) }
                 }
-                Button("About this book", systemImage: "info.circle") { open(.details) }
-                Button("Edit details", systemImage: "pencil") { open(.edit) }
-            }
-            Section {
                 if let ask { Button("Talk about this", systemImage: "bubble.left.and.bubble.right", action: ask) }
-                // 0.69.1: in plain sight, not inside Get (Graham couldn't find it).
                 if audio, !library.madeAudio.contains(bookID) {
                     Button("Find another narrator", systemImage: "person.wave.2") { open(.narrator) }
                 }
                 if !audio && !paper { Button("Find in book", systemImage: "magnifyingglass") { open(.find) } }
-                Button("Listen log", systemImage: "clock.arrow.circlepath") { open(.log) }
+                Button("Listening history", systemImage: "clock.arrow.circlepath") { open(.log) }
                 if !audio, !paper, let passage = library.passage(bookID: bookID, at: here), !passage.isEmpty {
                     ShareLink(item: QuoteCardImage(text: passage, bookTitle: book.title),
                               preview: SharePreview("Quote card", image: Image(systemName: "quote.opening"))) {
                         Label("Share a quote card", systemImage: "square.and.arrow.up")
                     }
                 }
-            }
-            if !paper {
-                Section {
-                    if !audio {
-                        Button("Voice", systemImage: "waveform") { open(.voice) }
-                        Button("Text size and theme", systemImage: "textformat.size") { open(.reading) }
-                    }
-                    // From 0.61.0 also for audiobooks: the linked ebook's text, or the titles and what Claude knows.
-                    Button("Shadow study", systemImage: "list.number") { open(.shadow) }
+                if !paper, !audio {
+                    Button("Text size and theme", systemImage: "textformat.size") { open(.reading) }
                 }
-            }
-            Section {
-                Menu {
+                if !paper {
+                    Button("Guess the chapters", systemImage: "list.number") { open(.shadow) }
+                }
+                Menu("Organize") {
                     shelfMenu
                     let other: LibraryKind = library.kind(of: book) == .book ? .document : .book
                     Button("Mark as \(other.title.lowercased())", systemImage: other.systemImage) { library.setKind(other, for: bookID) }
                     if let partner = library.partner(of: bookID) {
-                        // 0.62.0: named for what it's linked to; an audiobook linked to a paper-only book said "ebook".
                         Button("Unlink from the \(Self.copyName(partner, library: library))", systemImage: "link") {
                             library.unpair(bookID)
                         }
                     } else {
-                        Button(audio ? "Link with an ebook or PDF" : "Link with an audiobook", systemImage: "link") {
+                        Button(audio ? "Link with an ebook or a PDF" : "Link with an audiobook", systemImage: "link") {
                             open(.pair)
                         }
                     }
-                    // Not when the paper copy is already recorded on the linked book: it shows on the book page.
                     let paperOnPartner = library.partner(of: bookID).map { library.printCopy($0) != nil } ?? false
                     if library.kind(of: book) == .book, !paperOnPartner {
-                        Button(library.printCopy(bookID) == nil ? "I have a paper copy" : "Paper copy", systemImage: "book.closed") { open(.print) }
+                        Button(library.printCopy(bookID) == nil ? "I have it on paper" : "On paper", systemImage: "book.closed") { open(.print) }
                     }
-                } label: {
-                    Label("Organize", systemImage: "folder")
                 }
-                Menu {
+                Menu("Get a copy") {
                     if !library.isPaperOnly(bookID), library.partner(of: bookID) == nil {
                         Button(audio ? "Get the ebook" : "Get the audiobook", systemImage: audio ? "book" : "headphones") { open(.edition) }
                     }
@@ -141,8 +135,6 @@ struct BookMoreItems: View {
                         Button("Convert again with pictures", systemImage: "arrow.triangle.2.circlepath", action: askReconvert)
                             .disabled(conversion.isConverting(bookID) || conversion.isWaiting(bookID) || library.isReconverting(bookID))
                     }
-                } label: {
-                    Label("Get", systemImage: "arrow.down.circle")
                 }
             }
             Section {
@@ -350,7 +342,7 @@ struct ListenLogSheet: View {
                     }
                 }
             }
-            .navigationTitle("Listen log")
+            .navigationTitle("Listening history")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -358,11 +350,11 @@ struct ListenLogSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
-            .alert("Clear the listen log?", isPresented: $confirmClear) {
+            .alert("Clear the listening history?", isPresented: $confirmClear) {
                 Button("Clear", role: .destructive) { library.clearLog(for: bookID) }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This book's log is erased. Your place in the book stays.")
+                Text("This book's history is erased. Your place in the book stays.")
             }
         }
     }

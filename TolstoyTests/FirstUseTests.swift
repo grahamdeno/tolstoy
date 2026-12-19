@@ -114,7 +114,7 @@ final class ConvertCostTests: XCTestCase {
         XCTAssertEqual(ConvertAsk.title(books: 1, pages: 1, again: true), "Convert all 1 page again?")
         let message = ConvertAsk.message(pages: 100, model: .economical, again: false)
         XCTAssertTrue(message.contains("less than 10 cents"))
-        XCTAssertTrue(message.contains("Haiku"))
+        XCTAssertTrue(message.contains("quicker reading"))
         XCTAssertTrue(message.contains("Tolstoy adds nothing"))
     }
 }

@@ -211,7 +211,7 @@ final class KeyCheckTests: XCTestCase {
     }
 
     func testWorksMessage() {
-        XCTAssertEqual(ClaudeTranscriber.KeyCheckResult.works.message, "Key works.")
+        XCTAssertEqual(ClaudeTranscriber.KeyCheckResult.works.message, "Your Claude key works.")
     }
 }
 

@@ -75,7 +75,7 @@ struct ConvertSheet: View {
     private var showsTrial: Bool { ask.bookIDs.count == 1 && !ask.again && ask.pages > Self.trialPages }
 
     private var footnote: String {
-        var text = "Paid to Anthropic from your account. Tolstoy adds nothing."
+        var text = "Paid from your Claude account. Tolstoy adds nothing."
         if ask.again { text += " Each page keeps its text until its new version is ready, and your place is kept." }
         text += " You can listen as soon as the first page is ready. Pages already converted are kept if it stops."
         return text

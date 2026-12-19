@@ -34,7 +34,7 @@ struct ClipSheet: View {
                         HStack(spacing: 8) { ProgressView(); Text("Finding the words…") }
                             .foregroundStyle(Theme.secondary)
                     } else if segments.isEmpty {
-                        Text(status ?? "No words here to clip. Your note will keep the place.")
+                        Text(status ?? "No words here to keep. Your bookmark will remember the place.")
                             .foregroundStyle(Theme.secondary)
                     } else {
                         VStack(alignment: .leading, spacing: 4) {
@@ -61,7 +61,7 @@ struct ClipSheet: View {
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(sentence)
-                                .accessibilityValue(on ? "In the clip" : "Not in the clip")
+                                .accessibilityValue(on ? "In the bookmark" : "Not in the bookmark")
                                 .accessibilityHint("Adds or drops this sentence")
                             }
                         }
@@ -85,7 +85,7 @@ struct ClipSheet: View {
                 .padding(18)
             }
             .background(Theme.ground)
-            .navigationTitle("Clip")
+            .navigationTitle("Bookmark")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

@@ -15,7 +15,6 @@ struct NightGlassView: View {
 
     @State private var pendingSentences = 0
     @State private var pendingSpeed: Double?
-    @State private var showsControls = false
     @State private var flash: String?
     @State private var pulse = false
     /// Sentence starts for the paragraph being spoken, worked out once per paragraph.
@@ -58,7 +57,6 @@ struct NightGlassView: View {
 
     private func hold() {
         answerDrift()
-        withAnimation { showsControls.toggle() }
     }
 
     private var doneButton: some View {
@@ -73,6 +71,10 @@ struct NightGlassView: View {
     private var foreground: some View {
         VStack(spacing: 28) {
             HStack {
+                Button("Bookmark") { save() }
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(minHeight: 44)
                 Spacer()
                 doneButton
             }
@@ -81,8 +83,8 @@ struct NightGlassView: View {
             ticks
             Spacer()
             flashLabel
-            if showsControls { controls.transition(.move(edge: .bottom).combined(with: .opacity)) }
-            if showsHints && !showsControls { hints }
+            controls
+            if showsHints { hints }
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 20)
@@ -103,7 +105,7 @@ struct NightGlassView: View {
     }
 
     private var hints: some View {
-        Text("Tap to pause. Slide right or left for the next or last sentence. Slide up or down for speed. Two fingers to save. Hold for controls.")
+        Text("Tap the screen to pause. The buttons skip ahead or back, and Bookmark keeps this place.")
             .font(.footnote)
             .foregroundStyle(.white.opacity(0.85))
             .multilineTextAlignment(.center)
@@ -146,7 +148,7 @@ struct NightGlassView: View {
     private func accessible<V: View>(_ view: V) -> some View {
         view
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Night Glass")
+        .accessibilityLabel("Bedtime screen")
         .accessibilityValue(spokenValue)
         .accessibilityHint("Swipe up or down to move by sentence.")
         .accessibilityAction { tap() }
@@ -154,10 +156,10 @@ struct NightGlassView: View {
         .accessibilityAction(.escape) { answerDrift(); dismiss() }
         .accessibilityAdjustableAction(adjust)
         .accessibilityAction(named: playing ? "Pause" : "Play") { tap() }
-        .accessibilityAction(named: "Save this moment") { save() }
+        .accessibilityAction(named: "Bookmark this moment") { save() }
         .accessibilityAction(named: "Faster") { nudgeSpeed(1) }
         .accessibilityAction(named: "Slower") { nudgeSpeed(-1) }
-        .accessibilityAction(named: "Close Night Glass") { dismiss() }
+        .accessibilityAction(named: "Close bedtime screen") { dismiss() }
     }
 
     // MARK: Pieces
@@ -253,8 +255,8 @@ struct NightGlassView: View {
         let text = library.passage(bookID: bookID, at: here) ?? ""
         library.addNote(ReadingNote(kind: .moment, position: here, text: text), to: bookID)
         Haptics.success()
-        show("Saved to notes")
-        UIAccessibility.post(notification: .announcement, argument: "Saved to notes")
+        show("Bookmarked")
+        UIAccessibility.post(notification: .announcement, argument: "Bookmarked")
     }
 
     private func slide(_ steps: Int, _ vertical: Bool) {

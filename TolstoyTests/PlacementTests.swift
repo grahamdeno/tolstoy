@@ -9,6 +9,21 @@ final class PlacementTests: XCTestCase {
     private var order: [UUID] { [new1, new2, a, b, done, c, d] }
     private var shown: Set<UUID> { [new1, new2, a, b, c, d] }
 
+    func testAShortReadingOrderDoesNotAskWhereABookGoes() {
+        XCTAssertFalse(PlacementAsk.shouldAsk(existingUnfinished: 0))
+        XCTAssertFalse(PlacementAsk.shouldAsk(existingUnfinished: 2))
+        XCTAssertTrue(PlacementAsk.shouldAsk(existingUnfinished: PlacementAsk.askAfterExistingBooks))
+    }
+
+    func testAScannedPDFNeedsClaudeOnlyWhenThePhoneHasNotFinishedIt() {
+        XCTAssertFalse(ScannedBooks.needsClaude(isAudio: true, isEPUB: false, isPaperOnly: false, fullyConverted: false, hardPages: false))
+        XCTAssertFalse(ScannedBooks.needsClaude(isAudio: false, isEPUB: true, isPaperOnly: false, fullyConverted: false, hardPages: false))
+        XCTAssertFalse(ScannedBooks.needsClaude(isAudio: false, isEPUB: false, isPaperOnly: true, fullyConverted: false, hardPages: false))
+        XCTAssertTrue(ScannedBooks.needsClaude(isAudio: false, isEPUB: false, isPaperOnly: false, fullyConverted: false, hardPages: false))
+        XCTAssertFalse(ScannedBooks.needsClaude(isAudio: false, isEPUB: false, isPaperOnly: false, fullyConverted: true, hardPages: false))
+        XCTAssertTrue(ScannedBooks.needsClaude(isAudio: false, isEPUB: false, isPaperOnly: false, fullyConverted: true, hardPages: true))
+    }
+
     func testReadNextPutsTheBatchAtTheTopInItsOwnOrder() {
         XCTAssertEqual(WantList.placing([new1, new2], at: .next, in: order, shown: shown), [new1, new2, a, b, done, c, d])
     }

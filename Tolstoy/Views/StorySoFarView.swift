@@ -82,7 +82,7 @@ struct StorySoFarCard: View {
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                Text("Sends only the pages up to your place to Anthropic, never later ones.")
+                Text("Sends only the pages up to your place to Claude, never later ones.")
                     .font(.footnote)
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)

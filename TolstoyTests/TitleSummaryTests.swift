@@ -60,6 +60,6 @@ final class TitleSummaryTests: XCTestCase {
         let pace = TitleSummary.pace(secondsLeft: 3 * 1800, sittings: sittings, now: now)
         XCTAssertEqual(pace?.sittings, 3)
         XCTAssertNotNil(pace?.by)
-        XCTAssertTrue(TitleSummary.paceLine(pace!, now: now).hasPrefix("at your pace, about 3 sittings, done "))
+        XCTAssertTrue(TitleSummary.paceLine(pace!, now: now).hasPrefix("at your pace, about 3 reading sessions, done "))
     }
 }

@@ -60,7 +60,7 @@ struct ClaudeSetupView: View {
                 .font(.title2.weight(.bold))
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text("Scanned pages are turned into text by Claude, made by Anthropic. Tolstoy uses your own Claude key, so you pay Anthropic directly for what you use. Tolstoy adds nothing and has no account of its own.")
+            Text("Scanned pages can be turned into text by Claude. Tolstoy uses your own Claude account, so you pay Claude's maker directly for what you use. Tolstoy adds nothing and has no account of its own.")
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Text("You don't need a key to read or listen, or for EPUB books, which already have their text.")
@@ -70,7 +70,7 @@ struct ClaudeSetupView: View {
             VStack(alignment: .leading, spacing: 12) {
                 stepRow(1, "Sign up at console.anthropic.com.")
                 stepRow(2, "Add credit under Billing. A few dollars converts several books.")
-                stepRow(3, "Under API Keys, create a key, copy it, and paste it below.")
+                stepRow(3, "Create a key there (the site calls it an API key), copy it, and paste it below.")
             }
             Link(destination: URL(string: "https://console.anthropic.com/settings/keys")!) {
                 Label("Open the Claude Console", systemImage: "arrow.up.right.square")
@@ -110,7 +110,7 @@ struct ClaudeSetupView: View {
             }
             .buttonStyle(.tolstoyPrimary)
             .disabled(keyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Text("The key is kept in this iPhone's Keychain and sent only to Anthropic.")
+            Text("The key is kept on this iPhone and sent only to Claude.")
                 .font(.footnote)
                 .foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -157,11 +157,11 @@ struct ClaudeSetupView: View {
 
     private var permissionPage: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Send to Anthropic?")
+            Text("Allow Claude?")
                 .font(.title2.weight(.bold))
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text("To turn pages into text, Tolstoy sends images of them to Anthropic, the company that makes Claude, using your key. Other Claude features send only what each one needs, and only when you use it.")
+            Text("To turn pages into text, Tolstoy sends pictures of them to Claude, using your account. Claude is made by Anthropic. Other Claude features send only what each one needs, and only when you use it.")
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             DisclosureGroup(isExpanded: $showsList) {
@@ -185,7 +185,7 @@ struct ClaudeSetupView: View {
                     .foregroundStyle(Theme.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("Anthropic uses it to answer. Your books, notes, listening and reading stay on this iPhone. You can turn this off at any time in Settings.")
+            Text("Claude uses it to answer. Your books, notes, listening and reading stay on this iPhone. You can turn this off at any time in Settings.")
                 .foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button {

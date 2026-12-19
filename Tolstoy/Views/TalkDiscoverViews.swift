@@ -36,7 +36,7 @@ struct TalkView: View {
     var preselect: UUID? = nil
     /// Talk's subject picker (0.51.0): a book with its author, Jung or a shadow study; the library; or your notes.
     enum About: String, CaseIterable { case book = "A book", library = "Your library", notes = "Your notes" }
-    enum With: String, CaseIterable { case author = "The author", jung = "Jung", study = "Shadow study" }
+    enum With: String, CaseIterable { case author = "The author", jung = "Jung", study = "Chapters" }
     @State private var about: About = .book
     @State private var with: With = .author
     @State private var picked: UUID?
@@ -100,7 +100,7 @@ struct TalkView: View {
             switch with {
             case .author: return "Ask about \(title)"
             case .jung: return "Ask Jung about \(title)"
-            case .study: return "Shadow study of \(title)"
+            case .study: return "Guess the chapters of \(title)"
             }
         case .library: return "Talk about your library"
         case .notes: return "Talk about your notes"

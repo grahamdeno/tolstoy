@@ -24,7 +24,6 @@ struct BookPageView: View {
     @State private var findingEdition = false
     @State private var goBack: Sitting?
     @State private var chatOpen: ChatOpening?
-    @State private var showShadowStudy = false
     @State private var showContents = false
     @State private var moreSheet: PlayerSheet?
     @State private var confirmReconvert = false
@@ -163,7 +162,6 @@ struct BookPageView: View {
             ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote,
                      initialPersona: opening.persona).claudeAccessGate()
         }
-        .sheet(isPresented: $showShadowStudy) { ShadowStudyEntry(bookID: bookID).bookSheetStyle(bookID: bookID).claudeAccessGate() }
         .sheet(isPresented: $showContents) { ContentsSheet(bookID: bookID).bookSheetStyle(bookID: bookID).claudeAccessGate() }
         .sheet(isPresented: $notesOpen) { NotesView(bookID: bookID) }
         .sheet(item: $moreSheet) { which in which.view(bookID: bookID) }
@@ -285,14 +283,12 @@ struct BookPageView: View {
             out.append(Action(id: "read", title: "Read", symbol: "book") { readAlong = true })
         }
         if let paper = s.paperID {
-            out.append(Action(id: "print", title: "Paper", symbol: "book.closed") { printTarget = PlayerTarget(id: paper) })
+            out.append(Action(id: "print", title: "On paper", symbol: "book.closed") { printTarget = PlayerTarget(id: paper) })
         }
         if hasText {
             out.append(Action(id: "ask", title: "Talk", symbol: "bubble.left") {
                 chatOpen = ChatOpening(position: position, quote: nil, persona: .author)
             })
-        } else if library.kind(of: book) == .book {
-            out.append(Action(id: "ask", title: "Talk", symbol: "bubble.left") { showShadowStudy = true })
         }
         out.append(Action(id: "note", title: "Notes", symbol: "pencil") { notesOpen = true })
         return Array(out.prefix(4))
@@ -597,7 +593,6 @@ struct BookPageView: View {
         let sections = library.sections(for: bookID)
         let now = BookSections.index(of: position.page, in: sections) ?? 0
         let hasText = s.textID == bookID && book.convertedCount > 0
-        let isBook = library.kind(of: book) == .book
         return VStack(alignment: .leading, spacing: 8) {
             sectionTitle("In this book")
             if hasText, !isFinishedStage(s) {
@@ -607,11 +602,6 @@ struct BookPageView: View {
                 if hasText {
                     rowButton("Talks", detail: talksLine()) {
                         chatOpen = ChatOpening(position: position, quote: nil, persona: .author)
-                    }
-                }
-                if isBook {
-                    rowButton("Shadow study", detail: library.shadowStudy(for: bookID) != nil ? "continue" : "guess what each chapter holds") {
-                        showShadowStudy = true
                     }
                 }
                 if !sections.isEmpty {
@@ -686,7 +676,7 @@ struct BookPageView: View {
                         goBack = sitting
                     }
                     .frame(height: 120)
-                    Text("Touch and hold, then drag across to find a sitting; let go to go back there.")
+                    Text("Touch and hold, then drag across to find a reading session; let go to go back there.")
                         .font(.footnote).foregroundStyle(Theme.secondary)
                 }
             }

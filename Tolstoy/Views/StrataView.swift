@@ -89,7 +89,7 @@ struct StrataView: View {
         .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
             .stroke(Theme.ink.opacity(bare ? 0 : 0.35), lineWidth: 1))
         .accessibilityElement()
-        .accessibilityLabel("Your sittings with this book")
+        .accessibilityLabel("Your reading sessions with this book")
         .accessibilityValue(SittingLog.summary(sittings))
         .accessibilityActions {
             ForEach(sittings.filter { $0.duration >= 60 }.suffix(10).reversed()) { s in
