@@ -171,7 +171,7 @@ struct ChatView: View {
 
     private var note: String {
         let who = persona.displayName(authorName: authorName)
-        return "An imagined conversation: Claude plays \(who), drawing on the book. It isn't the real person. Each message sends part of the book to Claude on your API key."
+        return "An imagined conversation: Claude plays \(who), drawing on the book. It isn't the real person. Each message sends part of the book to Claude, using your Claude account."
     }
 
     @ViewBuilder

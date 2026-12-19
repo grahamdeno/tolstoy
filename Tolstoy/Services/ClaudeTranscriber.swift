@@ -44,8 +44,8 @@ enum TranscriptionModel: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .accurate: return "Most accurate (Sonnet)"
-        case .economical: return "Lower cost (Haiku)"
+        case .accurate: return "More careful"
+        case .economical: return "Quicker and cheaper"
         }
     }
 }
@@ -230,7 +230,7 @@ struct ClaudeTranscriber {
 
         var message: String {
             switch self {
-            case .works: return "Key works."
+            case .works: return "Your Claude key works."
             case .failed(let reason): return reason
             }
         }

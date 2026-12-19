@@ -19,7 +19,7 @@ struct LibraryChatView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Ask about your library: what to read in what order, what fits together, what doesn't fit, what's missing. Claude can propose a new reading order for you to apply.")
                                 .foregroundStyle(Theme.ink)
-                            Text("Sends each book's title, author, formats, shelf, place in your reading order and how far you are to Anthropic. Never book text, notes or conversations.")
+                            Text("Sends each book's title, author, formats, shelf, place in your reading order and how far you are to Claude. Never book text, notes or conversations.")
                                 .font(.footnote).foregroundStyle(Theme.secondary)
                         }
                         .fixedSize(horizontal: false, vertical: true)

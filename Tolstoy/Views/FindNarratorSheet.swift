@@ -78,7 +78,7 @@ struct FindNarratorSheet: View {
                 } header: {
                     Text("To buy")
                 } footer: {
-                    Text("Sends only the title, author and your current narrator to Anthropic, where Claude searches the web (about a cent). Stores open in Safari. A bought recording you add later is offered as a switch.")
+                    Text("Sends only the title, author and your current narrator to Claude, which searches the web (about a cent). Stores open in Safari. A bought recording you add later is offered as a switch.")
                 }
             }
             .scrollContentBackground(.hidden)

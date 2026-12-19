@@ -82,7 +82,7 @@ struct TitleSummary: Equatable {
     }
 
     static func paceLine(_ pace: Pace, now: Date = Date(), calendar: Calendar = .current) -> String {
-        let count = pace.sittings == 1 ? "about 1 sitting" : "about \(pace.sittings) sittings"
+        let count = pace.sittings == 1 ? "about 1 reading session" : "about \(pace.sittings) reading sessions"
         guard let by = pace.by else { return "at your pace, \(count)" }
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: by)).day ?? 0
         let when: String

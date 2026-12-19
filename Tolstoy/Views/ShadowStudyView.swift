@@ -53,7 +53,7 @@ struct ShadowStudyView: View {
                 .padding(20)
             }
             .background(SheetGround())
-            .navigationTitle("Shadow study")
+            .navigationTitle("Guess the chapters")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -93,7 +93,7 @@ struct ShadowStudyView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Text(study.status == .declined || error != nil
                  ? "Claude looks through the converted pages for the chapter titles."
-                 : "To start, Claude looks through the converted pages for the chapter titles. Each guess sends the book's text and your guess to Anthropic.")
+                 : "To start, Claude looks through the converted pages for the chapter titles. Each guess sends the book's text and your guess to Claude.")
                 .font(.footnote)
                 .foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)

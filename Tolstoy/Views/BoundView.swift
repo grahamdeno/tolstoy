@@ -161,7 +161,7 @@ struct BoundView: View {
         let total = sittings.reduce(0) { $0 + $1.duration }
         let marks = library.notes(for: bookID).filter { $0.kind == .moment }.count
         return HStack(alignment: .top) {
-            stat("\(sittings.count)", sittings.count == 1 ? "sitting" : "sittings")
+            stat("\(sittings.count)", sittings.count == 1 ? "reading session" : "reading sessions")
             stat(ListeningTime.short(total), "together")
             stat("\(marks)", marks == 1 ? "bookmark" : "bookmarks")
             if let part = SittingLog.mostlyPart(sittings) { stat(part, "mostly") }
@@ -225,7 +225,7 @@ struct BoundFace: View {
                         .font(.system(.title2, design: .serif).weight(.semibold))
                         .lineLimit(3)
                     if !sittings.isEmpty {
-                        Text("bound from \(sittings.count) \(sittings.count == 1 ? "sitting" : "sittings")")
+                        Text("bound from \(sittings.count) \(sittings.count == 1 ? "reading session" : "reading sessions")")
                             .font(.footnote.weight(.medium))
                     }
                     Spacer()

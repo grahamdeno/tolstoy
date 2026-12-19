@@ -23,6 +23,8 @@ struct RootTabs: View {
     @State private var addRequest = false
     /// 0.68.0 (audit D-17): First Page at launch for an empty library; its last step opens Add a book.
     @State private var firstPage = false
+    /// A file opened in Tolstoy from Files, Mail or another app.
+    @State private var incomingFile: URL?
 
     var body: some View {
         TabView(selection: $place) {
@@ -34,7 +36,7 @@ struct RootTabs: View {
                          openPlayer: { fullPlayer = .init(id: $0) }).claudeAccessGate()
             }
             Tab("Library", systemImage: "books.vertical", value: Place.library) {
-                LibraryView(opening: $opening, readerOpening: $readerOpening, addRequest: $addRequest)
+                LibraryView(opening: $opening, readerOpening: $readerOpening, addRequest: $addRequest, incomingFile: $incomingFile)
             }
             Tab("Notes", systemImage: "highlighter", value: Place.notes) {
                 AllNotesView().safeAreaInset(edge: .bottom) { miniPlayer }
@@ -123,7 +125,12 @@ struct RootTabs: View {
             if let id = WidgetSnapshot.bookID(from: url) {
                 place = .library
                 opening = id
+                return
             }
+            // A book shared or opened from Files, Mail or another app.
+            guard url.isFileURL else { return }
+            place = .library
+            incomingFile = url
         }
     }
 }
@@ -179,7 +186,7 @@ struct AllNotesView: View {
             let words = query.trimmingCharacters(in: .whitespaces)
             List {
                 if books.isEmpty {
-                    EmptyLine(text: "Highlights and saved moments from all your books gather here. Long-press a paragraph while reading and choose Highlight, or tap Save in the player.")
+                    EmptyLine(text: "Highlights and bookmarks from all your books gather here. Long-press a paragraph while reading and choose Highlight, or tap Bookmark while listening.")
                 } else if words.isEmpty {
                     Section {
                         NavigationLink { NotesChatView().claudeAccessGate() } label: {

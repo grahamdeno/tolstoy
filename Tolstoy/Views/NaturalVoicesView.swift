@@ -82,9 +82,9 @@ struct NaturalVoicesView: View {
                     }
                 }
             } header: {
-                Text("Kokoro (fast, small)")
+                Text("On this iPhone")
             } footer: {
-                Text("These voices run on your iPhone. The voice model comes from Hugging Face, downloaded once when you tap Download; no book text is ever sent. A test: the player still uses your Apple voice.")
+                Text("These voices run on your iPhone. The voice is downloaded once when you tap Download, and no book text is sent. The player keeps using your Apple voice until you pick one of these.")
             }
 
         }

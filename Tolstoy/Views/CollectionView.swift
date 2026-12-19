@@ -5,37 +5,13 @@ import UniformTypeIdentifiers
 /// Laid out like Hope's Studio: a tight adaptive grid of rounded tiles with small badges, and one + menu.
 struct CollectionView: View {
     let filter: LibraryFilter
+    /// Opens the same Add a book sheet as the Library, instead of the Files picker.
+    var addBook: () -> Void = {}
 
     @Environment(Library.self) private var library
-    @Environment(AppSettings.self) private var settings
-    @Environment(\.claudeAccess) private var claudeAccess
-
-    /// One question for the new scanned items, with pages and price. Asked only when a key is already saved;
-    /// otherwise each item's page offers to set one up. Skipped when there's an import problem to read first.
-    private func askToConvert(_ outcome: ImportRunner.Outcome) {
-        let ids = ImportRunner.needsConverting(outcome, library: library)
-        if !outcome.decisions.isEmpty {
-            dialogs.importDecisions = ImportDecisionList(items: outcome.decisions)
-            return
-        }
-        guard !ids.isEmpty, outcome.notice == nil else { return }
-        // Same as the Library's Add files (0.54.0): scans are read on the iPhone first when that's the setting.
-        if settings.readOnPhoneFirst {
-            for id in ids where !library.isEPUB(id) && library.pairedAudio(forText: id) == nil { onDevice.read(bookID: id) }
-            return
-        }
-        guard settings.hasAPIKey else { return }
-        claudeAccess(.convert(ids, now: false))
-    }
-    @Environment(ConversionQueue.self) private var conversion
-    @Environment(SpeechPlayer.self) private var player
-    @Environment(ShelfSuggestionQueue.self) private var shelfSuggestions
-    @Environment(OnDeviceQueue.self) private var onDevice
     @Environment(\.dismiss) private var dismiss
 
     @State private var dialogs = LibraryDialogState()
-    @Environment(FilePicker.self) private var filePicker
-    @State private var importNotice: ImportNotice?
     @State private var addingToShelf = false
     @State private var openedBookID: UUID?
 
@@ -46,25 +22,6 @@ struct CollectionView: View {
     private var shelfID: UUID? {
         if case .shelf(let id) = filter { return id }
         return nil
-    }
-
-    private func addBooks() {
-        filePicker.pick(ImportRunner.contentTypes, multiple: true) { result in
-            Task { @MainActor in
-                let outcome = await ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
-                for book in outcome.added {
-                    switch filter {
-                    case .shelf(let id): library.move(bookID: book.id, toShelf: id)
-                    case .kind(let kind): library.setKind(kind, for: book.id)
-                    case .all, .mostWanted, .finished, .readingNow: break
-                    }
-                }
-                if outcome.added.count == 1, outcome.decisions.isEmpty, let only = outcome.added.first { openedBookID = only.id }
-                shelfSuggestions.suggest(for: outcome.added.map(\.id))
-                importNotice = outcome.notice
-                askToConvert(outcome)
-            }
-        }
     }
 
     var body: some View {
@@ -100,7 +57,7 @@ struct CollectionView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Add files", systemImage: "doc.badge.plus") { addBooks() }
+                    Button("Add a book", systemImage: "doc.badge.plus") { addBook() }
                     if shelfID != nil {
                         Button("Add books to this shelf", systemImage: "books.vertical") { addingToShelf = true }
                         Divider()
@@ -117,7 +74,7 @@ struct CollectionView: View {
                 } label: {
                     Image(systemName: "plus")
                 }
-                .accessibilityLabel("Add")
+                .accessibilityLabel("Add a book")
             }
         }
         .sheet(isPresented: $addingToShelf) {
@@ -126,7 +83,6 @@ struct CollectionView: View {
         .navigationDestination(item: $openedBookID) { id in
             BookPageView(bookID: id)
         }
-        .importNoticeAlert($importNotice)
         .libraryDialogs($dialogs, onShelfDeleted: { dismiss() })
     }
 
@@ -147,7 +103,7 @@ struct CollectionView: View {
                     .buttonStyle(.tolstoyPrimary)
                     .frame(maxWidth: 280)
             } else {
-                Button("Add books") { addBooks() }
+                Button("Add a book") { addBook() }
                     .buttonStyle(.tolstoyPrimary)
                     .frame(maxWidth: 280)
             }
@@ -159,7 +115,7 @@ struct CollectionView: View {
 
     private var emptyMessage: String {
         switch filter {
-        case .all: return "Nothing here yet. Add a PDF, EPUB or audiobook with the Add button."
+        case .all: return "Nothing here yet. Tap Add a book."
         case .mostWanted: return "Books you haven't finished appear here, in the order you choose."
         case .kind(let kind): return "No \(kind.pluralTitle.lowercased()) yet. Anything you add here is filed as a \(kind.title.lowercased())."
         case .shelf: return "Nothing on this shelf yet."
@@ -517,6 +473,8 @@ enum ImportRunner {
         var notice: ImportNotice?
         /// New books that match one already in the library: a duplicate to compare, or an audiobook and ebook to pair.
         var decisions: [ImportDecision] = []
+        /// Folders of split audiobook pieces. The caller joins them; they are not opened as ordinary files.
+        var splitFolders: [URL] = []
     }
 
     /// PDFs, EPUBs and DRM-free audiobooks.
@@ -532,10 +490,23 @@ enum ImportRunner {
         case .success(let urls):
             var added: [Book] = []
             var failures: [LibraryView.ImportSummary.Failure] = []
+            var splitFolders: [URL] = []
             // Several audio files picked together may be one book in parts (an album of chapters).
             let audio = urls.filter(AudiobookReader.isAudio)
             let others = audio.count > 1 ? urls.filter { !AudiobookReader.isAudio($0) } : urls
             for url in others {
+                if SplitImport.pieceBase(url.lastPathComponent) != nil {
+                    failures.append(.init(fileName: url.lastPathComponent, reason: SplitImport.partFileMessage))
+                    continue
+                }
+                let scoped = url.startAccessingSecurityScopedResource()
+                let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+                let split = isFolder && SplitImport.hasSplitPieces(in: [url])
+                if scoped { url.stopAccessingSecurityScopedResource() }
+                if split {
+                    splitFolders.append(url)
+                    continue
+                }
                 do {
                     added.append(try await library.importFile(from: url))
                 } catch {
@@ -567,7 +538,7 @@ enum ImportRunner {
                     decisions.append(.duplicate(new: book.id, existing: match.existing, identical: false))
                 }
             }
-            return Outcome(added: added, notice: notice, decisions: decisions)
+            return Outcome(added: added, notice: notice, decisions: decisions, splitFolders: splitFolders)
         case .failure(let error):
             return Outcome(added: [], notice: ImportNotice(title: "Couldn't add that file", message: error.localizedDescription))
         }

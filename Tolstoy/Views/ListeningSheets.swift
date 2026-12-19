@@ -38,12 +38,12 @@ struct ListeningSheet: View {
                         .frame(minHeight: 44)
                     Toggle("Quiet check before it ends", isOn: $settings.driftCheck)
                         .frame(minHeight: 44)
-                    Toggle("Open Night Glass with the timer", isOn: $settings.nightGlassWithTimer)
+                    Toggle("Open the bedtime screen with the timer", isOn: $settings.nightGlassWithTimer)
                         .frame(minHeight: 44)
                 } header: {
                     Text("Sleep timer")
                 } footer: {
-                    Text("The timer counts only while the book is playing. Shaking works while listening, even with the screen locked. The quiet check plays a soft chime two minutes before the end: touch Night Glass, press play or pause, or shake (when shaking is on, the only way with the screen locked) to keep listening. Let it go and Tolstoy marks where you drifted off.")
+                    Text("The timer counts only while the book is playing. Shaking works while listening, even with the screen locked. A soft chime plays two minutes before the end: touch the bedtime screen, press play or pause, or shake (when shaking is on, the only way with the screen locked) to keep listening. Let it go and Tolstoy marks where you drifted off.")
                 }
                 }
                 if focus == .speed {
@@ -307,7 +307,7 @@ struct ContentsSheet: View {
                     .listStyle(.insetGrouped)
                     .onAppear { if let now { proxy.scrollTo(now, anchor: .center) } }
                 }
-                .navigationTitle("Contents")
+                .navigationTitle("Chapters")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }

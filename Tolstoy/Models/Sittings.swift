@@ -71,11 +71,11 @@ enum SittingLog {
 
     /// For VoiceOver: "34 sittings, mostly evenings".
     static func summary(_ sittings: [Sitting]) -> String {
-        guard !sittings.isEmpty else { return "No sittings yet" }
+        guard !sittings.isEmpty else { return "No reading sessions yet" }
         var time: [TimeOfDay: TimeInterval] = [:]
         for s in sittings { time[TimeOfDay(s.start), default: 0] += s.duration }
         let most = time.max { $0.value < $1.value }?.key ?? .evening
-        return "\(Plural.count(sittings.count, "sitting", "sittings")), mostly \(most == .night ? "late at night" : most.rawValue + "s")"
+        return "\(Plural.count(sittings.count, "reading session", "reading sessions")), mostly \(most == .night ? "late at night" : most.rawValue + "s")"
     }
 }
 

@@ -86,7 +86,7 @@ struct AddPaperBookSheet: View {
                     .pickerStyle(.segmented)
                 }
             }
-            .navigationTitle("Book on paper")
+            .navigationTitle("On paper")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -385,7 +385,7 @@ struct PrintSheet: View {
                     Section("Reading on paper") { PrintPanel(bookID: bookID) }
                 }
             }
-            .navigationTitle("Paper copy")
+            .navigationTitle("On paper")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { pagesText = library.printCopy(bookID)?.pages.map(String.init) ?? "" }
         }

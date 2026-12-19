@@ -21,7 +21,7 @@ struct GoogleVoicesView: View {
                     Label("Your Google key is saved on this iPhone", systemImage: "checkmark.seal").foregroundStyle(Theme.ink)
                     Button("Remove the key", role: .destructive) { Keychain.deleteGoogleKey(); hasKey = false }
                 } else {
-                    SecureField("Paste your Google Cloud API key", text: $keyText)
+                    SecureField("Paste the key from your Google account", text: $keyText)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                     Button("Save key") {
                         if Keychain.saveGoogleKey(keyText) { hasKey = true; keyText = "" }

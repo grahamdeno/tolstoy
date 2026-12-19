@@ -99,7 +99,7 @@ struct ShelfRow: View {
         switch filter {
         case .shelf: return "Nothing here yet. Open the shelf to add books."
         case .kind(let kind): return "No \(kind.pluralTitle.lowercased()) yet."
-        case .all: return "Nothing here yet. Add a PDF, EPUB or audiobook with the Add button."
+        case .all: return "Nothing here yet. Tap Add a book."
         case .mostWanted: return "Books you haven't finished appear here, in the order you choose."
         case .finished: return "Nothing finished yet."
         case .readingNow: return "Nothing in progress."

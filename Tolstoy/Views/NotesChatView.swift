@@ -25,7 +25,7 @@ struct NotesChatView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Ask about the passages you've highlighted and saved, and what you wrote on them.")
                                 .foregroundStyle(Theme.ink)
-                            Text("Sending a message sends your highlights, saved moments and your own words on them (newest first, up to about 20,000 characters) to Anthropic. They aren't kept here after you leave.")
+                            Text("Sending a message sends your highlights, bookmarks and your own words on them (newest first, up to about 20,000 characters) to Claude. They aren't kept here after you leave.")
                                 .font(.footnote).foregroundStyle(Theme.secondary)
                         }
                         .fixedSize(horizontal: false, vertical: true)

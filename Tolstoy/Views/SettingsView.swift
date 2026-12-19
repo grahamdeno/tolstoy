@@ -578,7 +578,7 @@ extension SettingsView {
                     NaturalVoicesView().roomForMiniPlayer()
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Natural voices (test)").foregroundStyle(Theme.ink)
+                        Text("Voices on this iPhone").foregroundStyle(Theme.ink)
                         Text("Hear voices that sound like a person, side by side").font(.subheadline).foregroundStyle(Theme.secondary)
                     }
                     .frame(minHeight: 44)
@@ -609,7 +609,7 @@ extension SettingsView {
                 Text("New scanned PDFs are read on your iPhone, free and private, so you can start straight away. Claude is offered on the book's page for old or hard-to-read pages. A PDF linked with an audiobook is read as the narrator gets there.")
             }
                 Section {
-                    Toggle("Send to Anthropic", isOn: Binding(
+                    Toggle("Allow Claude", isOn: Binding(
                         get: { settings.sendsToAnthropic },
                         set: { allow in
                             if allow {
@@ -625,17 +625,17 @@ extension SettingsView {
                     Text("Permission")
                 } footer: {
                     Text(settings.sendsToAnthropic
-                         ? "Claude features send what each needs to Anthropic, only when you use them. Turn this off to stop all of it; converting stops and nothing more is sent."
-                         : "Off: nothing is sent to Anthropic. You'll be asked again the next time you use a Claude feature.")
+                         ? "Claude features send what each one needs, only when you use them. Turn this off to stop all of it; converting stops and nothing more is sent."
+                         : "Off: nothing is sent to Claude. You'll be asked again the next time you use a Claude feature.")
                 }
                 Section {
                     if settings.hasAPIKey {
-                        Label("API key saved on this iPhone", systemImage: "checkmark.seal")
+                        Label("Your Claude key is saved on this iPhone", systemImage: "checkmark.seal")
                         Button {
                             testKey()
                         } label: {
                             HStack {
-                                Text("Test key")
+                                Text("Check the key")
                                 if keyCheck == .checking {
                                     Spacer()
                                     ProgressView()
@@ -648,9 +648,9 @@ extension SettingsView {
                             Label(result.message,
                                   systemImage: result == .works ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                                 .foregroundStyle(result == .works ? Theme.ink : Theme.warning)
-                                .accessibilityLabel(result == .works ? "Key works" : "Key test failed. \(result.message)")
+                                .accessibilityLabel(result == .works ? "Your Claude key works" : "The key didn't work. \(result.message)")
                         }
-                        Button("Remove key", role: .destructive) {
+                        Button("Remove the key", role: .destructive) {
                             Keychain.deleteAPIKey()
                             keyCheck = .idle
                             settings.refreshKeyState()
@@ -662,7 +662,7 @@ extension SettingsView {
                 } header: {
                     Text("Claude key")
                 } footer: {
-                    Text("Your own key, kept in this iPhone's Keychain. You pay Anthropic directly for what you use; Tolstoy adds nothing. Converting shows its price first; other Claude actions show theirs on the button, and talking with Claude costs a cent or two a message. Reading, listening and EPUB books never need it.")
+                    Text("Your own key, kept on this iPhone. You pay Claude's maker directly for what you use; Tolstoy adds nothing. Converting shows its price first; other Claude actions show theirs on the button, and talking with Claude costs a cent or two a message. Reading, listening and EPUB books never need it.")
                 }
                 Section {
                     Picker("Model", selection: $settings.model) {
@@ -673,7 +673,7 @@ extension SettingsView {
                 } header: {
                     Text("Converting pages")
                 } footer: {
-                    Text("Sonnet handles old type, columns and footnotes best. Haiku costs less and suits clean, modern scans.")
+                    Text("More careful is best for old type, columns and footnotes. Quicker and cheaper suits clear, modern pages.")
                 }
             Section {
                 Toggle("Suggest what's next when I finish a book", isOn: $settings.suggestOnFinish)
@@ -703,21 +703,21 @@ extension SettingsView {
 /// The privacy statement, as short points.
 enum PrivacyPoints {
     static let all = [
-        "Nothing goes to Anthropic until you allow it, and you can turn it off under Scanned books and Claude.",
-        "New scans are read on your iPhone first, free. Page images go to Anthropic only when Claude converts them.",
-        "Talking with an author or Carl Jung, or a shadow study, sends the book text and your messages to answer you.",
+        "Nothing goes to Claude until you allow it. Claude is made by Anthropic. You can turn it off under Scanned books and Claude.",
+        "New scans are read on your iPhone first, free. Pictures of pages go to Claude only when you ask it to read them.",
+        "Talking with an author or Carl Jung, or guessing chapters, sends the book text and your messages to answer you.",
         "Sorting shelves sends titles and short openings. Story so far sends only the pages you've reached. Finding chapters with Claude, if you ask, sends the first words of each page.",
         "Your reader profile, only when you ask, sends time totals and your books' titles and shelves, never their text or your notes.",
         "Finding a free edition sends only the words in the search box to Project Gutenberg and LibriVox.",
         "Finding a cover, when you ask, sends only the book's title and author to Open Library and Apple Books.",
         "Google voices: when a Cloud voice reads or prepares ahead (including in the background while charging), or you make an audiobook or play a sample, that text goes to Google's Text-to-Speech with your own key. The audio is kept on your iPhone. Nothing else is sent to Google.",
         "Books on paper: barcodes, page numbers and passages are read from your photos on your iPhone, and photos aren't kept. A scanned or typed ISBN is sent to Open Library (or, if it doesn't know it, Google Books and then Apple Books) to fill in the book's details and cover.",
-        "Talk about your notes, only when you send a message, sends your highlights and saved moments, with your own words on them, to Anthropic. Sharing a note sends it only where you choose.",
+        "Talk about your notes, only when you send a message, sends your highlights and bookmarks, with your own words on them, to Claude. Sharing a note sends it only where you choose.",
         "Check editions compares your copies on your iPhone, and sends the ISBNs of your paper copies and their linked ebooks to Open Library to see if they're the same edition.",
         "Free books keep downloading in the background from Project Gutenberg and the Internet Archive. Finding a free recording for a book searches its title straight away.",
-        "What to read next, when you ask, sends your reading summary, up to 30 titles from your imported Audible history, and your recent conversations and shadow studies, both sides, with any book passages quoted in them.",
-        "Talk about your library, when you send a message, sends each book's title, author, formats, shelf, place in your reading order and progress to Anthropic. Never book text, notes or conversations.",
-        "Find a cheap copy, when you tap Search, sends the title, author and what you're looking for to Anthropic; Claude then searches the web for them.",
+        "What to read next, when you ask, sends your reading summary, up to 30 titles from your imported Audible history, and your recent conversations and chapter guesses, both sides, with any book passages quoted in them.",
+        "Talk about your library, when you send a message, sends each book's title, author, formats, shelf, place in your reading order and progress to Claude. Never book text, notes or conversations.",
+        "Find a cheap copy, when you tap Search, sends the title, author and what you're looking for to Claude, which then searches the web for them.",
         "Natural voices download their voice model from Hugging Face once, when you tap Download, and then run on your iPhone.",
         "Following a narrator on the page, mood colours, Echoes and Undertone all work on your iPhone.",
         "Your books, text, highlights, listening and reading time stay on this iPhone (and in your iPhone's own backup if iCloud Backup is on). Backups go only to the folder you choose.",

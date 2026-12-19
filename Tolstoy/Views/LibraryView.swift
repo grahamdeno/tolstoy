@@ -8,35 +8,41 @@ struct LibraryView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.claudeAccess) private var claudeAccess
 
-    /// One question for the new scanned items, with pages and price. Asked only when a key is already saved;
-    /// otherwise each item's page offers to set one up. Skipped when there's an import problem to read first.
-    /// Folders, and any file: pieces end in ".part00", which no file type names.
-    private func addFromBackup() {
-        filePicker.pick([.folder, .item], multiple: true) { result in
-            guard case .success(let urls) = result, !urls.isEmpty else { return }
-            PlacementAsk.shared.begin(library)
-            SplitImporter.shared.run(urls, library: library)
-            addingFromBackup = true
-        }
+    /// Joins a folder of split audiobook pieces and adds the books. The folder is only read.
+    private func addFromBackup(urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        PlacementAsk.shared.begin(library)
+        SplitImporter.shared.run(urls, library: library)
+        addingFromBackup = true
     }
 
     private func addBooks() {
         filePicker.pick(ImportRunner.contentTypes, multiple: true) { result in
-            Task { @MainActor in
-                    let outcome = await ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
-                    shelfSuggestions.suggest(for: outcome.added.map(\.id))
-                    // 0.67.0: where the new books go in the reading order, asked once for the batch.
-                    PlacementAsk.shared.ask(outcome.added.map(\.id), library: library, settings: settings)
-                    // One item opens straight away; several stay on the library so you can see them all.
-                    if outcome.added.count == 1, outcome.decisions.isEmpty, let only = outcome.added.first { path.append(.book(only.id)) }
-                    importNotice = outcome.notice
-                    askToConvert(outcome)
-                }
+            Task { @MainActor in await importPicked(result) }
         }
+    }
+
+    private func importPicked(_ result: Result<[URL], Error>) async {
+        let outcome = await ImportRunner.run(result, library: library, conversion: conversion, settings: settings)
+        shelfSuggestions.suggest(for: outcome.added.map(\.id))
+        // Where the new books go, asked once for the batch, and skipped while the reading order is still short.
+        PlacementAsk.shared.ask(outcome.added.map(\.id), library: library, settings: settings)
+        if !outcome.splitFolders.isEmpty {
+            PlacementAsk.shared.begin(library)
+            SplitImporter.shared.run(outcome.splitFolders, library: library)
+            addingFromBackup = true
+        }
+        // One item opens straight away; several stay on the library so you can see them all.
+        if outcome.added.count == 1, outcome.decisions.isEmpty, outcome.splitFolders.isEmpty, let only = outcome.added.first {
+            path.append(.book(only.id))
+        }
+        importNotice = outcome.notice
+        askToConvert(outcome)
     }
 
     private func askToConvert(_ outcome: ImportRunner.Outcome) {
         let ids = ImportRunner.needsConverting(outcome, library: library)
+        if outcome.decisions.isEmpty, outcome.notice == nil { explainScannedBooks(ids) }
         if !outcome.decisions.isEmpty {
             dialogs.importDecisions = ImportDecisionList(items: outcome.decisions)
             return
@@ -50,6 +56,29 @@ struct LibraryView: View {
         }
         guard settings.hasAPIKey else { return }
         claudeAccess(.convert(ids, now: false))
+    }
+
+    /// Once, the first time a scanned PDF is actually added. First launch never mentions scanning.
+    private func explainScannedBooks(_ ids: [UUID]) {
+        guard !settings.hasShownTip("scannedPages") else { return }
+        let scanned = ids.contains { id in
+            guard let book = library.book(id: id) else { return false }
+            return ScannedBooks.needsClaude(isAudio: library.isAudio(id), isEPUB: library.isEPUB(id),
+                                             isPaperOnly: library.isPaperOnly(id), fullyConverted: book.isFullyConverted,
+                                             hardPages: false)
+        }
+        guard scanned else { return }
+        settings.markTipShown("scannedPages")
+        showingScannedNote = true
+    }
+
+    private var showsKeyBanner: Bool {
+        guard !settings.hasAPIKey else { return false }
+        return library.books.contains { book in
+            ScannedBooks.needsClaude(isAudio: library.isAudio(book.id), isEPUB: library.isEPUB(book.id),
+                                      isPaperOnly: library.isPaperOnly(book.id), fullyConverted: book.isFullyConverted,
+                                      hardPages: !library.onPhone(for: book.id).unsure.isEmpty)
+        }
     }
     @Environment(ConversionQueue.self) private var conversion
     @Environment(SpeechPlayer.self) private var player
@@ -83,8 +112,6 @@ struct LibraryView: View {
     /// (not a separate flag) means the sheet always gets the list just made, never an older empty one.
     @State private var coverQueue: CoverQueue?
     @State private var checkingCovers = false
-    /// The open pill at the top of the Library, if any.
-    @State private var openPill: LibraryActionBar.Pill?
     struct CoverQueue: Identifiable { let id = UUID(); let bookIDs: [UUID] }
     /// A book to open, from a widget link handled by the tabs.
     @Binding var opening: UUID?
@@ -92,6 +119,10 @@ struct LibraryView: View {
     @Binding var readerOpening: UUID?
     /// 0.67.0: Add a book asked for from Home's +.
     @Binding var addRequest: Bool
+    /// A file shared or opened in Tolstoy from Files, Mail or another app.
+    @Binding var incomingFile: URL?
+    @State private var showingScannedNote = false
+    @State private var showingJobs = false
     @State private var dialogs = LibraryDialogState()
     @State private var path: [LibraryRoute] = []
 
@@ -115,13 +146,16 @@ struct LibraryView: View {
                 switch route {
                 case .book(let id): BookPageView(bookID: id).navigationTransition(.zoom(sourceID: id, in: coverZoom))
                 case .collection(.mostWanted): WantListView()
-                case .collection(let filter): CollectionView(filter: filter)
+                case .collection(let filter): CollectionView(filter: filter, addBook: {
+                    path = []
+                    addingBook = true
+                })
                 case .reader(let id): BookView(bookID: id, onDeleted: { path = [] })
                 }
             }
             .safeAreaInset(edge: .bottom) {
                 // The book that's loaded stays one tap away on the home screen (not while searching).
-                // On every tab, so the full player (timer, speed, Night Glass) is one tap away.
+                // On every tab, so the full player is one tap away.
                 if path.isEmpty, query.isEmpty, let id = player.bookID, let book = library.book(id: id) {
                     MiniPlayer(book: book, openPlayer: { homePlayer = .init(id: id) }, talk: {}, canTalk: false)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -134,7 +168,6 @@ struct LibraryView: View {
                 PlayerView(bookID: target.id, onReadAlong: { path = [.reader(library.pairedText(forAudio: target.id) ?? target.id)] },
                            onDeleted: { homePlayer = nil }).claudeAccessGate()
             }
-            .onChange(of: path) { _, _ in openPill = nil }
             .onChange(of: readerOpening, initial: true) { _, id in
                 if let id, library.book(id: id) != nil { path = [.book(id), .reader(id)] }
                 readerOpening = nil
@@ -151,31 +184,45 @@ struct LibraryView: View {
                 if let id, library.book(id: id) != nil { path = [.book(id)] }
                 opening = nil
             }
+            .onChange(of: incomingFile, initial: true) { _, url in
+                guard let url else { return }
+                incomingFile = nil
+                path = []
+                Task { await importPicked(.success([url])) }
+            }
             .sheet(isPresented: $findingFree) { FindEditionSheet(bookID: nil) }
-            .confirmationDialog("Check shelves and duplicates", isPresented: $askTidy, titleVisibility: .visible) {
-                Button("Find duplicate copies") {
-                    let found = library.findDuplicates()
-                    if found.isEmpty { noDuplicates = true } else { dialogs.importDecisions = ImportDecisionList(items: found, scan: true) }
-                }
-                Button("Re-sort every book with Claude") {
+            .confirmationDialog("Re-sort every book?", isPresented: $askTidy, titleVisibility: .visible) {
+                Button("Re-sort") {
                     claudeAccess(.use(.sortShelves) { shelfSuggestions.suggest(includeDeclined: true, resort: true) })
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Finding duplicates happens on your iPhone. Re-sorting sends the titles and short openings of up to 200 books to Anthropic (a few cents), and suggests only moves; you accept or decline each shelf.")
+                Text("Sends the titles and short openings of up to 200 books to Claude (a few cents), and suggests only moves. You accept or decline each shelf.")
             }
             .alert("No duplicates found", isPresented: $noDuplicates) { Button("OK", role: .cancel) {} }
             .sheet(item: $coverQueue) { CoverPickerSheet(bookIDs: $0.bookIDs) }
             .sheet(isPresented: $addingPaper, onDismiss: placeNew) { AddPaperBookSheet() }
             .fullScreenCover(isPresented: $scanningBooks, onDismiss: placeNew) { BatchScanView() }
             .sheet(isPresented: $addingBook, onDismiss: runAddChoice) { AddBookSheet(choice: $addChoice) }
+            .sheet(isPresented: $showingScannedNote) { ScannedPagesNote() }
+            .sheet(isPresented: $showingJobs) {
+                NavigationStack {
+                    ScrollView { JobsPanel().padding(16) }
+                        .background(Theme.ground)
+                        .navigationTitle("In progress")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingJobs = false } } }
+                }
+                .presentationDetents([.medium, .large])
+            }
             .sheet(isPresented: $addingFromFolder, onDismiss: placeNew) { AddFromFolderSheet() }
             .sheet(item: $bookList) { BookListSheet(file: $0) }
             .navigationDestination(isPresented: $goTalkLibrary) { LibraryChatView().claudeAccessGate() }
             .navigationDestination(isPresented: $goEditions) { EditionsView().claudeAccessGate() }
             .navigationDestination(isPresented: $goMissing) { MissingAudiobooksView().claudeAccessGate() }
             .toolbar {
-                if !library.books.isEmpty {
+                if Self.showsToolbarAdd(bookCount: library.shelfBooks.count) {
+                    ToolbarItem(placement: .topBarTrailing) { organizeMenu }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { addingBook = true } label: { Image(systemName: "plus") }
                             .accessibilityLabel("Add a book")
@@ -209,12 +256,20 @@ struct LibraryView: View {
         ScrollView {
             // 0.56.1: lazy, so only the shelves on screen are worked out when the tab opens.
             LazyVStack(alignment: .leading, spacing: 26) {
-                if Self.showsToolbarAdd(bookCount: library.shelfBooks.count) {
-                    LibraryActionBar(actions: barActions, readingNow: inProgress.filter { library.lastOpened[$0.id] != nil },
-                                     sorting: shelfSuggestions.isWorking, checkingCovers: checkingCovers, open: $openPill)
+                if JobsPanel.hasJobs(conversion: conversion, onDevice: onDevice) {
+                    let count = JobsPanel.activeCount(conversion: conversion, onDevice: onDevice)
+                    Button { showingJobs = true } label: {
+                        Label(count > 0 ? "In progress · \(count)" : "In progress", systemImage: "arrow.down.circle")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.ink)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 44)
+                            .overlay(Capsule().stroke(Theme.ink.opacity(0.3), lineWidth: 1.5))
+                    }
+                    .padding(.horizontal, 16)
                 }
-                // Home carries Keep going, what's in progress and what just finished (0.54.0); the Library is the books.
-                if !settings.hasAPIKey {
+                // The key is only offered when a scanned book in the library still needs it.
+                if showsKeyBanner {
                     Button {
                         claudeAccess(.use(.setup) {})
                     } label: {
@@ -313,44 +368,42 @@ struct LibraryView: View {
         Array(inProgress.drop { $0.id == continueBook?.id }.prefix(10))
     }
 
-    private var barActions: LibraryActionBar.Actions {
-        func closing(_ run: @escaping () -> Void) -> () -> Void {
-            { openPill = nil; run() }
-        }
-        return .init(
-            addFiles: closing { addBooks() },
-            addFromBackup: closing { addFromBackup() },
-            addPaper: closing {
-                // Several at a time with the live scanner; one at a time where it isn't available.
-                PlacementAsk.shared.begin(library)
-                Task { if await BatchScanView.canOpen() { scanningBooks = true } else { addingPaper = true } }
-            },
-            findFree: closing { findingFree = true },
-            sort: { claudeAccess(.use(.sortShelves) { shelfSuggestions.suggest(includeDeclined: true) }) },
-            tidy: closing {
+    private var organizeMenu: some View {
+        Menu {
+            Button("All books", systemImage: "books.vertical") { path.append(.collection(.all)) }
+            Button("New shelf", systemImage: "folder.badge.plus") { startNewShelf() }
+            if library.shelves.count > 1 {
+                Button("Reorder shelves", systemImage: "arrow.up.arrow.down") { dialogs.reorderingShelves = true }
+            }
+            Divider()
+            Button(shelfSuggestions.isWorking ? "Sorting…" : "Sort onto shelves", systemImage: "sparkles") {
+                claudeAccess(.use(.sortShelves) { shelfSuggestions.suggest(includeDeclined: true) })
+            }
+            .disabled(shelfSuggestions.isWorking)
+            Button("Find duplicates", systemImage: "square.on.square") {
                 let found = library.findDuplicates()
                 if found.isEmpty { noDuplicates = true } else { dialogs.importDecisions = ImportDecisionList(items: found, scan: true) }
-            },
-            resortAll: { claudeAccess(.use(.sortShelves) { shelfSuggestions.suggest(includeDeclined: true, resort: true) }) },
-            findCovers: {
-                // Taken once, so keeping one skips none.
+            }
+            Button("Re-sort every book", systemImage: "arrow.triangle.2.circlepath") { askTidy = true }
+            Button(checkingCovers ? "Checking covers…" : "Find missing covers", systemImage: "photo.on.rectangle") {
                 checkingCovers = true
                 Task {
                     coverQueue = CoverQueue(bookIDs: await library.findBooksLackingCovers())
                     checkingCovers = false
-                    openPill = nil
                 }
-            },
-            tidyTitles: closing { tidying = true },
-            newShelf: closing { startNewShelf() },
-            reorderShelves: closing { dialogs.reorderingShelves = true },
-            talkLibrary: closing { goTalkLibrary = true },
-            checkEditions: closing { goEditions = true },
-            missingAudiobooks: closing { goMissing = true },
-            exportList: closing {
+            }
+            .disabled(checkingCovers)
+            Button("Tidy titles", systemImage: "character.cursor.ibeam") { tidying = true }
+            Button("Check editions", systemImage: "checkmark.seal") { goEditions = true }
+            Button("Audiobooks to link", systemImage: "headphones") { goMissing = true }
+            Button("Talk about your library", systemImage: "bubble.left.and.text.bubble.right") { goTalkLibrary = true }
+            Button("Export book list", systemImage: "list.bullet.rectangle") {
                 Task { bookList = BookListFile(text: await library.bookListText()) }
             }
-        )
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("Organize")
     }
 
     /// Runs the Add a book choice once its sheet has closed.
@@ -359,18 +412,21 @@ struct LibraryView: View {
         addChoice = nil
         switch choice {
         case .files: addBooks()
-        case .backup: addFromBackup()
         case .free: findingFree = true
         case .paper:
             PlacementAsk.shared.begin(library)
             Task { if await BatchScanView.canOpen() { scanningBooks = true } else { addingPaper = true } }
         case .folder:
-            if AudioStorage.shared.hasFolder {
-                PlacementAsk.shared.begin(library)
-                addingFromFolder = true
-            } else {
-                filePicker.pickOne([.folder]) { result in
-                    guard case .success(let url) = result else { return }
+            filePicker.pickOne([.folder]) { result in
+                guard case .success(let url) = result else { return }
+                Task { @MainActor in
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    let pieces = SplitImport.hasSplitPieces(in: [url])
+                    if scoped { url.stopAccessingSecurityScopedResource() }
+                    if pieces {
+                        addFromBackup(urls: [url])
+                        return
+                    }
                     if let problem = AudioStorage.shared.chooseFolder(url), !AudioStorage.shared.hasFolder {
                         importNotice = ImportNotice(title: "Couldn't use that folder", message: problem)
                         return
@@ -417,18 +473,15 @@ struct LibraryView: View {
                 .font(.system(.title2, design: .serif))
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
-            Text("Add a scanned PDF, an EPUB or an audiobook. Read it, or listen while you do other things.")
+            Text("Listen to audiobooks you own, and read books you have as files.")
                 .font(.body)
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Add a book") { addBooks() }
+            Button("Add a book") { addingBook = true }
                 .buttonStyle(.tolstoyPrimary)
                 .frame(maxWidth: 280)
                 .padding(.top, 4)
-            Button("Find a free book") { findingFree = true }
-                .buttonStyle(.tolstoySecondary)
-                .frame(maxWidth: 280)
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -441,7 +494,7 @@ struct LibraryView: View {
                 .foregroundStyle(Theme.accent)
                 .frame(width: 44, height: 44)
                 .accessibilityHidden(true)
-            Text("Add your Claude key to convert scanned pages")
+            Text("Add your Claude key to finish scanned pages this iPhone couldn't read")
                 .font(.body)
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.leading)
@@ -459,7 +512,7 @@ struct LibraryView: View {
 }
 
 /// A small shelf, drawn so the empty library echoes the app icon.
-private struct LibraryMark: View {
+struct LibraryMark: View {
     var body: some View {
         Canvas { context, size in
             // Midnight and amber: the shelf in navy, the spines from the cover cloths.

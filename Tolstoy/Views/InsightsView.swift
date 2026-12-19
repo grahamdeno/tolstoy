@@ -222,7 +222,7 @@ private struct RiverCard: View {
         InsightCard(title: "Book river", caption: "Each stream is a book. Its width is your time with it that week.",
                     summary: "Your most-read books over the last twelve weeks.") {
             if points.isEmpty {
-                NotEnough(text: "Appears after a few sittings.")
+                NotEnough(text: "Appears after a few reading sessions.")
             } else {
                 Chart(points) { p in
                     AreaMark(x: .value("Week", p.week, unit: .weekOfYear), y: .value("Minutes", p.minutes), stacking: .center)
@@ -444,10 +444,10 @@ private struct StallCard: View {
     var body: some View {
         let dots = rows.flatMap { r in r.stops.enumerated().map { Dot(title: r.title, at: $0.element, last: $0.offset == r.stops.count - 1) } }
         InsightCard(title: "Stall map",
-                    caption: "Books you haven't finished. Each dot is where a sitting ended; the last one is darker. The band marks where books you set aside a month or more ago most often stopped.",
-                    summary: band.map { "Books you set aside were most often about \(Int($0.lowerBound * 100))% of the way in." } ?? "Where your sittings end in unfinished books.") {
+                    caption: "Books you haven't finished. Each dot is where a reading session ended; the last one is darker. The band marks where books you set aside a month or more ago most often stopped.",
+                    summary: band.map { "Books you set aside were most often about \(Int($0.lowerBound * 100))% of the way in." } ?? "Where your reading sessions end in unfinished books.") {
             if rows.count < 2 {
-                NotEnough(text: "Appears once a few books have more than one sitting.")
+                NotEnough(text: "Appears once a few books have more than one reading session.")
             } else {
                 Chart {
                     if let band {

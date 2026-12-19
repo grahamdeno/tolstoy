@@ -596,43 +596,47 @@ struct PlayerView: View {
     // MARK: Pieces
 
     private func topBar(_ book: Book) -> some View {
-        HStack {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.down")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 44, height: 44)
-                    .glass(Circle())
+        HStack(alignment: .center, spacing: 4) {
+            topControl("chevron.down", "Close") { dismiss() }
+            Spacer(minLength: 0)
+            VStack(spacing: 0) {
+                AirPlayButton()
+                    .frame(width: 44, height: 36)
+                    .accessibilityLabel("Speaker")
+                Text("Speaker")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                    .accessibilityHidden(true)
             }
-            .foregroundStyle(Theme.ink)
-            .accessibilityLabel("Close player")
-            Spacer()
-            Button { nightGlass = true } label: {
-                Image(systemName: "moon.stars")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 44, height: 44)
-                    .glass(Circle())
-            }
-            .foregroundStyle(Theme.ink)
-            .accessibilityLabel("Night Glass")
-            .accessibilityHint("A player with no buttons, for bed.")
-            AirPlayButton()
-                .frame(width: 44, height: 44)
-                .glass(Circle())
-                .accessibilityLabel("Play on another speaker")
+            .frame(minWidth: 64)
             Menu {
                 BookMoreItems(bookID: bookID, open: { sheet = $0 },
                               askReconvert: { confirmReconvert = true }, askDelete: { confirmDelete = true },
-                              ask: askAction)
+                              ask: askAction, bedtime: { nightGlass = true })
             } label: {
-                Image(systemName: "ellipsis")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 44, height: 44)
-                    .glass(Circle())
+                topLabel("ellipsis", "More")
             }
             .foregroundStyle(Theme.ink)
-            .accessibilityLabel("Book options")
         }
         .padding(.top, 8)
+    }
+
+    private func topControl(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { topLabel(symbol, title) }
+            .foregroundStyle(Theme.ink)
+    }
+
+    private func topLabel(_ symbol: String, _ title: String) -> some View {
+        VStack(spacing: 2) {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .frame(width: 44, height: 32)
+                .glass(Capsule())
+            Text(title)
+                .font(.caption2.weight(.semibold))
+                .lineLimit(1)
+        }
+        .frame(minWidth: 64, minHeight: 44)
     }
 
     private func scrubber(_ book: Book, here: ReadingPosition, layout: [(page: Int, count: Int)],
@@ -785,9 +789,8 @@ struct PlayerView: View {
         HStack(alignment: .top, spacing: 4) {
             bottomButton(title: "Speed", value: AppSettings.speedLabel(settings.speedMultiplier)) { sheet = .speed }
             bottomButton(title: timerTitle, systemImage: "moon.zzz", highlighted: player.sleepTimer != .off) { sheet = .timer }
-            bottomButton(title: "Contents", systemImage: "list.bullet") { sheet = .contents }
-            // 0.66.0: Clip shows what you're saving: the words around the place, to trim and keep.
-            bottomButton(title: "Clip", systemImage: "text.quote") {
+            bottomButton(title: "Chapters", systemImage: "list.bullet") { sheet = .contents }
+            bottomButton(title: "Bookmark", systemImage: "bookmark") {
                 resumeAfterClip = active && player.isPlaying
                 if resumeAfterClip { player.toggle(bookID: bookID) }
                 clipOpen = true

@@ -40,7 +40,7 @@ struct EditionAdviceSheet: View {
                     .disabled(asking)
                     .listRowBackground(Color.clear)
                 } footer: {
-                    Text("Sends only what's listed here to Anthropic: title, author, your copies' formats, ISBNs, publishers and translators, lengths and page and chapter counts. Never the book's text. Claude searches the web and lists the pages it used, so you can check each one.")
+                    Text("Sends only what's listed here to Claude: title, author, your copies' formats, ISBNs, publishers and translators, lengths and page and chapter counts. Never the book's text. Claude searches the web and lists the pages it used, so you can check each one.")
                 }
 
                 if let problem {

@@ -5,33 +5,36 @@ import SwiftUI
 /// file picker or the next sheet can open.
 struct AddBookSheet: View {
     enum Choice: String, Identifiable {
-        case files, folder, paper, free, backup
+        case files, folder, paper, free
         var id: String { rawValue }
     }
 
     @Binding var choice: Choice?
     @Environment(\.dismiss) private var dismiss
+    @State private var more = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Pick where it is. Tolstoy works out what kind of book it is.")
+                    Text("Where is the book?")
                         .font(.subheadline)
                         .foregroundStyle(Theme.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 4)
-                    row(.files, "From Files", "A PDF, EPUB or audiobook on this iPhone or in iCloud", "doc.badge.plus")
-                    row(.folder, "From your folder", "Audiobooks in iCloud Drive or Google Drive, added without downloading", "folder")
-                    row(.paper, "A paper copy", "Scan its barcode; the cover comes with it", "barcode.viewfinder")
-                    row(.free, "Free", "Classics from Project Gutenberg and LibriVox", "gift")
-                    Button { pick(.backup) } label: {
-                        Text("Backup folders with .part pieces")
-                            .font(.footnote.weight(.medium))
+                    row(.files, "An audiobook or a book file", "From Files on this iPhone", "doc.badge.plus")
+                    row(.folder, "A folder of books", "iCloud Drive, Google Drive, or a folder you choose", "folder")
+                    row(.free, "Free classics", "Project Gutenberg and LibriVox", "gift")
+                    DisclosureGroup(isExpanded: $more) {
+                        row(.paper, "On paper", "Scan the barcode of a book you own in print", "barcode.viewfinder")
+                            .padding(.top, 8)
+                    } label: {
+                        Text("More ways to add")
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.accent)
-                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
-                    .accessibilityHint("Audiobooks split into pieces, joined on this iPhone")
+                    .tint(Theme.accent)
                 }
                 .padding(16)
             }
@@ -84,6 +87,12 @@ struct AddBookSheet: View {
 @Observable @MainActor
 final class PlacementAsk {
     static let shared = PlacementAsk()
+    /// Ask once this many unfinished books were already in the library. Fewer than this, and the new book just opens.
+    nonisolated static let askAfterExistingBooks = 3
+
+    nonisolated static func shouldAsk(existingUnfinished: Int) -> Bool {
+        existingUnfinished >= askAfterExistingBooks
+    }
 
     struct Pending: Identifiable { let id = UUID(); let bookIDs: [UUID] }
     var pending: Pending?
@@ -108,6 +117,10 @@ final class PlacementAsk {
             fresh.removeAll { $0 == id }
         }
         guard !fresh.isEmpty else { return }
+        // The first few books already sit at the top. Asking where they go is an interrogation, so wait
+        // until the reading order is long enough to be a real choice.
+        let existing = library.books.filter { !fresh.contains($0.id) && !library.isFinished($0.id) }.count
+        guard Self.shouldAsk(existingUnfinished: existing) else { return }
         if let raw = settings.newBookPlacement, let placement = WantList.Placement(rawValue: raw) {
             library.place(fresh, at: placement)
             return

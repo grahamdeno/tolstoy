@@ -326,7 +326,7 @@ struct PairPickerView: View {
                 } else if choices.isEmpty {
                     Text(library.isAudio(bookID)
                          ? "No unlinked ebooks or PDFs in your library."
-                         : "No unlinked audiobooks in your library. Add one with the Add button in the Library.")
+                         : "No unlinked audiobooks in your library. Add one with Add a book.")
                         .foregroundStyle(Theme.secondary)
                 }
                 ForEach(choices) { other in

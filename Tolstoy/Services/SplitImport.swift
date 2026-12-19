@@ -27,6 +27,16 @@ enum SplitImport {
         return Int(fileName[range].dropFirst(".part".count))
     }
 
+    /// What to say when someone picks one piece of a split audiobook instead of the folder.
+    static let partFileMessage = "This is part of a split audiobook. Add the whole folder instead."
+
+    /// True when the picked items include audiobook pieces (a name like "Title.m4b.part00"), complete or not.
+    static func hasSplitPieces(in picked: [URL]) -> Bool {
+        if picked.contains(where: { pieceBase($0.lastPathComponent) != nil }) { return true }
+        let found = find(in: picked)
+        return found.books.contains(where: \.joined) || !found.problems.isEmpty
+    }
+
     /// "Title.m4b.part07" → "Title.m4b".
     static func pieceBase(_ fileName: String) -> String? {
         guard let range = fileName.range(of: #"\.part\d+$"#, options: .regularExpression) else { return nil }

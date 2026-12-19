@@ -317,7 +317,7 @@ private struct OnTheGoSection: View {
             } header: {
                 Text("Your books")
             } footer: {
-                Text("Each layer is a sitting. No streaks, no targets.")
+                Text("Each layer is a reading session. No streaks, no targets.")
             }
         }
     }
@@ -361,7 +361,7 @@ struct SuggestNextCard: View {
             }
             .buttonStyle(.tolstoyPrimary)
             .disabled(writing)
-            Text("Sends your reading summary and your recent conversations with authors and Jung and your shadow studies (both sides, with any passages quoted in them) to Anthropic.")
+            Text("Sends your reading summary and your recent conversations with authors and Jung and your chapter guesses (both sides, with any passages quoted in them) to Claude.")
                 .font(.footnote).foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -425,7 +425,7 @@ private struct ReaderProfileCard: View {
             }
             .buttonStyle(.tolstoySecondary)
             .disabled(writing)
-            Text("Sends your time totals, your busiest time, and the titles and shelves of your books to Anthropic. Never book text, notes or highlights, and never documents or audiobook titles. Under a cent.")
+            Text("Sends your time totals, your busiest time, and the titles and shelves of your books to Claude. Never book text, notes or highlights, and never documents or audiobook titles. Under a cent.")
                 .font(.footnote)
                 .foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
