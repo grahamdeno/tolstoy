@@ -62,6 +62,13 @@ struct BookPageView: View {
     @State private var authorName: String?
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    /// The copy Talk and the shadow study use (0.69.5): converted text first, then the audiobook, then this book.
+    private var talkID: UUID {
+        let s = summary()
+        if let text = s.textID, (library.book(id: text)?.convertedCount ?? 0) > 0 { return text }
+        return s.audioID ?? bookID
+    }
+
     private func summary() -> TitleSummary {
         let audio = isAudio ? bookID : narratorID
         let live: Double? = audio.flatMap { player.isActive(for: $0) ? player.audioSeconds : nil }
@@ -160,10 +167,10 @@ struct BookPageView: View {
         .sheet(isPresented: $findingEdition) { FindEditionSheet(bookID: bookID).bookSheetStyle(bookID: bookID) }
         .sheet(isPresented: $editingDetails) { EditDetailsSheet(bookID: bookID) }
         .sheet(item: $chatOpen) { opening in
-            ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote,
+            ChatView(bookID: talkID, position: opening.position, quotedPassage: opening.quote,
                      initialPersona: opening.persona).claudeAccessGate()
         }
-        .sheet(isPresented: $showShadowStudy) { ShadowStudyEntry(bookID: bookID).bookSheetStyle(bookID: bookID).claudeAccessGate() }
+        .sheet(isPresented: $showShadowStudy) { ShadowStudyEntry(bookID: talkID).bookSheetStyle(bookID: bookID).claudeAccessGate() }
         .sheet(isPresented: $showContents) { ContentsSheet(bookID: bookID).bookSheetStyle(bookID: bookID).claudeAccessGate() }
         .sheet(isPresented: $notesOpen) { NotesView(bookID: bookID) }
         .sheet(item: $moreSheet) { which in which.view(bookID: bookID) }
@@ -287,12 +294,14 @@ struct BookPageView: View {
         if let paper = s.paperID {
             out.append(Action(id: "print", title: "Paper", symbol: "book.closed") { printTarget = PlayerTarget(id: paper) })
         }
-        if hasText {
+        // 0.69.5 (Graham, 2026-12-19): Talk always opens the author chat. With no ebook it used to open the shadow
+        // study, and on a paper copy that dead-ended at "Convert the first pages". The chat runs on the copy with the
+        // most in it: the text, else the audiobook (its chapter names and place), else this one.
+        if hasText || library.kind(of: book) == .book {
             out.append(Action(id: "ask", title: "Talk", symbol: "bubble.left") {
-                chatOpen = ChatOpening(position: position, quote: nil, persona: .author)
+                chatOpen = ChatOpening(position: hasText ? position : (s.audioID.flatMap { library.book(id: $0)?.position } ?? position),
+                                       quote: nil, persona: .author)
             })
-        } else if library.kind(of: book) == .book {
-            out.append(Action(id: "ask", title: "Talk", symbol: "bubble.left") { showShadowStudy = true })
         }
         out.append(Action(id: "note", title: "Notes", symbol: "pencil") { notesOpen = true })
         return Array(out.prefix(4))
