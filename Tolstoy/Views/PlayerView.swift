@@ -422,6 +422,7 @@ struct PlayerView: View {
                         }
                         if audio == nil {
                             LiveSentence(bookID: bookID, here: here) {
+                                player.savePlaceNow()
                                 dismiss()
                                 onReadAlong?()
                             }

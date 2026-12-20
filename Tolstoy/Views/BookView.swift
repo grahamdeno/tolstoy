@@ -22,6 +22,8 @@ struct BookView: View {
     @State private var newTitle = ""
     @State private var viewing: FigureViewing?
     @State private var chatOpen: ChatOpening?
+    /// 0.69.6: paragraphs open for selecting exact words to copy or share.
+    @State private var selecting: TextSelection?
     @State private var showShadowStudy = false
     @State private var showPlayer = false
     @State private var readingSince: Date?
@@ -78,7 +80,19 @@ struct BookView: View {
             }
             .onAppear {
                 library.markOpened(bookID)
-                proxy.scrollTo(scrollTarget(book.position, book: book), anchor: .top)
+                // 0.69.6 (Graham, 2026-12-20): Read along from a playing book opens on the sentence being read, not
+                // the last saved place (which lags the voice and was sometimes the start). Scrolled again a moment
+                // later, once the lazily laid-out text exists that far down.
+                let live = player.isActive(for: bookID) && player.isPlaying
+                let start = live ? player.position : book.position
+                let anchor: UnitPoint = (live || narrating) ? .center : .top
+                proxy.scrollTo(scrollTarget(start, book: book), anchor: anchor)
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 350_000_000)
+                    let again = (player.isActive(for: bookID) && player.isPlaying) ? player.position
+                        : (library.book(id: bookID)?.position ?? start)
+                    proxy.scrollTo(scrollTarget(again, book: book), anchor: anchor)
+                }
             }
             // Reading by eye keeps your place (0.54.0): the top paragraph on screen, saved a moment after you stop.
             .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.6) { ids in
@@ -179,6 +193,7 @@ struct BookView: View {
             logReading()
             startReadingClock()
         }
+        .sheet(item: $selecting) { SelectTextSheet(selection: $0) }
         .sheet(item: $chatOpen) { opening in
             ChatView(bookID: bookID, position: opening.position, quotedPassage: opening.quote).claudeAccessGate()
         }
@@ -322,6 +337,13 @@ struct BookView: View {
                             listen: { player.play(bookID: bookID, from: here) },
                             listenFromWord: { offset in player.play(bookID: bookID, from: here, atCharacter: offset) },
                             ask: { chatOpen = ChatOpening(position: here, quote: chunk) },
+                            select: {
+                                // 0.69.6: this paragraph with two either side, so a selection can run across them.
+                                let around = chunks.indices.filter { abs($0 - offset) <= 2 }
+                                    .map { chunks[$0] }.filter { FigureMarkup.token(in: $0) == nil }
+                                selecting = TextSelection(paragraphs: around, focus: chunk, title: book.title,
+                                                          author: library.author(of: bookID))
+                            },
                             highlight: {
                                 library.toggleHighlight(bookID: bookID, at: here, text: chunk)
                                 UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -601,6 +623,7 @@ private struct ParagraphRow: View {
     /// Double-tap a word: listen from that word (a character offset into `text`).
     var listenFromWord: (Int) -> Void = { _ in }
     var ask: () -> Void = {}
+    var select: () -> Void = {}
     var highlight: () -> Void = {}
     /// 0.65.0: a tap while nothing is playing shows or hides the reader's bars.
     var plainTap: () -> Void = {}
@@ -671,7 +694,19 @@ private struct ParagraphRow: View {
                     Label(isHighlighted ? "Remove highlight" : "Highlight", systemImage: "highlighter")
                 }
                 Button(action: ask) {
-                    Label("Ask about this passage", systemImage: "bubble.left.and.bubble.right")
+                    Label("Talk about this passage", systemImage: "bubble.left.and.bubble.right")
+                }
+                // 0.69.6 (Graham, 2026-12-20): copy, share or pick out exactly the words wanted.
+                Button {
+                    UIPasteboard.general.string = text
+                } label: {
+                    Label("Copy", systemImage: "doc.on.doc")
+                }
+                ShareLink(item: bookTitle.isEmpty ? text : "\u{201C}\(text)\u{201D}\n\n\(bookTitle)") {
+                    Label("Share text", systemImage: "square.and.arrow.up")
+                }
+                Button(action: select) {
+                    Label("Select text", systemImage: "selection.pin.in.out")
                 }
                 ShareLink(item: QuoteCardImage(text: text, bookTitle: bookTitle),
                           preview: SharePreview("Quote card", image: Image(systemName: "quote.opening"))) {
@@ -680,7 +715,8 @@ private struct ParagraphRow: View {
             }
             // VoiceOver, Switch Control and Voice Control activate at the row's centre; listen from the paragraph's start.
             .accessibilityAction { listen() }
-            .accessibilityAction(named: "Ask about this passage", ask)
+            .accessibilityAction(named: "Talk about this passage", ask)
+            .accessibilityAction(named: "Select text", select)
             .accessibilityAction(named: isHighlighted ? "Remove highlight" : "Highlight", highlight)
             .accessibilityLabel((isCurrent ? "Listening. " : "") + (isHighlighted ? "Highlighted. " : "") + text)
             .accessibilityAction(named: "Listen from here", listen)

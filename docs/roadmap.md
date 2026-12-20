@@ -578,6 +578,19 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.69.6 Read along lands on the spoken sentence; select, copy and share text
+
+- Graham, 2026-12-20: Read along from the player opened the text at the last saved place (often the start), so he had
+  to scroll while the audio ran. The reader now opens on the sentence being read, centred, when the voice is playing
+  this book (or its narrator), and scrolls again a moment later once the text has laid out. Read along on the iPhone
+  voice saves the place first, as the narrator path does.
+- Touch and hold a paragraph: Copy, Share text (the paragraph with the book's title, through the share sheet) and
+  Select text, which opens the paragraph and two either side to select exact words with iOS's own Copy, Share, Look Up
+  and Translate, plus Copy all and Share all. "Ask about this passage" is "Talk about this passage". Nothing is sent
+  by Tolstoy; sharing goes only where the reader sends it.
+- Built on top of PR #43 (Cursor: plain first steps and everyday language), which was merged into feature/matte and
+  uploaded before this.
+
 ## v0.69.5 Talk always reaches the author
 
 - Graham, 2026-12-19 ("Where am I supposed to chat with the author now?"): on A Clockwork Orange (audiobook and paper,
