@@ -578,6 +578,25 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.69.7 Fixes to PR #43 (folder add, Open in, Clip, Inbox copies)
+
+- Graham approved each fix, 2026-12-20, from before-and-after mockups (Grok fixes board on the design canvas). PR #43's
+  own work is otherwise left as it was.
+- Add a book > From your folder: with a folder already chosen, it opens that folder's list at once (it had asked
+  for a folder every time and quietly made the picked one the reader's folder). "Pick another folder once" at the
+  foot of the list adds the audiobooks (whole or in pieces), PDFs and EPUBs of another folder without changing the
+  reader's folder; changing it stays in Settings > Storage. With no folder chosen yet, the picker works as before.
+- Files opened in Tolstoy from another app arrive as Tolstoy's own copy in Documents/Inbox; once added (copied into
+  Books), that copy is removed so the file doesn't take its space twice. Only files inside Tolstoy's Inbox are removed.
+- Open in and the share sheet offer Tolstoy only for PDF, EPUB, MP3 and MPEG-4 audio (M4A, M4B, AAC). Protected
+  .m4p songs (which can't play) and every zip (photo backups too) are no longer offered; an audiobook zip still goes
+  in through Add a book > From Files.
+- The player's Bookmark button is called Clip, as the sheet it opens is (the empty Notes text matches). The reader's
+  one-tap Bookmark is unchanged.
+- Checking a picked folder for split audiobook pieces runs off the main thread, so a large iCloud folder no longer
+  freezes the screen while it's listed.
+- Tests: GrokFixTests (Inbox cleanup stays inside the Inbox; document types leave out protected audio and zip).
+
 ## v0.69.6 Read along lands on the spoken sentence; select, copy and share text
 
 - Graham, 2026-12-20: Read along from the player opened the text at the last saved place (often the start), so he had

@@ -188,7 +188,13 @@ struct LibraryView: View {
                 guard let url else { return }
                 incomingFile = nil
                 path = []
-                Task { await importPicked(.success([url])) }
+                Task {
+                    await importPicked(.success([url]))
+                    // 0.69.7: a file opened from another app arrives as Tolstoy's own copy in Documents/Inbox. Once
+                    // it's in the library (copied into Books), that copy is removed so it doesn't take space twice.
+                    // Only files in Tolstoy's own Inbox are ever removed.
+                    InboxCleanup.remove(url)
+                }
             }
             .sheet(isPresented: $findingFree) { FindEditionSheet(bookID: nil) }
             .confirmationDialog("Re-sort every book?", isPresented: $askTidy, titleVisibility: .visible) {
@@ -215,7 +221,15 @@ struct LibraryView: View {
                 }
                 .presentationDetents([.medium, .large])
             }
-            .sheet(isPresented: $addingFromFolder, onDismiss: placeNew) { AddFromFolderSheet() }
+            .sheet(isPresented: $addingFromFolder, onDismiss: placeNew) {
+                AddFromFolderSheet(pickOtherOnce: {
+                    addingFromFolder = false
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(450))
+                        pickOtherFolderOnce()
+                    }
+                })
+            }
             .sheet(item: $bookList) { BookListSheet(file: $0) }
             .navigationDestination(isPresented: $goTalkLibrary) { LibraryChatView().claudeAccessGate() }
             .navigationDestination(isPresented: $goEditions) { EditionsView().claudeAccessGate() }
@@ -417,11 +431,17 @@ struct LibraryView: View {
             PlacementAsk.shared.begin(library)
             Task { if await BatchScanView.canOpen() { scanningBooks = true } else { addingPaper = true } }
         case .folder:
+            // 0.69.7: with a folder already chosen, go straight to its list; picking another is a choice in that list.
+            if AudioStorage.shared.hasFolder {
+                PlacementAsk.shared.begin(library)
+                addingFromFolder = true
+                return
+            }
             filePicker.pickOne([.folder]) { result in
                 guard case .success(let url) = result else { return }
                 Task { @MainActor in
                     let scoped = url.startAccessingSecurityScopedResource()
-                    let pieces = SplitImport.hasSplitPieces(in: [url])
+                    let pieces = await Task.detached { SplitImport.hasSplitPieces(in: [url]) }.value
                     if scoped { url.stopAccessingSecurityScopedResource() }
                     if pieces {
                         addFromBackup(urls: [url])
@@ -433,6 +453,35 @@ struct LibraryView: View {
                     }
                     PlacementAsk.shared.begin(library)
                     addingFromFolder = true
+                }
+            }
+        }
+    }
+
+    /// Pick another folder once (0.69.7): adds its books without changing the reader's folder. Audiobooks (whole or in
+    /// pieces) go through the backup-folder add; PDFs and EPUBs are copied in like files from Files. The folder is only read.
+    private func pickOtherFolderOnce() {
+        filePicker.pickOne([.folder]) { result in
+            guard case .success(let url) = result else { return }
+            Task { @MainActor in
+                let scoped = url.startAccessingSecurityScopedResource()
+                let (hasAudio, documents) = await Task.detached { () -> (Bool, [URL]) in
+                    let found = SplitImport.find(in: [url])
+                    var docs: [URL] = []
+                    let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isRegularFileKey],
+                                                                options: [.skipsHiddenFiles])
+                    while let item = walker?.nextObject() as? URL {
+                        if ["pdf", "epub"].contains(item.pathExtension.lowercased()) { docs.append(item) }
+                    }
+                    return (!found.books.isEmpty || !found.problems.isEmpty, docs)
+                }.value
+                if !documents.isEmpty { await importPicked(.success(documents)) }
+                if scoped { url.stopAccessingSecurityScopedResource() }
+                if hasAudio {
+                    addFromBackup(urls: [url])
+                } else if documents.isEmpty {
+                    importNotice = ImportNotice(title: "Nothing to add there",
+                                                message: "That folder has no PDFs, EPUBs or audiobooks.")
                 }
             }
         }
@@ -797,5 +846,21 @@ struct LibrarySearchResults: View {
             }
         }
         return Array(result.prefix(limit))
+    }
+}
+
+/// Tolstoy's own copies of files opened from other apps (0.69.7).
+enum InboxCleanup {
+    /// Removes the file only when it sits in this app's Documents/Inbox.
+    static func remove(_ url: URL) {
+        guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let inbox = docs.appendingPathComponent("Inbox", isDirectory: true).standardizedFileURL.resolvingSymlinksInPath().path
+        let file = url.standardizedFileURL.resolvingSymlinksInPath().path
+        guard isInside(file, inbox) else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    static func isInside(_ file: String, _ inbox: String) -> Bool {
+        file.hasPrefix(inbox.hasSuffix("/") ? inbox : inbox + "/")
     }
 }

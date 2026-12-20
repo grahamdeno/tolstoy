@@ -186,7 +186,7 @@ struct AllNotesView: View {
             let words = query.trimmingCharacters(in: .whitespaces)
             List {
                 if books.isEmpty {
-                    EmptyLine(text: "Highlights and bookmarks from all your books gather here. Long-press a paragraph while reading and choose Highlight, or tap Bookmark while listening.")
+                    EmptyLine(text: "Highlights and bookmarks from all your books gather here. Long-press a paragraph while reading and choose Highlight, or tap Clip while listening.")
                 } else if words.isEmpty {
                     Section {
                         NavigationLink { NotesChatView().claudeAccessGate() } label: {

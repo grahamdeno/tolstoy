@@ -40,3 +40,4 @@
 | 2026-12-13 | v0.33.0 Natural voices test (Kokoro), What to read next from conversations and shadow studies, Check shelves and duplicates | Opus | Fable | #38 | CI pending | Fable review pending |
 | 2026-12-13 | v0.34.0 Chatterbox in the voice test, Find a cheap copy (Claude web search), Your reading reordered | Opus | Fable | #39 | CI pending | Fable review pending |
 | 2026-12-13 | v0.35.0 Audible history import (Amazon data export): library, listening stats, What to read next | Opus | Fable | #40 | AudibleTests (3) | Fable review pending |
+| 2026-12-20 | v0.69.7 Fixes to PR #43: folder add goes to the chosen folder, Inbox copies removed, Open in limited to usable files, Clip label, split check off the main thread | Opus | Graham (mockups) | none (feature/matte) | GrokFixTests (2) | Fable review pending |

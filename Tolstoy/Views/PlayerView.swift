@@ -785,13 +785,13 @@ struct PlayerView: View {
         return scores.count > 1 ? scores : nil
     }
 
-    /// One row for everything else: Speed, Timer, Contents, Save and Notes. Each opens one thing.
+    /// One row for everything else: Speed, Timer, Chapters, Clip and Notes. Each opens one thing.
     private func bottomRow(_ book: Book) -> some View {
         HStack(alignment: .top, spacing: 4) {
             bottomButton(title: "Speed", value: AppSettings.speedLabel(settings.speedMultiplier)) { sheet = .speed }
             bottomButton(title: timerTitle, systemImage: "moon.zzz", highlighted: player.sleepTimer != .off) { sheet = .timer }
             bottomButton(title: "Chapters", systemImage: "list.bullet") { sheet = .contents }
-            bottomButton(title: "Bookmark", systemImage: "bookmark") {
+            bottomButton(title: "Clip", systemImage: "quote.opening") {
                 resumeAfterClip = active && player.isPlaying
                 if resumeAfterClip { player.toggle(bookID: bookID) }
                 clipOpen = true

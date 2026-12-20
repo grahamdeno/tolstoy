@@ -501,7 +501,8 @@ enum ImportRunner {
                 }
                 let scoped = url.startAccessingSecurityScopedResource()
                 let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
-                let split = isFolder && SplitImport.hasSplitPieces(in: [url])
+                // Off the main thread (0.69.7): a big folder in iCloud Drive can take seconds to list.
+                let split = isFolder ? await Task.detached { SplitImport.hasSplitPieces(in: [url]) }.value : false
                 if scoped { url.stopAccessingSecurityScopedResource() }
                 if split {
                     splitFolders.append(url)

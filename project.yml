@@ -6,8 +6,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.69.6"
-    CURRENT_PROJECT_VERSION: "59"
+    MARKETING_VERSION: "0.69.7"
+    CURRENT_PROJECT_VERSION: "60"
 packages:
   SpeechSwift:
     url: https://github.com/soniqo/speech-swift
@@ -94,16 +94,6 @@ targets:
             LSHandlerRank: Alternate
             LSItemContentTypes:
               - com.grahamdeno.tolstoy.audiobook
-          - CFBundleTypeName: Protected audio
-            CFBundleTypeRole: Viewer
-            LSHandlerRank: Alternate
-            LSItemContentTypes:
-              - com.apple.protected-mpeg-4-audio
-          - CFBundleTypeName: Zip archive
-            CFBundleTypeRole: Viewer
-            LSHandlerRank: Alternate
-            LSItemContentTypes:
-              - public.zip-archive
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: com.grahamdeno.tolstoy.audiobook
             UTTypeDescription: Audiobook

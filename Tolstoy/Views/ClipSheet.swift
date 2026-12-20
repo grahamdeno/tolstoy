@@ -85,7 +85,7 @@ struct ClipSheet: View {
                 .padding(18)
             }
             .background(Theme.ground)
-            .navigationTitle("Bookmark")
+            .navigationTitle("Clip")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

@@ -415,6 +415,8 @@ extension StorageSuggestions.Reason {
 /// Add books from your folder (0.61.9): audiobooks there that aren't in the library, ticked to add. They're added
 /// without downloading and copied to the phone the first time they're played. Listing only; nothing is sent.
 struct AddFromFolderSheet: View {
+    /// Library's add: adds from another folder once, without changing the reader's folder (0.69.7). Nil in Storage.
+    var pickOtherOnce: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var storage = AudioStorage.shared
     @State private var found: [AudioStorage.FolderCandidate]?
@@ -470,8 +472,16 @@ struct AddFromFolderSheet: View {
                 } else {
                     HStack(spacing: 10) { ProgressView(); Text("Looking in your folder…").foregroundStyle(Theme.secondary) }
                 }
+                if let pickOtherOnce {
+                    Section {
+                        Button("Pick another folder once", action: pickOtherOnce)
+                            .frame(minHeight: 44)
+                    } footer: {
+                        Text("Adds the books in another folder without changing your folder. To change your folder, go to Settings › Storage.")
+                    }
+                }
             }
-            .navigationTitle("Add from your folder")
+            .navigationTitle(storage.folder.name.map { "Add from \($0)" } ?? "Add from your folder")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
