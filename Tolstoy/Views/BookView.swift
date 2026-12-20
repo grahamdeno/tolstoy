@@ -638,6 +638,35 @@ private struct ParagraphRow: View {
         return player.spokenRange
     }
 
+    /// The touch-and-hold menu, kept apart so the row's body stays quick to compile (0.69.6).
+    @ViewBuilder private var menu: some View {
+            Button(action: listen) {
+                Label("Listen from here", systemImage: "play.fill")
+            }
+            Button(action: highlight) {
+                Label(isHighlighted ? "Remove highlight" : "Highlight", systemImage: "highlighter")
+            }
+            Button(action: ask) {
+                Label("Talk about this passage", systemImage: "bubble.left.and.bubble.right")
+            }
+            // 0.69.6 (Graham, 2026-12-20): copy, share or pick out exactly the words wanted.
+            Button {
+                UIPasteboard.general.string = text
+            } label: {
+                Label("Copy", systemImage: "doc.on.doc")
+            }
+            ShareLink(item: bookTitle.isEmpty ? text : "\u{201C}\(text)\u{201D}\n\n\(bookTitle)") {
+                Label("Share text", systemImage: "square.and.arrow.up")
+            }
+            Button(action: select) {
+                Label("Select text", systemImage: "selection.pin.in.out")
+            }
+            ShareLink(item: QuoteCardImage(text: text, bookTitle: bookTitle),
+                      preview: SharePreview("Quote card", image: Image(systemName: "quote.opening"))) {
+                Label("Share as a quote card", systemImage: "square.and.arrow.up")
+            }
+    }
+
     var body: some View {
         Text(ReadAlong.attributed(text, current: spokenRange, mark: style.theme.accent.color, ink: style.theme.paper.color))
             .font(.system(size: style.fontSize, weight: style.weight, design: .serif))
@@ -686,33 +715,7 @@ private struct ParagraphRow: View {
                 if let offset { listenFromWord(offset) } else { listen() }
             }
             .onTapGesture { plainTap() }
-            .contextMenu {
-                Button(action: listen) {
-                    Label("Listen from here", systemImage: "play.fill")
-                }
-                Button(action: highlight) {
-                    Label(isHighlighted ? "Remove highlight" : "Highlight", systemImage: "highlighter")
-                }
-                Button(action: ask) {
-                    Label("Talk about this passage", systemImage: "bubble.left.and.bubble.right")
-                }
-                // 0.69.6 (Graham, 2026-12-20): copy, share or pick out exactly the words wanted.
-                Button {
-                    UIPasteboard.general.string = text
-                } label: {
-                    Label("Copy", systemImage: "doc.on.doc")
-                }
-                ShareLink(item: bookTitle.isEmpty ? text : "\u{201C}\(text)\u{201D}\n\n\(bookTitle)") {
-                    Label("Share text", systemImage: "square.and.arrow.up")
-                }
-                Button(action: select) {
-                    Label("Select text", systemImage: "selection.pin.in.out")
-                }
-                ShareLink(item: QuoteCardImage(text: text, bookTitle: bookTitle),
-                          preview: SharePreview("Quote card", image: Image(systemName: "quote.opening"))) {
-                    Label("Share as a quote card", systemImage: "square.and.arrow.up")
-                }
-            }
+            .contextMenu { menu }
             // VoiceOver, Switch Control and Voice Control activate at the row's centre; listen from the paragraph's start.
             .accessibilityAction { listen() }
             .accessibilityAction(named: "Talk about this passage", ask)
