@@ -590,6 +590,10 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
   by Tolstoy; sharing goes only where the reader sends it.
 - Built on top of PR #43 (Cursor: plain first steps and everyday language), which was merged into feature/matte and
   uploaded before this.
+- App icon: the 5B set (Graham, 2026-12-20): an oxblood leather cover with a gold ribbon in the shape of the player's
+  wave, with dark and tinted versions. Three 1024 × 1024 opaque RGB PNGs, same file names and Contents.json; the
+  widget and CarPlay take the app's icon. The empty Library's shelf drawing (`LibraryMark`) and the amber progress
+  ribbons were drawn to echo the old navy and amber icon and no longer match it (flagged, not changed).
 
 ## v0.69.5 Talk always reaches the author
 
