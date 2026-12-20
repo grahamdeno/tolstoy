@@ -212,7 +212,7 @@ struct MiniPlayer: View {
                             .foregroundStyle(Theme.ink)
                             .lineLimit(1)
                         ProgressView(value: progress)
-                            .tint(Theme.accent)
+                            .tint(Theme.gold)
                             .accessibilityValue("\(Int((progress * 100).rounded()))% through")
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -181,7 +181,7 @@ struct PrintPanel: View {
                 }
             }
             if let f = copy.fraction {
-                ProgressView(value: f).tint(Theme.accent).accessibilityLabel("Through the book").accessibilityValue("\(Int(f * 100)) percent")
+                ProgressView(value: f).tint(Theme.gold).accessibilityLabel("Through the book").accessibilityValue("\(Int(f * 100)) percent")
             }
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 if let minutes = library.printTimerMinutes(bookID, now: context.date) {

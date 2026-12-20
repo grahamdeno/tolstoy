@@ -99,7 +99,7 @@ struct WantListView: View {
                     Text(author).font(.subheadline).foregroundStyle(Theme.secondary).lineLimit(1)
                 }
                 Text(place.isEmpty ? "Started" : place).font(.footnote).foregroundStyle(Theme.accent).lineLimit(2)
-                ProgressView(value: summary.fraction).tint(Theme.accent).accessibilityHidden(true)
+                ProgressView(value: summary.fraction).tint(Theme.gold).accessibilityHidden(true)
             }
             Spacer(minLength: 0)
             Button("Log place") { logging = book }

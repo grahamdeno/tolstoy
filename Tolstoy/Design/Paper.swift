@@ -19,8 +19,8 @@ enum Paper {
     static let inkLight = RGB(hex: 0x2A2927), inkDark = RGB(hex: 0xD9D6CF)
     static let secondaryLight = RGB(hex: 0x5A5853), secondaryDark = RGB(hex: 0xA6A39C)
     static let hairlineLight = RGB(hex: 0xC4C1BA), hairlineDark = RGB(hex: 0x4A4945)
-    static let accentLight = RGB(hex: 0x4E5189), accentDark = RGB(hex: 0xB4B2E6)
-    static let onAccentLight = RGB(hex: 0xF1EEE7), onAccentDark = RGB(hex: 0x1E1E2A)
+    static let accentLight = RGB(hex: 0x7A3A3F), accentDark = RGB(hex: 0xD3A2A4)
+    static let onAccentLight = RGB(hex: 0xF1EEE7), onAccentDark = RGB(hex: 0x2A1E1E)
     static let warningLight = RGB(hex: 0x93392C), warningDark = RGB(hex: 0xE39A88)
 
     /// A colour that follows light and dark, passed through `matte` (so Greyscale turns it grey).

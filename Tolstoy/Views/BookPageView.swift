@@ -718,7 +718,7 @@ struct BookPageView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(book.statusLine).font(.headline).foregroundStyle(Theme.ink)
             ProgressView(value: Double(book.convertedCount), total: Double(max(book.pageCount, 1)))
-                .tint(Theme.accent)
+                .tint(Theme.gold)
                 .accessibilityHidden(true)
             if let error = conversion.error(for: bookID), !conversion.isConverting(bookID) {
                 Label(error, systemImage: "exclamationmark.circle")

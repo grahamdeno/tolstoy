@@ -5,9 +5,9 @@ import UIKit
 /// The player's own look (v0.20.0): colour clouds from the book's cover and indigo, a glass control panel,
 /// rounded labels, the spoken word in an indigo pill. Only the full player uses it.
 enum PlayerStyle {
-    static let indigoLight = RGB(hex: 0x4F3FF0)
-    static let indigoDark = RGB(hex: 0x9C93FF)
-    static let groundLight = RGB(hex: 0xF2F3F7)
+    static let indigoLight = RGB(hex: 0x7A2430)   // oxblood from 0.70.0 (was indigo)
+    static let indigoDark = RGB(hex: 0xD9737B)    // rose from 0.70.0
+    static let groundLight = RGB(hex: 0xF5EFE4)
     static let peach = RGB(hex: 0xF4C7A8)
 
     /// Indigo that follows light and dark; Paper's ink-blue under Paper.
@@ -19,7 +19,7 @@ enum PlayerStyle {
     })
     /// Text on indigo: white in light, deep indigo in dark (both pass AA).
     static let onIndigoStandard = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(red: 0.04, green: 0.03, blue: 0.19, alpha: 1) : .white
+        traits.userInterfaceStyle == .dark ? UIColor(red: 0.09, green: 0.067, blue: 0.059, alpha: 1) : .white
     })
 }
 

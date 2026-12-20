@@ -564,11 +564,11 @@ struct LibraryView: View {
 struct LibraryMark: View {
     var body: some View {
         Canvas { context, size in
-            // Midnight and amber: the shelf in navy, the spines from the cover cloths.
+            // Leather and gilt (0.70.0): the shelf in ink, the spines from the cover cloths, one gilt.
             let wood = Theme.ink.opacity(0.85)
             let spineColors: [Color] = [
                 Paper.pigment(CoverCloth.oxblood.cloth),
-                Theme.accent,
+                Theme.gold,
                 Paper.pigment(CoverCloth.navy.cloth),
                 Paper.pigment(CoverCloth.forest.cloth),
             ]
@@ -617,7 +617,7 @@ struct ContinueCard: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Now reading")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.accent)
+                            .foregroundStyle(Theme.secondary)
                         Text(book.title)
                             .font(.system(.headline, design: .serif))
                             .foregroundStyle(Theme.ink)
@@ -628,7 +628,7 @@ struct ContinueCard: View {
                             .lineLimit(1)
                         ProgressView(value: library.isPaperOnly(book.id) ? (library.printCopy(book.id)?.fraction ?? 0) : Double(position.page + 1),
                                      total: library.isPaperOnly(book.id) ? 1 : Double(max(book.pageCount, 1)))
-                            .tint(Theme.accent)
+                            .tint(Theme.gold)
                             .accessibilityHidden(true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -687,7 +687,7 @@ struct ConvertingLine: View {
                             .foregroundStyle(Theme.secondary)
                     }
                     ProgressView(value: Double(book.convertedCount), total: Double(max(book.pageCount, 1)))
-                        .tint(Theme.accent)
+                        .tint(Theme.gold)
                 }
                 .padding(12)
                 .frame(minHeight: 44)

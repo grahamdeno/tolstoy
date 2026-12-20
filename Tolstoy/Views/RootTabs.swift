@@ -46,7 +46,7 @@ struct RootTabs: View {
                 ReadingInsightsView().safeAreaInset(edge: .bottom) { miniPlayer }.claudeAccessGate()
             }
         }
-        .tint(Theme.accent)
+        .tint(Theme.ink)   // 0.70.0 rubrication: oxblood only where it matters
         .filePickerHost(filePicker)
         .fullScreenCover(isPresented: $firstPage, onDismiss: { settings.markTipShown("firstPage") }) {
             FirstPageView(addBook: {

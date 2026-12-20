@@ -91,7 +91,7 @@ struct JobsPanel: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                 Text(detail).font(.caption).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
-                if let fraction { ProgressView(value: fraction).tint(Theme.accent).accessibilityHidden(true) }
+                if let fraction { ProgressView(value: fraction).tint(Theme.gold).accessibilityHidden(true) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let stop {

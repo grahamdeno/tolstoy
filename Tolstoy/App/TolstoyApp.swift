@@ -86,7 +86,7 @@ struct TolstoyApp: App {
                 }
                 .task { await library.fingerprintMissingBooks() }
                 .task { AudiobookMaker.removeOldChatterbox() }
-                .tint(Theme.accent)
+                .tint(Theme.ink)   // 0.70.0 rubrication: oxblood only where it matters
         }
     }
 }

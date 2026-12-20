@@ -315,6 +315,8 @@ struct BookView: View {
                     .padding(.vertical, 8)
                     .id(anchorID(ReadingPosition(page: page.index, chunk: 0)))
             } else {
+                let marks = startsChapter(page.index)
+                    ? Rubrication.marks(for: chunks, isFigure: { FigureMarkup.token(in: $0) != nil }) : [:]
                 ForEach(Array(chunks.enumerated()), id: \.offset) { offset, chunk in
                     let here = ReadingPosition(page: page.index, chunk: offset)
                     if let figure = FigureMarkup.token(in: chunk) {
@@ -333,6 +335,7 @@ struct BookView: View {
                             isCurrent: isCurrent(here),
                             isHighlighted: library.highlight(bookID: bookID, at: here, text: chunk) != nil,
                             bookTitle: book.title,
+                            rubric: marks[offset] ?? .none,
                             style: style,
                             listen: { player.play(bookID: bookID, from: here) },
                             listenFromWord: { offset in player.play(bookID: bookID, from: here, atCharacter: offset) },
@@ -354,6 +357,14 @@ struct BookView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// The first page of a real chapter (not "Page n"): its heading and first paragraph are rubricated (0.70.0).
+    private func startsChapter(_ page: Int) -> Bool {
+        guard library.sectionWord(for: bookID) == "chapter" else { return false }
+        return library.sections(for: bookID).contains {
+            $0.pages.lowerBound == page && $0.title != BookSections.openingTitle
         }
     }
 
@@ -618,6 +629,8 @@ private struct ParagraphRow: View {
     let isCurrent: Bool
     var isHighlighted = false
     var bookTitle = ""
+    /// Rubrication at a chapter's start (0.70.0): its heading, or the paragraph with the raised initial.
+    var rubric: Rubric = .none
     let style: ReaderStyle
     let listen: () -> Void
     /// Double-tap a word: listen from that word (a character offset into `text`).
@@ -670,11 +683,13 @@ private struct ParagraphRow: View {
     /// The paragraph as it's drawn: text, current-sentence mark, highlight and listening bar. Kept apart from the
     /// gestures so each part compiles quickly (0.69.6).
     private var styledText: some View {
-        Text(ReadAlong.attributed(text, current: spokenRange, mark: style.theme.accent.color, ink: style.theme.paper.color))
-            .font(.system(size: style.fontSize, weight: style.weight, design: .serif))
+        Text(ReadAlong.rubricated(text, current: spokenRange, red: style.theme.accent.color, gold: style.theme.gold.color,
+                                  initialSize: rubric == .initial ? style.fontSize * 2.4 : nil))
+            .font(textFont)
             .lineSpacing(style.lineSpacing)
-            .foregroundStyle(style.theme.ink.color)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(rubric == .heading ? style.theme.accent.color : style.theme.ink.color)
+            .multilineTextAlignment(rubric == .heading ? .center : .leading)
+            .frame(maxWidth: .infinity, alignment: rubric == .heading ? .center : .leading)
             .padding(.leading, 12)
             .padding(.trailing, 4)
             .padding(.vertical, 10)
@@ -683,9 +698,15 @@ private struct ParagraphRow: View {
             .overlay(alignment: .leading) { listeningBar }
     }
 
+    private var textFont: Font {
+        rubric == .heading
+            ? .system(size: style.fontSize * 1.3, weight: .semibold, design: .serif)
+            : .system(size: style.fontSize, weight: style.weight, design: .serif)
+    }
+
+    /// 0.70.0: no coloured box behind the paragraph being read; the gold bar and the rubricated sentence show it.
     private var currentBackground: some View {
-        RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .fill(isCurrent ? style.theme.highlight.color : .clear)
+        Color.clear
     }
 
     @ViewBuilder private var highlightMark: some View {
@@ -703,7 +724,7 @@ private struct ParagraphRow: View {
     @ViewBuilder private var listeningBar: some View {
         if isCurrent {
             RoundedRectangle(cornerRadius: 2)
-                .fill(style.theme.accent.color)
+                .fill(style.theme.gold.color)
                 .frame(width: 3)
                 .padding(.vertical, 8)
                 .accessibilityHidden(true)
@@ -744,6 +765,7 @@ private struct ParagraphRow: View {
             .accessibilityLabel(spokenLabel)
             .accessibilityAction(named: "Listen from here", listen)
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
+            .accessibilityAddTraits(rubric == .heading ? .isHeader : [])
     }
 }
 

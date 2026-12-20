@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A thin amber ribbon showing how far along a book is, echoing the app icon.
+/// A thin gold ribbon showing how far along a book is, echoing the app icon's ribbon (gold from 0.70.0).
 struct Ribbon: View {
     let progress: Double
 
@@ -8,7 +8,7 @@ struct Ribbon: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.55))
-                Capsule().fill(Theme.accent)
+                Capsule().fill(Theme.gold)
                     .frame(width: max(6, geo.size.width * progress))
             }
         }

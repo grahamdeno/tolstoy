@@ -21,7 +21,7 @@ struct SplitImportView: View {
                                 Text(current).font(.subheadline).foregroundStyle(Theme.secondary).lineLimit(2)
                             }
                             ProgressView(value: importer.fraction)
-                                .tint(Theme.accent)
+                                .tint(Theme.gold)
                                 .accessibilityValue("\(Int((importer.fraction * 100).rounded())) percent")
                             Text("\(Int((importer.fraction * 100).rounded()))%")
                                 .font(.footnote.monospacedDigit()).foregroundStyle(Theme.secondary)

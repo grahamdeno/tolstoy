@@ -36,9 +36,9 @@ enum Contrast {
 
 /// Chrome colors. Light and dark live in the asset catalog so the system appearance switches them.
 enum Theme {
-    /// The one shadow colour: midnight, not brown.
+    /// The one shadow colour: a warm dark brown (0.70.0, was midnight).
     /// Paper has no shadows: it's flat.
-    static var navyShadow: Color { Look.shared.paper ? .clear : RGB(hex: 0x0B1530).color.opacity(0.2) }
+    static var navyShadow: Color { Look.shared.paper ? .clear : RGB(hex: 0x2A1410).color.opacity(0.2) }
     static var accent: Color { Look.shared.paper ? Paper.accent : Color("AccentColor") }
     static var onAccent: Color { Look.shared.paper ? Paper.onAccent : Color("OnAccent") }
     static var ground: Color { Look.shared.paper ? Paper.ground : Color("Ground") }
@@ -47,6 +47,8 @@ enum Theme {
     static var secondary: Color { Look.shared.paper ? Paper.secondary : Color("InkSecondary") }
     static var hairline: Color { Look.shared.paper ? Paper.hairline : Color("Hairline") }
     static var warning: Color { Look.shared.paper ? Paper.warning : Color("Warning") }
+    /// Gold from the icon's ribbon (0.70.0): ribbons, progress and marks; never text on light paper.
+    static var gold: Color { Look.shared.paper ? Paper.pigment(RGB(hex: 0x946A1F)) : Color("Gold") }
 }
 
 /// Multiplier on top of the system's body size, so Dynamic Type still applies.
@@ -126,6 +128,9 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
     var surface: RGB { RGB(hex: surfaceHex) }
     var warning: RGB { RGB(hex: warningHex) }
     var hairline: RGB { RGB(hex: hairlineHex) }
+    /// Gold, from the icon's ribbon (0.70.0): marks only (the listening bar, the underline on the spoken sentence),
+    /// never text.
+    var gold: RGB { RGB(hex: goldHex) }
     /// Empty part of the listening progress track. The filled part is `accent`, which stays distinct from this.
     var track: RGB { RGB(hex: trackHex) }
 
@@ -138,9 +143,9 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
 
     private var paperHex: UInt32 {
         switch self {
-        case .paper: return 0xF6F2EA
+        case .paper: return 0xF5EFE4
         case .sepia: return 0xE9D7B8
-        case .ink: return 0x0B1530
+        case .ink: return 0x17110F
         case .matte: return 0xE8E6E1
         case .matteNight: return 0x2B2B29
         }
@@ -148,9 +153,9 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
 
     private var inkHex: UInt32 {
         switch self {
-        case .paper: return 0x13213F
+        case .paper: return 0x2A1E1A
         case .sepia: return 0x2A1D12
-        case .ink: return 0xF4EFE6
+        case .ink: return 0xF2EAE0
         case .matte: return 0x2A2927
         case .matteNight: return 0xD9D6CF
         }
@@ -158,9 +163,9 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
 
     private var secondaryHex: UInt32 {
         switch self {
-        case .paper: return 0x4A5677
+        case .paper: return 0x6B5A52
         case .sepia: return 0x5C4832
-        case .ink: return 0xA9B3CF
+        case .ink: return 0xB5A79C
         case .matte: return 0x5A5853
         case .matteNight: return 0xA6A39C
         }
@@ -168,19 +173,19 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
 
     private var accentHex: UInt32 {
         switch self {
-        case .paper: return 0x4F3FF0
-        case .sepia: return 0x4434D6
-        case .ink: return 0x9C93FF
-        case .matte: return 0x4E5189
-        case .matteNight: return 0xB4B2E6
+        case .paper: return 0x7A2430
+        case .sepia: return 0x6E1F2A
+        case .ink: return 0xD9737B
+        case .matte: return 0x7A3A3F
+        case .matteNight: return 0xD3A2A4
         }
     }
 
     private var highlightHex: UInt32 {
         switch self {
-        case .paper: return 0xF3DDB8
+        case .paper: return 0xF0E0C4
         case .sepia: return 0xDCC49A
-        case .ink: return 0x26365F
+        case .ink: return 0x3A2A20
         case .matte: return 0xD3CFC6
         case .matteNight: return 0x45443F
         }
@@ -188,9 +193,9 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
 
     private var surfaceHex: UInt32 {
         switch self {
-        case .paper: return 0xFFFDF8
+        case .paper: return 0xFFFCF6
         case .sepia: return 0xF6E6C8
-        case .ink: return 0x16234A
+        case .ink: return 0x231B18
         case .matte: return 0xDFDCD5
         case .matteNight: return 0x353532
         }
@@ -198,8 +203,9 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
 
     private var warningHex: UInt32 {
         switch self {
-        case .paper, .sepia: return 0xA12C2C
-        case .ink: return 0xF2A7A0
+        case .paper: return 0x9A4A12
+        case .sepia: return 0x7E3A0C
+        case .ink: return 0xF0A36B
         case .matte: return 0x93392C
         case .matteNight: return 0xE39A88
         }
@@ -207,17 +213,29 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
 
     private var hairlineHex: UInt32 {
         switch self {
-        case .paper, .sepia: return 0x6F6256
-        case .ink: return 0x7D8BB5
+        case .paper: return 0x7A6A5E
+        case .sepia: return 0x6F6256
+        case .ink: return 0x8A7A6E
         case .matte: return 0x8A877F
         case .matteNight: return 0x6E6C66
         }
     }
 
+    private var goldHex: UInt32 {
+        switch self {
+        case .paper: return 0x946A1F
+        case .sepia: return 0x7A5716
+        case .ink: return 0xD9A441
+        case .matte: return 0x7D6E4E
+        case .matteNight: return 0xB3A274
+        }
+    }
+
     private var trackHex: UInt32 {
         switch self {
-        case .paper, .sepia: return 0xDDD5C6
-        case .ink: return 0x2E3D68
+        case .paper: return 0xE0D5C3
+        case .sepia: return 0xD8C6A4
+        case .ink: return 0x3A2E29
         case .matte: return 0xCFCBC3
         case .matteNight: return 0x45443F
         }

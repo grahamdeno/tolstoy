@@ -48,7 +48,7 @@ struct GoogleVoicesView: View {
 
             Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    ProgressView(value: Double(min(used, limit)), total: Double(max(limit, 1))).tint(Theme.accent)
+                    ProgressView(value: Double(min(used, limit)), total: Double(max(limit, 1))).tint(Theme.gold)
                     Text("\(used.formatted()) characters used, \(max(0, limit - used).formatted()) left")
                         .font(.footnote).foregroundStyle(Theme.secondary)
                     Text(hoursLeft)
@@ -163,7 +163,7 @@ struct MakeAudiobookSheet: View {
                     Section {
                         if let job = maker.job, job.bookID == bookID {
                             VStack(alignment: .leading, spacing: 6) {
-                                ProgressView(value: Double(job.done), total: Double(max(1, job.total))).tint(Theme.accent)
+                                ProgressView(value: Double(job.done), total: Double(max(1, job.total))).tint(Theme.gold)
                                 Text("Chapter \(min(job.done + 1, job.total)) of \(job.total): \(job.chapter)")
                                     .font(.footnote).foregroundStyle(Theme.secondary)
                                 Text("Keep Tolstoy open while it works.").font(.footnote).foregroundStyle(Theme.secondary)
