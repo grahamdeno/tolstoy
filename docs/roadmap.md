@@ -578,7 +578,7 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
-## v0.69.7 Fixes to PR #43 (folder add, Open in, Clip, Inbox copies)
+## v0.69.7 Fixes to PR #43 (folder add, Open in, Clip, Inbox copies); the ribbon in the Dynamic Island
 
 - Graham approved each fix, 2026-12-20, from before-and-after mockups (Grok fixes board on the design canvas). PR #43's
   own work is otherwise left as it was.
@@ -596,6 +596,14 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Checking a picked folder for split audiobook pieces runs off the main thread, so a large iCloud folder no longer
   freezes the screen while it's listed.
 - Tests: GrokFixTests (Inbox cleanup stays inside the Inbox; document types leave out protected audio and zip).
+- Dynamic Island, the ribbon (Graham chose option 2 of ten mockups, 2026-12-20): the small island shows the book's
+  cover (the Now reading widget's picture when it's this book, else the icon's oxblood cover with its gold ribbon)
+  and the gold ribbon as a seven-bar wave that takes a new shape with each paragraph the app sends and lies flat when
+  paused or stale; beside another app's activity, the wave alone. Touch and hold: cover, title, place, the wave, the
+  sentence (as before, since this activity is the opt-in Bedside one), the sleep timer and Play or Pause. Back and
+  forward 30 seconds from the mockup are left out: the player has no shared skip for the island to call yet.
+  Converting progress keeps its own marks. Nothing new is stored or sent; the widget reads the picture the app
+  already keeps in the App Group.
 
 ## v0.69.6 Read along lands on the spoken sentence; select, copy and share text
 
