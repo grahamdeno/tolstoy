@@ -667,7 +667,9 @@ private struct ParagraphRow: View {
             }
     }
 
-    var body: some View {
+    /// The paragraph as it's drawn: text, current-sentence mark, highlight and listening bar. Kept apart from the
+    /// gestures so each part compiles quickly (0.69.6).
+    private var styledText: some View {
         Text(ReadAlong.attributed(text, current: spokenRange, mark: style.theme.accent.color, ink: style.theme.paper.color))
             .font(.system(size: style.fontSize, weight: style.weight, design: .serif))
             .lineSpacing(style.lineSpacing)
@@ -676,52 +678,70 @@ private struct ParagraphRow: View {
             .padding(.leading, 12)
             .padding(.trailing, 4)
             .padding(.vertical, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(isCurrent ? style.theme.highlight.color : .clear)
-            )
-            .overlay(alignment: .trailing) {
-                if isHighlighted {
-                    Image(systemName: "highlighter")
-                        .font(.caption)
-                        .foregroundStyle(style.theme.accent.color)
-                        .padding(.trailing, 2)
-                        .frame(maxHeight: .infinity, alignment: .top)
-                        .padding(.top, 6)
-                        .accessibilityHidden(true)
-                }
-            }
-            .overlay(alignment: .leading) {
-                if isCurrent {
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(style.theme.accent.color)
-                        .frame(width: 3)
-                        .padding(.vertical, 8)
-                        .accessibilityHidden(true)
-                }
-            }
+            .background(currentBackground)
+            .overlay(alignment: .trailing) { highlightMark }
+            .overlay(alignment: .leading) { listeningBar }
+    }
+
+    private var currentBackground: some View {
+        RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .fill(isCurrent ? style.theme.highlight.color : .clear)
+    }
+
+    @ViewBuilder private var highlightMark: some View {
+        if isHighlighted {
+            Image(systemName: "highlighter")
+                .font(.caption)
+                .foregroundStyle(style.theme.accent.color)
+                .padding(.trailing, 2)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .padding(.top, 6)
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder private var listeningBar: some View {
+        if isCurrent {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(style.theme.accent.color)
+                .frame(width: 3)
+                .padding(.vertical, 8)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// Double-tap a word: listen from it (inside the text's padding), or from the paragraph's start.
+    private func doubleTapped(at location: CGPoint) {
+        let point = CGPoint(x: location.x - 12, y: location.y - 10)
+        let offset = WordHit.characterIndex(in: text, at: point, width: width - 16,
+                                            fontSize: style.fontSize, weight: style.weight, lineSpacing: style.lineSpacing)
+        taps += 1
+        if let offset { listenFromWord(offset) } else { listen() }
+    }
+
+    private var spokenLabel: String {
+        (isCurrent ? "Listening. " : "") + (isHighlighted ? "Highlighted. " : "") + text
+    }
+
+    private var highlightName: String { isHighlighted ? "Remove highlight" : "Highlight" }
+
+    var body: some View {
+        styledText
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .contentShape(Rectangle())
             .sensoryFeedback(.selection, trigger: taps)
             // 0.69.3 (Graham, 2026-12-16): a single tap only shows or hides the controls, playing or not. It used to
             // move the voice to the tapped word while playing, so reaching for the controls to pause lost his place.
             // Moving the voice is deliberate: double-tap a word, or touch and hold for Listen from here.
-            .onTapGesture(count: 2) { location in
-                // Inside the text's padding: find the word under the finger and listen from it.
-                let point = CGPoint(x: location.x - 12, y: location.y - 10)
-                let offset = WordHit.characterIndex(in: text, at: point, width: width - 16,
-                                                    fontSize: style.fontSize, weight: style.weight, lineSpacing: style.lineSpacing)
-                taps += 1
-                if let offset { listenFromWord(offset) } else { listen() }
-            }
+            .onTapGesture(count: 2, perform: doubleTapped)
             .onTapGesture { plainTap() }
             .contextMenu { menu }
             // VoiceOver, Switch Control and Voice Control activate at the row's centre; listen from the paragraph's start.
             .accessibilityAction { listen() }
             .accessibilityAction(named: "Talk about this passage", ask)
             .accessibilityAction(named: "Select text", select)
-            .accessibilityAction(named: isHighlighted ? "Remove highlight" : "Highlight", highlight)
-            .accessibilityLabel((isCurrent ? "Listening. " : "") + (isHighlighted ? "Highlighted. " : "") + text)
+            .accessibilityAction(named: highlightName, highlight)
+            .accessibilityLabel(spokenLabel)
             .accessibilityAction(named: "Listen from here", listen)
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
