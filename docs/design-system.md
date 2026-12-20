@@ -5,23 +5,32 @@ asset catalog, the player's look in `PlayerStyle.swift`, shared pieces in `Compo
 
 ## Colour
 
-**App chrome: midnight and amber**, from the icon. Colour sets follow light and dark.
+**App chrome: leather and gilt** (from 0.70.0, chosen by Graham 2026-12-20 to match the 5B icon: oxblood leather
+with a gold ribbon; before that midnight and amber with an indigo accent). Colour sets follow light and dark.
 
 | Role | Light | Dark |
 |---|---|---|
-| Ground | `#F6F2EA` | `#0B1530` |
-| Surface | `#FFFDF8` | `#16234A` |
-| Ink | `#13213F` | `#F4EFE6` |
-| Secondary | `#4A5677` | `#A9B3CF` |
-| Accent (indigo, one accent app-wide from 0.67.0, chosen by Graham 2026-12-16; was ink blue `#2F4B7C`/`#9DB4E0`) | `#4F3FF0` (sepia `#4434D6`) | `#9C93FF` |
-| On accent | `#FFFDF8` | `#13213F` |
+| Ground | `#F5EFE4` | `#17110F` |
+| Surface | `#FFFCF6` | `#231B18` |
+| Ink | `#2A1E1A` | `#F2EAE0` |
+| Secondary | `#6B5A52` | `#B5A79C` |
+| Accent (oxblood; was indigo `#4F3FF0`/`#9C93FF`, 0.67.0 to 0.69.x) | `#7A2430` (sepia `#6E1F2A`) | `#D9737B` |
+| On accent | `#FFFCF6` | `#17110F` |
+| Gold (marks only: ribbons, progress, the listening bar, the spoken sentence's underline; never text) | `#946A1F` (sepia `#7A5716`) | `#D9A441` |
+| Warning (rust, so it never reads as the accent) | `#9A4A12` (sepia `#7E3A0C`) | `#F0A36B` |
 
-Shadows use midnight (`Theme.navyShadow`), never brown. Book cloths (oxblood, forest, navy, cognac, plum, cedar)
-colour covers without a picture, the empty-library shelf, and Lens spines.
+**Rubrication:** oxblood only where a printer would use red ink: the one main button on a screen (Listen, Pause,
+Add), a chapter's heading and the raised initial of its first paragraph, and the sentence being read (oxblood with a
+gold underline; no coloured box behind the paragraph). Everything else is ink: links, secondary buttons and the
+selected tab (the app's tint is ink). Gold marks progress and ribbons. Matte keeps its own muted oxblood
+(`#7A3A3F` / `#D3A2A4`).
+
+Shadows are warm dark brown (`#2A1410` at 20%; `Theme.navyShadow` keeps its name). Book cloths (oxblood, forest,
+navy, cognac, plum, cedar) colour covers without a picture, the empty-library shelf, and Lens spines.
 
 **The player** has its own look, chosen by Graham on 2026-12-13: colour clouds from the book's cover (worked out on
-the phone; grey scans use the cloth colour), indigo (`#4F3FF0` light, `#9C93FF` dark) for the play button, the
-word pill and the scrubber, and a cool ground (`#F2F3F7` light, black dark). Its sheets use the same clouds under
+the phone; grey scans use the cloth colour), oxblood (`#7A2430` light, `#D9737B` dark; indigo before 0.70.0) for the play button, the
+word pill and the scrubber, and a warm ground (`#F5EFE4` light, black dark). Its sheets use the same clouds under
 frosted glass. Night Glass is always dark.
 
 **Mood (Atmosphere)**: slate `#4A5878`, indigo `#6C63FF`, rose `#E58FA0`, amber `#F2A65A`. Colour never carries

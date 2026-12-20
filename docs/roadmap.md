@@ -578,6 +578,23 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.70.0 Leather and gilt, rubricated
+
+- Graham, 2026-12-20: with the 5B icon (oxblood leather, gold ribbon) he wanted the app's colours to match. Chose
+  option 2, leather and gilt, from four rows of mockups (Home, player, Library; light and dark), then rubrication
+  from a second round (Home, player, reader).
+- Colours: oxblood accent `#7A2430` (dark: rose `#D9737B`), gold `#946A1F` / `#D9A441` for marks, warm paper
+  `#F5EFE4` and near-black brown ink `#2A1E1A`; dark ground `#17110F`. Warning moved to rust so it never reads as the
+  accent. Reader pages (Paper, Sepia, Ink), the player's colour, widgets and Matte's muted accent follow. Every
+  text pairing passes AA (DesignTests, RubricationTests); gold is for marks, 3:1 or more on every page.
+- Rubrication: the app's tint is ink, so links, secondary buttons and the selected tab are ink; oxblood stays on
+  main buttons. In the reader, a chapter's first page shows its heading (up to two short lines) in oxblood, centred,
+  and its first paragraph opens with a raised oxblood initial; the sentence being read is oxblood with a gold
+  underline instead of a highlighted box, and the listening bar is gold. Progress bars, cover ribbons and the empty
+  library's shelf drawing are gold.
+- Not yet: about a hundred places still name the accent directly (icons, small labels); a sweep to ink where they
+  aren't the main action is a follow-up, checked screen by screen.
+
 ## v0.69.7 Fixes to PR #43 (folder add, Open in, Clip, Inbox copies); the ribbon in the Dynamic Island
 
 - Graham approved each fix, 2026-12-20, from before-and-after mockups (Grok fixes board on the design canvas). PR #43's
