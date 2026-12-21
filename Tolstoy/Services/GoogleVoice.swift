@@ -45,6 +45,28 @@ enum GoogleVoice {
     private static let usageKey = "googleVoiceUsage"
     private static let limitKey = "googleVoiceLimit"
 
+    private static let dayKey = "googleVoiceDay"
+
+    private static var pacific: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles") ?? .current
+        return calendar
+    }
+
+    private static var day: String {
+        let c = pacific.dateComponents([.year, .month, .day], from: Date())
+        return "\(c.year ?? 0)-\(c.month ?? 0)-\(c.day ?? 0)"
+    }
+
+    /// Days left in Google's month, today included (0.72.0, for the daily share).
+    static var daysLeftInMonth: Int { CloudPacing.daysLeft(on: Date(), calendar: pacific) }
+
+    /// Characters sent today, Pacific time (0.72.0).
+    @MainActor static var usedToday: Int {
+        guard let saved = UserDefaults.standard.dictionary(forKey: dayKey), saved["day"] as? String == day else { return 0 }
+        return saved["chars"] as? Int ?? 0
+    }
+
     private static var month: String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/Los_Angeles") ?? .current
@@ -61,6 +83,7 @@ enum GoogleVoice {
     @MainActor private static func addUsage(_ n: Int) {
         let total: Int = usedThisMonth + n
         UserDefaults.standard.set(["month": month, "chars": total], forKey: usageKey)
+        UserDefaults.standard.set(["day": day, "chars": max(0, usedToday + n)], forKey: dayKey)
     }
 
     /// The most to send in a month. Never above the hard stop under the free million.

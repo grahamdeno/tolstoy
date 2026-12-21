@@ -718,19 +718,20 @@ extension AudioStorage {
             + ". They stay in \(folder.name ?? "your folder") until you play them."
     }
 
-    /// Ready before you leave (0.71.0, Graham approved 2026-12-20): when the app opens on Wi-Fi, the recordings of the
+    /// Ready before you leave (0.71.0, Graham approved 2026-12-20): when the app opens (any network, Graham: "WiFi
+    /// doesn't matter"; the Wi-Fi only setting still applies), the recordings of the
     /// unfinished book last listened to and of the first unfinished book in the reading order come back to the phone
     /// if they were removed to save space or kept only in the reader's folder, so starting one in the car never waits
-    /// on a download. Downloads are Wi-Fi only (they wait rather than use cellular); finished books are left alone.
+    /// on a download. Finished books are left alone.
     func prepareAhead() {
-        guard let library, Connection.isOnline, !Connection.isExpensive else { return }
+        guard let library, Connection.isOnline else { return }
         let firstUnfinished = library.visibleWantOrder.first { !library.isFinished($0) }
         let last = SpeechPlayer.lastBook(library: library).flatMap { library.isFinished($0) ? nil : $0 }
         for id in Self.aheadCandidates(last: last, firstWanted: firstUnfinished,
                                        audioFor: { library.isAudio($0) ? $0 : library.pairedAudio(forText: $0) })
         where isRemoved(id) && !busy.contains(id) && !library.isFinished(id) {
-            ListeningLog.shared.add("Getting \(library.book(id: id)?.title ?? "a book") ready on Wi-Fi")
-            _ = downloadAgain(id, play: false, wifiOnly: true)
+            ListeningLog.shared.add("Getting \(library.book(id: id)?.title ?? "a book") ready")
+            _ = downloadAgain(id, play: false)
         }
     }
 

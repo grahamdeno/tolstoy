@@ -53,6 +53,8 @@ struct GoogleVoicesView: View {
                         .font(.footnote).foregroundStyle(Theme.secondary)
                     Text(hoursLeft)
                         .font(.footnote).foregroundStyle(Theme.secondary)
+                    Text(pace)
+                        .font(.footnote).foregroundStyle(Theme.secondary)
                     if let ready = bookReady {
                         Text(ready).font(.footnote).foregroundStyle(Theme.secondary)
                     }
@@ -63,7 +65,7 @@ struct GoogleVoicesView: View {
                 }
                 .onChange(of: limit) { _, v in GoogleVoice.monthlyLimit = v }
             } header: { Text("This month") } footer: {
-                Text("Chirp 3 HD includes a million characters a month, free. Tolstoy stops at \(CloudAllowance.hardStop.formatted()) so the month stays inside that. What you don't use carries forward until the 1st, Pacific time, when Google's count resets.")
+                Text("Chirp 3 HD includes a million characters a month, free. Tolstoy stops at \(CloudAllowance.hardStop.formatted()) so the month stays inside that. Each day prepares its share: the book you're listening to first, then your Now reading books and the next in your reading order. A missed day's share moves to the days after it, and the last days of the month use what's left, until the 1st, Pacific time, when Google's count resets.")
             }
 
             Section {
@@ -88,6 +90,17 @@ struct GoogleVoicesView: View {
         .navigationTitle("Google voices")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { used = GoogleVoice.usedThisMonth; limit = GoogleVoice.monthlyLimit }
+    }
+
+    /// Today's share of the month (0.72.0): what's left over the days left, so a missed day isn't lost.
+    private var pace: String {
+        let days = GoogleVoice.daysLeftInMonth
+        let today = GoogleVoice.usedToday
+        let target = CloudPacing.todayTarget(remainingMonth: max(0, limit - used), usedToday: today, daysLeft: days)
+        if days <= CloudPacing.endOfMonthDays {
+            return "Last \(days == 1 ? "day" : "\(days) days") of the month: the rest goes to books in your reading order."
+        }
+        return "Today \(today.formatted()) of \(target.formatted()) · \(days) days left. A missed day raises the days after it."
     }
 
     private var hoursLeft: String {

@@ -62,6 +62,8 @@ struct TolstoyApp: App {
                     // If iOS ran out of background time mid-page, carry on converting now the app is back.
                     if phase == .active {
                         CloudSpeechWorker.shared.schedule()
+                        // 0.72.0: today's share of Google voice is prepared whenever the app opens, on any network.
+                        CloudSpeechWorker.shared.kick()
                         VoiceList.refresh()
                         VoiceList.tidy(settings)
                         conversion.resumeIfPaused()

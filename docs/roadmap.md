@@ -578,6 +578,22 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.72.0 The free Google month, used every day
+
+- Graham, 2026-12-20: "I have so many free ones each [month] and I don't want them to go without being used. But
+  daily consume should be appropriately prioritized." "WiFi doesn't matter."
+- Daily share: what's left of the month (950,000 at most) over the days left, Pacific time, today included; a missed
+  day raises the share of the days after it. The last three days spend what remains further down the reading order.
+- Order: the book being listened to, about three hours ahead, outside the share (listening now always comes first);
+  then each Now reading book (most recently opened first) and the first three in the reading order, opened or not,
+  about ninety minutes ahead each. Finished books, books a narrator reads and paper-only books never.
+- Reliable: a passage Google rejects is skipped and noted (it used to stop all work); a dropped connection or a busy
+  Google is retried after 20, 40 and 60 seconds instead of ending the run. Work runs whenever the app opens, while
+  listening, and in the overnight background task on the charger; any network.
+- Settings > Google voices shows today's use against today's share and the days left; each run is in the listening log.
+- Ready before you leave (0.71.0) now uses any network too (the Wi-Fi only setting still applies).
+- Tests: CloudPacingTests.
+
 ## v0.71.0 Listening you can count on (Audible parity), and the colour clouds back
 
 - Graham, 2026-12-20: "more parity with Audible" for how reliably listening works, by itself and with the text,

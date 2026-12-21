@@ -40,6 +40,37 @@ struct CloudBookPlan: Equatable {
     var position: ReadingPosition
     var finished: Bool
     var passages: [CloudPassage]
+    /// 0.72.0: on Now reading, its place in the reading order, and whether a Cloud voice would ever read it (a book
+    /// with its own narrator never is).
+    var readingNow = false
+    var wantRank: Int? = nil
+    var voiced = true
+}
+
+/// The free month spent evenly (0.72.0, Graham, 2026-12-20: "I don't want them to go without being used"). Each day
+/// may use what's left of the month divided by the days left, so a missed day raises the share of the days after it
+/// and nothing expires; the last days spend what remains.
+enum CloudPacing {
+    /// The last days of the month spend whatever is left, further down the reading order.
+    static let endOfMonthDays = 3
+
+    static func daysLeft(on date: Date, calendar: Calendar) -> Int {
+        guard let range = calendar.range(of: .day, in: .month, for: date) else { return 1 }
+        let today = calendar.component(.day, from: date)
+        return max(1, range.count - today + 1)
+    }
+
+    /// Today's share: what was left this morning (left now plus used today) over the days left, today included.
+    static func todayTarget(remainingMonth: Int, usedToday: Int, daysLeft: Int) -> Int {
+        max(0, remainingMonth + usedToday) / max(1, daysLeft)
+    }
+}
+
+struct CloudJob: Equatable {
+    var book: UUID
+    var passage: CloudPassage
+    /// Counted against today's share. The book being listened to is not: listening now always comes first.
+    var paced: Bool
 }
 
 enum CloudSpeechPlan {
@@ -57,6 +88,43 @@ enum CloudSpeechPlan {
             for passage in book.passages where passage.isAtOrAfter(book.position) {
                 jobs.append((book.id, passage))
             }
+        }
+        return jobs
+    }
+
+    /// About three hours ahead of the listener (0.72.0).
+    static let currentAhead = 160_000
+    /// About an hour and a half ahead in each other book.
+    static let perBook = 80_000
+
+    /// The day's work in order (0.72.0): the book being listened to, about three hours ahead, outside the daily share;
+    /// then each Now reading book, most recently opened first, and the first three of the reading order (opened or
+    /// not), about an hour and a half ahead each; in the last days of the month, every unfinished book in the
+    /// reading order, as far as the month allows. Finished books, and books a narrator reads, never.
+    static func paced(books: [CloudBookPlan], current: UUID?, endOfMonth: Bool) -> [CloudJob] {
+        let usable = books.filter { $0.voiced && !$0.finished }
+        var jobs: [CloudJob] = []
+        var done = Set<UUID>()
+        func ahead(_ book: CloudBookPlan, cap: Int?, paced: Bool) {
+            var total = 0
+            for passage in book.passages where passage.isAtOrAfter(book.position) {
+                if let cap, total >= cap { break }
+                jobs.append(CloudJob(book: book.id, passage: passage, paced: paced))
+                total += GoogleVoice.size(passage.text)
+            }
+        }
+        if let book = usable.first(where: { $0.id == current }) {
+            ahead(book, cap: currentAhead, paced: false)
+            done.insert(book.id)
+        }
+        let reading = usable.filter { $0.readingNow && !done.contains($0.id) }
+            .sorted { ($0.openedAt ?? .distantPast) > ($1.openedAt ?? .distantPast) }
+        for book in reading { ahead(book, cap: perBook, paced: true); done.insert(book.id) }
+        let wanted = usable.filter { $0.wantRank != nil }.sorted { ($0.wantRank ?? 0) < ($1.wantRank ?? 0) }
+        for book in wanted.filter({ !done.contains($0.id) }).prefix(3) { ahead(book, cap: perBook, paced: true); done.insert(book.id) }
+        if endOfMonth {
+            // Already-listed passages are skipped as saved when the run reaches them again.
+            for book in reading + wanted { ahead(book, cap: nil, paced: true) }
         }
         return jobs
     }
@@ -223,30 +291,66 @@ final class CloudSpeechWorker {
         guard let library, let settings, let voice = settings.cloudVoice else { return }
         guard Keychain.readGoogleKey() != nil else { return }
         evict(library: library, voice: voice.name)
+        let daysLeft = GoogleVoice.daysLeftInMonth
+        let endOfMonth = daysLeft <= CloudPacing.endOfMonthDays
+        let target = CloudPacing.todayTarget(remainingMonth: GoogleVoice.remaining, usedToday: GoogleVoice.usedToday,
+                                             daysLeft: daysLeft)
         let plans = plans(library: library, voice: voice.name, readsCaptions: settings.readsCaptions)
-        let jobs = CloudSpeechPlan.work(books: plans, current: PlayerHub.player?.bookID)
+        let jobs = CloudSpeechPlan.paced(books: plans, current: PlayerHub.player?.bookID ?? SpeechPlayer.lastBook(library: library),
+                                         endOfMonth: endOfMonth)
+        let startedWith = GoogleVoice.usedToday
+        defer {
+            let made = GoogleVoice.usedToday - startedWith
+            if made > 0 {
+                ListeningLog.shared.add("Google voice: \(made.formatted()) characters made ready (today \(GoogleVoice.usedToday.formatted()) of \(target.formatted()))")
+            }
+        }
         for job in jobs {
             if Task.isCancelled { return }
             if CloudSpeechCache.isCached(bookID: job.book, voice: voice.name, page: job.passage.page, chunk: job.passage.chunk, text: job.passage.text) {
                 continue
             }
+            if job.paced, !endOfMonth, GoogleVoice.usedToday >= target { return }
+            switch await voiceWithRetries(job, voice: voice) {
+            case .done, .skipped: continue
+            case .stop: return
+            }
+        }
+    }
+
+    private enum Outcome { case done, skipped, stop }
+
+    /// One passage, retried after a dropped connection or a busy Google (0.72.0) rather than ending the run; a
+    /// passage Google rejects is skipped and noted, so it can never hold up the rest.
+    private func voiceWithRetries(_ job: CloudJob, voice: GoogleVoice.Voice) async -> Outcome {
+        for attempt in 0..<3 {
+            if Task.isCancelled { return .stop }
             do {
                 var data = Data()
                 for piece in GoogleVoice.pieces(job.passage.text) {
-                    if Task.isCancelled { return }
+                    if Task.isCancelled { return .stop }
                     data.append(try await GoogleVoice.speakPiece(piece, voice: voice))
                 }
-                try CloudSpeechCache.save(data, bookID: job.book, voice: voice.name, page: job.passage.page, chunk: job.passage.chunk, text: job.passage.text)
+                try CloudSpeechCache.save(data, bookID: job.book, voice: voice.name, page: job.passage.page,
+                                          chunk: job.passage.chunk, text: job.passage.text)
+                return .done
             } catch GoogleVoice.Failure.overLimit {
-                return
-            } catch GoogleVoice.Failure.network {
-                return
+                ListeningLog.shared.add("Google voice: this month's allowance is used")
+                return .stop
+            } catch GoogleVoice.Failure.noKey {
+                return .stop
+            } catch GoogleVoice.Failure.rejected(let why) {
+                ListeningLog.shared.add("Google voice skipped a passage (page \(job.passage.page + 1)): \(why)")
+                return .skipped
             } catch is CancellationError {
-                return
+                return .stop
             } catch {
-                return
+                // No connection, or Google busy: wait and try again, longer each time.
+                ListeningLog.shared.add("Google voice: \(error.localizedDescription) Trying again.")
+                try? await Task.sleep(nanoseconds: UInt64(20 * (attempt + 1)) * 1_000_000_000)
             }
         }
+        return .stop
     }
 
     private func evict(library: Library, voice: String) {
@@ -279,7 +383,11 @@ final class CloudSpeechWorker {
                 openedAt: library.notNow.contains(book.id) ? nil : library.lastOpened[book.id],
                 position: book.position,
                 finished: library.isFinished(book.id),
-                passages: Self.passages(of: book, readsCaptions: readsCaptions)
+                passages: Self.passages(of: book, readsCaptions: readsCaptions),
+                readingNow: library.isReadingNow(book.id),
+                wantRank: library.visibleWantOrder.firstIndex(of: book.id),
+                voiced: library.audioInfo(for: book.id) == nil && library.pairedAudio(forText: book.id) == nil
+                    && !library.isPaperOnly(book.id)
             )
         }
     }
