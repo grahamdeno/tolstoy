@@ -196,3 +196,46 @@ extension Library {
         try? store.saveEditionOK(editionOK)
     }
 }
+
+/// What a mismatch means for the reader and the one thing to do about it (0.73.0, Graham, 2026-12-20: "I wish the
+/// solution was more self evident"). Worked out from the same facts the check uses.
+struct EditionProblem: Equatable {
+    enum Fix: Equatable { case fullRecording, fullText, matchingText }
+    var verdict: String
+    var why: String
+    var fix: Fix
+    var action: String
+    var keep: String
+
+    static func from(_ f: EditionCheck.Facts, reasons: [String]) -> EditionProblem {
+        if let audio = f.audioSeconds, audio > 0, let text = f.textSeconds, text > 60 {
+            let ratio = audio / text
+            if ratio < 0.6 {
+                let part = ratio < 0.35 ? "most of the text" : "parts of the text"
+                return EditionProblem(verdict: "Your recording is shortened",
+                                      why: "It runs \(ListeningTime.short(audio)); the full book runs about \(ListeningTime.short(text)). Listening will skip \(part).",
+                                      fix: .fullRecording, action: "Find the full recording", keep: "Keep the short one")
+            }
+            if ratio > 1.8 {
+                return EditionProblem(verdict: "Your ebook is shorter than the recording",
+                                      why: "The recording runs \(ListeningTime.short(audio)); the ebook about \(ListeningTime.short(text)). The ebook may be shortened, or the recording holds more than this book.",
+                                      fix: .fullText, action: "Find the full ebook", keep: "Keep both")
+            }
+        }
+        if let line = reasons.first(where: { $0.hasPrefix("Different translations") }) {
+            return EditionProblem(verdict: "Different translations", why: line + " The words won't line up.",
+                                  fix: .matchingText, action: "Find the matching ebook", keep: "Keep both")
+        }
+        if let line = reasons.first(where: { $0.hasPrefix("The printed book has") || $0.hasPrefix("Different publishers") }) {
+            return EditionProblem(verdict: "Your paper copy is another edition", why: line + " Page numbers won't line up.",
+                                  fix: .matchingText, action: "Find the matching ebook", keep: "Keep both")
+        }
+        if reasons.isEmpty {
+            return EditionProblem(verdict: "The words don't match",
+                                  why: "A spot check didn't find the recording's words in the ebook: probably a different translation.",
+                                  fix: .matchingText, action: "Find the matching ebook", keep: "Keep both")
+        }
+        return EditionProblem(verdict: "These copies don't match", why: reasons.joined(separator: " "),
+                              fix: .matchingText, action: "Find a matching copy", keep: "Keep both")
+    }
+}

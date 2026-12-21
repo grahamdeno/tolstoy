@@ -9,6 +9,7 @@ struct EditionsView: View {
     @State private var finding: Target?
     @State private var cheap: Target?
     @State private var asking: Library.EditionRow?
+    @State private var narrator: Target?
     @State private var words = WordCheck.shared
 
     struct Target: Identifiable { let id: UUID; var show: FindEditionSheet.Show = .all }
@@ -18,6 +19,9 @@ struct EditionsView: View {
             if let rows {
                 let unsolved = rows.filter { !$0.markedFine && (isDifferent($0.verdict) || words.results[$0.id]?.verdict == .different) }
                 let rest = rows.filter { row in !unsolved.contains { $0.id == row.id } }
+                Text("Where your copies of a book don't match. Each shows what's wrong and the one thing to do.")
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                    .listRowBackground(Color.clear)
                 if rows.isEmpty {
                     Text("Link an audiobook, ebook or paper copy of the same book and they'll be checked here.")
                         .foregroundStyle(Theme.secondary)
@@ -25,26 +29,7 @@ struct EditionsView: View {
                 if !unsolved.isEmpty {
                     Section {
                         ForEach(unsolved) { row in
-                            VStack(alignment: .leading, spacing: 10) {
-                                header(row)
-                                if case .different(let reasons) = row.verdict {
-                                    ForEach(reasons, id: \.self) { Text($0).font(.footnote).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true) }
-                                }
-                                wordLine(row)
-                                ButtonRow {
-                                    Button("Find the right one") { finding = Target(id: row.id, show: row.lookFor) }
-                                        .buttonStyle(.tolstoyPrimary)
-                                    Button("It's fine") { mark(row, ok: true) }
-                                        .buttonStyle(.tolstoySecondary)
-                                }
-                                ButtonRow {
-                                    Button("Ask Claude", systemImage: "sparkles") { asking = row }
-                                        .buttonStyle(.tolstoyQuiet)
-                                    Button("Find a cheap copy") { cheap = Target(id: row.id) }
-                                        .buttonStyle(.tolstoyQuiet)
-                                }
-                            }
-                            .padding(.vertical, 6)
+                            problemCard(row)
                         }
                     } header: { Text("Unsolved · \(unsolved.count)") }
                 }
@@ -76,19 +61,82 @@ struct EditionsView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.ground)
         .navigationTitle("Check editions")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                if let rows, rows.contains(where: { pair($0) != nil }) {
-                    Button("Check all words") {
-                        for row in rows where words.results[row.id] == nil { checkWords(row) }
-                    }
-                }
-            }
-        }
         .task { rows = await library.editionRows() }
         .sheet(item: $finding, onDismiss: reload) { FindEditionSheet(bookID: $0.id, prefer: $0.show) }
         .sheet(item: $asking) { row in EditionAdviceSheet(row: row).claudeAccessGate() }
         .sheet(item: $cheap) { CheapCopySheet(bookID: $0.id).claudeAccessGate() }
+        .sheet(item: $narrator, onDismiss: reload) { FindNarratorSheet(bookID: $0.id) }
+    }
+
+    /// A plain verdict, what it means, one main action and one way to keep things as they are (0.73.0). The rest of
+    /// the tools are under ⋯.
+    @ViewBuilder
+    private func problemCard(_ row: Library.EditionRow) -> some View {
+        let reasons: [String] = { if case .different(let r) = row.verdict { return r } else { return [] } }()
+        let problem = EditionProblem.from(row.facts, reasons: reasons)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(row.title).font(.system(.title3, design: .serif).weight(.semibold)).foregroundStyle(Theme.ink)
+                    .lineLimit(3)
+                Spacer(minLength: 8)
+                moreMenu(row)
+            }
+            Text(problem.verdict).font(.headline).foregroundStyle(Theme.ink)
+            Text(problem.why).font(.subheadline).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+            wordResult(row)
+            Button(problem.action) { fix(problem.fix, row: row) }
+                .buttonStyle(.tolstoyPrimary)
+                .padding(.top, 4)
+            Button(problem.keep) { mark(row, ok: true) }
+                .buttonStyle(.tolstoyQuiet)
+                .frame(maxWidth: .infinity)
+            if problem.fix == .fullRecording {
+                Text("Free full recordings from LibriVox and the Internet Archive. Switching keeps your place and notes.")
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+            }
+        }
+        .padding(.vertical, 8)
+    }
+
+    private func moreMenu(_ row: Library.EditionRow) -> some View {
+        Menu {
+            if pair(row) != nil {
+                Button("Check words", systemImage: "waveform.badge.magnifyingglass") { checkWords(row) }
+            }
+            Button("Find another edition", systemImage: "magnifyingglass") { finding = Target(id: row.id, show: .all) }
+            Button("Ask Claude", systemImage: "sparkles") { asking = row }
+            Button("Find a cheap copy", systemImage: "tag") { cheap = Target(id: row.id) }
+        } label: {
+            Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(Theme.secondary)
+                .frame(width: 44, height: 44)
+        }
+        .accessibilityLabel("More for \(row.title)")
+    }
+
+    private func fix(_ fix: EditionProblem.Fix, row: Library.EditionRow) {
+        switch fix {
+        case .fullRecording:
+            if let audio = pair(row)?.audio ?? row.copies.first(where: { $0.kind == .audiobook })?.bookID {
+                narrator = Target(id: audio)
+            } else {
+                finding = Target(id: row.id, show: .audiobooks)
+            }
+        case .fullText, .matchingText:
+            finding = Target(id: row.id, show: .ebooks)
+        }
+    }
+
+    /// A word check's result, when one was run from ⋯.
+    @ViewBuilder
+    private func wordResult(_ row: Library.EditionRow) -> some View {
+        if words.running.contains(row.id) {
+            HStack(spacing: 8) { ProgressView(); Text("Listening to three spots…").font(.footnote).foregroundStyle(Theme.secondary) }
+        } else if let result = words.results[row.id] {
+            Label(result.line, systemImage: result.verdict == .same ? "checkmark.seal" : result.verdict == .different ? "xmark.seal" : "questionmark.circle")
+                .font(.footnote)
+                .foregroundStyle(result.verdict == .different ? Theme.warning : Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     /// The audiobook and the ebook or scan of a row, when it has both.
