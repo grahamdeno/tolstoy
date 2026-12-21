@@ -14,6 +14,13 @@ final class AudioReliabilityTests: XCTestCase {
                        "a long call: don't start on its own")
     }
 
+    func testReadingOnIsMoreThanAGlance() {
+        let here = ReadingPosition(page: 4, chunk: 2)
+        XCTAssertFalse(SpeechPlayer.readOn(from: here, to: ReadingPosition(page: 4, chunk: 3)))
+        XCTAssertTrue(SpeechPlayer.readOn(from: here, to: ReadingPosition(page: 4, chunk: 5)))
+        XCTAssertTrue(SpeechPlayer.readOn(from: here, to: ReadingPosition(page: 5, chunk: 0)))
+    }
+
     func testRemoteSkipIsThirtySeconds() {
         XCTAssertEqual(SpeechPlayer.remoteSkip, 30)
         XCTAssertTrue(SpeechPlayer.remoteRates.contains(1))

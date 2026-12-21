@@ -69,12 +69,13 @@ struct TolstoyApp: App {
                         backup.backUpIfDue(library: library)
                         AudioStorage.shared.removeFinishedIfAsked()
                         AudioStorage.shared.prepareAhead()
+                        // Siri learns the library's titles for "Play <book> in Tolstoy" (0.71.0).
+                        TolstoyShortcuts.updateAppShortcutParameters()
                     }
                     if phase != .active {
-                        player.savePlaceNow()
+                        player.savePlaceIfPlaying()
                         library.flushPositions()
                     }
-                    if phase == .background { AudioStorage.shared.prepareAhead() }
                 }
                 .environment(library)
                 .environment(settings)

@@ -81,14 +81,14 @@ final class JobQueue {
 
     /// 0.56.0: downloads a removed audiobook's free recording again, into the same book.
     @discardableResult
-    func restore(_ bookID: UUID, title: String, from source: AudioSource) -> Bool {
+    func restore(_ bookID: UUID, title: String, from source: AudioSource, wifiOnly: Bool = false) -> Bool {
         guard reconnected else { return false }
         if downloads.contains(where: { $0.restoreFor == bookID && $0.isActive }) { return true }
         let found = BookFinder.Found(id: source.id, kind: .audiobook, title: title, author: "", seconds: nil,
                                      download: source.download)
         let ticket = DownloadTicket(jobID: UUID().uuidString, title: title, author: "", isAudio: true, forBook: bookID,
                                     seconds: nil, restoreFor: bookID)
-        let cellular = !(settings?.downloadsWiFiOnly ?? false)
+        let cellular = !(wifiOnly || (settings?.downloadsWiFiOnly ?? false))
         guard BackgroundDownloads.shared.start(found, ticket: ticket, cellular: cellular) else { return false }
         downloads.append(Download(id: ticket.jobID, foundID: nil, title: title, isAudio: true, forBook: bookID, restoreFor: bookID))
         return true

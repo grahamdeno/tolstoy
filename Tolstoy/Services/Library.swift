@@ -265,7 +265,6 @@ final class Library {
         return (audioID, PairedPlace.seconds(chapter: index, fraction: fraction, in: audio))
     }
 
-    /// The number of words on a page before a paragraph and character: how the narration map counts printed words.
     /// The paragraph holding a printed word (counted as `wordIndex` counts them). The inverse of `wordIndex`.
     nonisolated static func chunkIndex(in page: String, word: Int) -> Int {
         let chunks = TextChunker.chunks(from: page)
@@ -277,6 +276,7 @@ final class Library {
         return max(0, chunks.count - 1)
     }
 
+    /// The number of words on a page before a paragraph and character: how the narration map counts printed words.
     nonisolated static func wordIndex(in page: String, chunk: Int, character offset: Int) -> Int {
         // Counted the way the narration map counts: printed words of chunks that aren't pictures.
         let chunks = TextChunker.chunks(from: page)

@@ -10,7 +10,7 @@ import Observation
 @Observable
 final class ListeningLog {
     static let shared = ListeningLog()
-    static let limit = 400
+    nonisolated static let limit = 400
 
     struct Entry: Codable, Equatable {
         var at: Date

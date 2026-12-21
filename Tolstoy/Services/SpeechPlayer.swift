@@ -89,6 +89,8 @@ final class SpeechPlayer: NSObject {
     @ObservationIgnored private var currentUtterance: AVSpeechUtterance?
     /// 0.71.0: set when a call, Siri or directions paused the book, so it carries on when they end (if iOS says to).
     @ObservationIgnored private var interruptedWhilePlaying = false
+    /// The paired ebook's place when the narrator paused (0.71.0), to tell real reading-on from a glance.
+    @ObservationIgnored private var textPlaceAtPause: (textID: UUID, position: ReadingPosition)?
     @ObservationIgnored fileprivate var narratorStatusObservers: [NSKeyValueObservation] = []
     @ObservationIgnored fileprivate var narratorFailObserver: NSObjectProtocol?
     @ObservationIgnored fileprivate var narratorStallObserver: NSObjectProtocol?
@@ -139,11 +141,10 @@ final class SpeechPlayer: NSObject {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.audioServicesReset() }
         }
-        // 0.71.0: the place is saved the moment the app leaves the screen or iOS ends it, not up to ten seconds later.
-        for name in [UIApplication.didEnterBackgroundNotification, UIApplication.willTerminateNotification] {
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.savePlaceNow() }
-            }
+        // 0.71.0: the place is saved the moment iOS ends the app (leaving the screen is handled by the app), not up to
+        // ten seconds later.
+        NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.savePlaceIfPlaying() }
         }
         NotificationCenter.default.addObserver(forName: .deviceDidShake, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.extendSleepTimer() }
@@ -222,6 +223,13 @@ final class SpeechPlayer: NSObject {
     }
 
     /// Saves the narrator's place now (and a paired ebook's), such as before opening the ebook.
+    /// Leaving the screen or being ended (0.71.0): saves only while playing. Paused, the place was saved at the pause,
+    /// and saving again would undo reading done by eye in the ebook since then.
+    func savePlaceIfPlaying() {
+        guard isPlaying else { return }
+        savePlaceNow()
+    }
+
     func savePlaceNow() {
         saveNarratorPlace(force: true)
         // A book read by a voice: its paragraph (0.71.0, also when the app leaves the screen).
@@ -264,6 +272,9 @@ final class SpeechPlayer: NSObject {
         if let narrator {
             narrator.pause()
             saveNarratorPlace(force: true)
+            if let id = bookID, let textID = library.pairedText(forAudio: id), let text = library.book(id: textID) {
+                textPlaceAtPause = (textID, text.position)
+            }
         } else if let cloudPlayer {
             cloudPlayer.pause()
         } else {
@@ -277,12 +288,17 @@ final class SpeechPlayer: NSObject {
     }
 
     func resume() {
+        let afterInterruption = interruptedWhilePlaying
         interruptedWhilePlaying = false
-        // 0.71.0, the most recent place wins: the ebook was read on since the narrator paused, so Play starts the
-        // narrator where the reading stopped (as starting from the ebook does), not at the old listening place.
-        if narrator != nil, let id = bookID, let textID = library.pairedText(forAudio: id),
-           let audio = library.audioInfo(for: id), let synced = audio.syncedTextPosition,
-           let text = library.book(id: textID), text.position != synced, !library.isPaperOnly(textID) {
+        // 0.71.0, the most recent place wins: the ebook was read on since the narrator paused (another page or a few
+        // paragraphs, not a glance), so Play starts the narrator where the reading stopped, as starting from the ebook
+        // does. Never after a call or directions: nobody read in between.
+        let atPause = textPlaceAtPause
+        textPlaceAtPause = nil
+        if !afterInterruption, narrator != nil, let id = bookID, let atPause,
+           library.pairedText(forAudio: id) == atPause.textID, !library.isPaperOnly(atPause.textID),
+           let text = library.book(id: atPause.textID), Self.readOn(from: atPause.position, to: text.position) {
+            let textID = atPause.textID
             ListeningLog.shared.add("Play: the ebook was read on, so the narrator starts there")
             play(bookID: textID, from: text.position)
             return
@@ -1024,6 +1040,7 @@ final class SpeechPlayer: NSObject {
                 guard let self else { return }
                 if self.isPlaying {
                     ListeningLog.shared.add("Pause from the Lock Screen, AirPods or car")
+                    self.interruptedWhilePlaying = false
                     self.pause()
                 } else {
                     self.remotePlay()
@@ -1066,8 +1083,8 @@ final class SpeechPlayer: NSObject {
     }
 
     /// The remote skip, in seconds (Audible's).
-    static let remoteSkip: Double = 30
-    static let remoteRates: [Double] = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
+    nonisolated static let remoteSkip: Double = 30
+    nonisolated static let remoteRates: [Double] = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
 
     /// Play from outside the app. With nothing loaded (iOS closed Tolstoy, then the car or AirPods asked to play),
     /// the book last listened to starts from its place, as the Keep listening widget already does.
@@ -1149,6 +1166,11 @@ final class SpeechPlayer: NSObject {
         }
     }
 
+    /// Reading on: another page, or at least three paragraphs further on the same page.
+    nonisolated static func readOn(from: ReadingPosition, to: ReadingPosition) -> Bool {
+        to.page != from.page || abs(to.chunk - from.chunk) >= 3
+    }
+
     nonisolated static func shouldResumeAfterInterruption(wasPlaying: Bool, shouldResume: Bool, pausedFor: TimeInterval) -> Bool {
         wasPlaying && shouldResume && pausedFor < 10 * 60
     }
@@ -1168,7 +1190,7 @@ final class SpeechPlayer: NSObject {
         synthesizer = AVSpeechSynthesizer()
         synthesizer.delegate = self
         configureRemoteCommandsAgain()
-        if wasPlaying { isPlaying = false; pausedAt = Date() }
+        if wasPlaying { isPlaying = false; pausedAt = Date(); accountListening() }
         updateNowPlaying()
     }
 
@@ -1196,7 +1218,7 @@ final class SpeechPlayer: NSObject {
                 ?? "\(library.unitName(for: bookID)) \(position.page + 1) of \(book.pageCount)",
             MPMediaItemPropertyMediaType: MPMediaType.audioBook.rawValue,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
-            MPNowPlayingInfoPropertyDefaultPlaybackRate: settings.speedMultiplier,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
         ]
         if let author = library.author(of: bookID), !author.isEmpty { info[MPMediaItemPropertyAlbumTitle] = author }
@@ -1213,6 +1235,7 @@ final class SpeechPlayer: NSObject {
             info[MPMediaItemPropertyPlaybackDuration] = audio.duration
             info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = audioSeconds
             info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? settings.speedMultiplier : 0.0
+            info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = settings.speedMultiplier
             center.changePlaybackPositionCommand.isEnabled = true
         } else {
             // 0.71.0: a book read by a voice shows the chapter's progress (estimated from its words), so the Lock

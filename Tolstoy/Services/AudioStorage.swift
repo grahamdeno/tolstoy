@@ -339,7 +339,7 @@ final class AudioStorage {
         return "Not downloaded"
     }
 
-    func downloadAgain(_ bookID: UUID, play: Bool) -> String {
+    func downloadAgain(_ bookID: UUID, play: Bool, wifiOnly: Bool = false) -> String {
         if folderBooks[bookID] != nil { return fetchFolderBook(bookID, play: play) }
         if inFolder(bookID) { return fetchFromFolder(bookID, play: play) }
         guard let library, let source = sources[bookID], let book = library.book(id: bookID),
@@ -348,7 +348,7 @@ final class AudioStorage {
         }
         guard Connection.isOnline else { return "Not downloaded. Connect to download it." }
         let waitsForWiFi = settings?.downloadsWiFiOnly == true && Connection.isExpensive
-        guard JobQueue.shared.restore(bookID, title: book.title, from: source) else {
+        guard JobQueue.shared.restore(bookID, title: book.title, from: source, wifiOnly: wifiOnly) else {
             return "This download couldn't start. Try again."
         }
         if waitsForWiFi { return "Not downloaded. It downloads when you're on Wi-Fi." }
@@ -718,19 +718,19 @@ extension AudioStorage {
             + ". They stay in \(folder.name ?? "your folder") until you play them."
     }
 
-    /// First play of a folder audiobook: copies (or joins) it from the folder, checks the size against the folder's
-    /// listing and that it opens with a length, puts it in place, fills in length and chapters. The folder is only read.
-    /// Ready before you leave (0.71.0): on Wi-Fi, the recordings of the book last listened to and of the first book in
-    /// the reading order come back to the phone if they were removed to save space or kept only in the reader's
-    /// folder, so starting one in the car never waits on a download. Only on Wi-Fi, never on cellular.
+    /// Ready before you leave (0.71.0, Graham approved 2026-12-20): when the app opens on Wi-Fi, the recordings of the
+    /// unfinished book last listened to and of the first unfinished book in the reading order come back to the phone
+    /// if they were removed to save space or kept only in the reader's folder, so starting one in the car never waits
+    /// on a download. Downloads are Wi-Fi only (they wait rather than use cellular); finished books are left alone.
     func prepareAhead() {
         guard let library, Connection.isOnline, !Connection.isExpensive else { return }
-        for id in Self.aheadCandidates(last: SpeechPlayer.lastBook(library: library),
-                                       firstWanted: library.visibleWantOrder.first,
+        let firstUnfinished = library.visibleWantOrder.first { !library.isFinished($0) }
+        let last = SpeechPlayer.lastBook(library: library).flatMap { library.isFinished($0) ? nil : $0 }
+        for id in Self.aheadCandidates(last: last, firstWanted: firstUnfinished,
                                        audioFor: { library.isAudio($0) ? $0 : library.pairedAudio(forText: $0) })
-        where isRemoved(id) && !busy.contains(id) {
+        where isRemoved(id) && !busy.contains(id) && !library.isFinished(id) {
             ListeningLog.shared.add("Getting \(library.book(id: id)?.title ?? "a book") ready on Wi-Fi")
-            _ = downloadAgain(id, play: false)
+            _ = downloadAgain(id, play: false, wifiOnly: true)
         }
     }
 
@@ -743,6 +743,8 @@ extension AudioStorage {
         return result
     }
 
+    /// First play of a folder audiobook: copies (or joins) it from the folder, checks the size against the folder's
+    /// listing and that it opens with a length, puts it in place, fills in length and chapters. The folder is only read.
     func fetchFolderBook(_ bookID: UUID, play: Bool) -> String {
         guard let library, let book = library.book(id: bookID), let entry = folderBooks[bookID],
               let info = library.audioInfo(for: bookID) else { return "This audiobook isn't in your folder." }

@@ -35,7 +35,7 @@ struct BookQuery: EntityStringQuery {
     private func playable() -> [BookEntity] {
         guard let library = PlayerHub.library else { return [] }
         return library.books
-            .filter { !library.isPaperOnly($0.id) }
+            .filter { !library.isPaperOnly($0.id) && library.kind(of: $0) == .book }
             .sorted { (library.lastOpened[$0.id] ?? .distantPast) > (library.lastOpened[$1.id] ?? .distantPast) }
             .map { BookEntity(id: $0.id, title: $0.title) }
     }
@@ -107,7 +107,6 @@ struct TolstoyShortcuts: AppShortcutsProvider {
         AppShortcut(intent: ToggleListeningIntent(), phrases: [
             "Resume my book in \(.applicationName)",
             "Keep listening in \(.applicationName)",
-            "Pause \(.applicationName)",
         ], shortTitle: "Keep listening", systemImageName: "headphones")
         AppShortcut(intent: SkipBackIntent(), phrases: [
             "Skip back in \(.applicationName)",

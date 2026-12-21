@@ -10,8 +10,6 @@ struct BookView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(ConversionQueue.self) private var conversion
     @Environment(SpeechPlayer.self) private var player
-    @Environment(Library.self) private var library
-    @Environment(NarrationSync.self) private var narration
     @Environment(\.claudeAccess) private var claudeAccess
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -317,7 +315,9 @@ struct BookView: View {
                     .padding(.vertical, 8)
                     .id(anchorID(ReadingPosition(page: page.index, chunk: 0)))
             } else {
-                let followAudio = narrating ? library.pairedAudio(forText: bookID) : nil
+                // Only pages around the ebook's synced place follow the narrator, so few rows redraw.
+                let near = abs(page.index - (library.book(id: bookID)?.position.page ?? -10)) <= 1
+                let followAudio = narrating && near ? library.pairedAudio(forText: bookID) : nil
                 let marks = startsChapter(page.index)
                     ? Rubrication.marks(for: chunks, isFigure: { FigureMarkup.token(in: $0) != nil }) : [:]
                 ForEach(Array(chunks.enumerated()), id: \.offset) { offset, chunk in
@@ -648,6 +648,8 @@ private struct ParagraphRow: View {
     var plainTap: () -> Void = {}
 
     @Environment(SpeechPlayer.self) private var player
+    @Environment(Library.self) private var library
+    @Environment(NarrationSync.self) private var narration
     @State private var width: CGFloat = 0
     @State private var taps = 0
 
@@ -762,7 +764,7 @@ private struct ParagraphRow: View {
     private var highlightName: String { isHighlighted ? "Remove highlight" : "Highlight" }
 
     var body: some View {
-        if let follow, isCurrent, player.isPlaying {
+        if let follow, player.isPlaying {
             TimelineView(.periodic(from: .now, by: 0.25)) { _ in
                 gestures(styledText(narratorRange(follow)))
             }
