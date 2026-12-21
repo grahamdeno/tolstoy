@@ -20,4 +20,13 @@ final class LoosePartsTests: XCTestCase {
         XCTAssertEqual(copy?.idPrefix, "1a2b3c4d")
         XCTAssertNil(LooseParts.tolstoyCopy("Anna Karenina"))
     }
+
+    func testFileNamedWithItsAuthorIsTheSameBook() {
+        XCTAssertTrue(FolderScanner.sameBookWithAuthor(title: "Eighteen Upbuilding Discourses", author: "Søren Kierkegaard",
+                                                       fileTitle: "Eighteen-Upbuilding-Discourses-Kierkegaard"))
+        XCTAssertTrue(FolderScanner.sameBookWithAuthor(title: "Eighteen Upbuilding Discourses", author: "",
+                                                       fileTitle: "Eighteen-Upbuilding-Discourses-Kierkegaard"))
+        XCTAssertFalse(FolderScanner.sameBookWithAuthor(title: "Dune", author: "Frank Herbert", fileTitle: "Dune Messiah"))
+        XCTAssertFalse(FolderScanner.sameBookWithAuthor(title: "War and Peace", author: "Leo Tolstoy", fileTitle: "War and Peace Volume Two"))
+    }
 }

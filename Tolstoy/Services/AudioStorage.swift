@@ -846,6 +846,7 @@ extension AudioStorage {
     func folderDocuments() async -> [URL] {
         guard let library, let base = resolvedFolder() else { return [] }
         let known = library.books.map(\.title)
+        let authors = library.books.map { library.author(of: $0.id) ?? "" }
         let found = await Task.detached(priority: .utility) { () -> [URL] in
             let scoped = base.startAccessingSecurityScopedResource()
             defer { if scoped { base.stopAccessingSecurityScopedResource() } }
@@ -854,7 +855,8 @@ extension AudioStorage {
         var seen: Set<String> = []
         let byTitle = found.filter { url in
             let title = FolderScanner.title(of: url)
-            guard !known.contains(where: { FolderScanner.sameBook($0, title) }) else { return false }
+            guard !known.indices.contains(where: { FolderScanner.sameBook(known[$0], title)
+                || FolderScanner.sameBookWithAuthor(title: known[$0], author: authors[$0], fileTitle: title) }) else { return false }
             return seen.insert(title.lowercased()).inserted
         }
         // 0.73.0 (Graham, 2026-12-21: books he'd already added kept coming back as new): a file whose name doesn't
@@ -955,6 +957,23 @@ enum FolderScanner {
             }
         }
         return false
+    }
+
+    /// A file named with the author before or after the title (0.74.0, "Eighteen-Upbuilding-Discourses-Kierkegaard"):
+    /// the title's words, with every other word part of the author's name. Without an author on file, a single
+    /// extra last word is allowed only when the title is three words or more.
+    static func sameBookWithAuthor(title: String, author: String, fileTitle: String) -> Bool {
+        func words(_ s: String) -> [String] {
+            clean(s).lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+        }
+        let t = words(title), f = words(fileTitle), a = Set(words(author))
+        guard t.count >= 2, f.count > t.count else { return false }
+        let extra: [String]
+        if Array(f.prefix(t.count)) == t { extra = Array(f.dropFirst(t.count)) }
+        else if Array(f.suffix(t.count)) == t { extra = Array(f.dropLast(t.count)) }
+        else { return false }
+        if !a.isEmpty { return extra.allSatisfy { a.contains($0) || $0 == "by" } }
+        return t.count >= 3 && extra.count == 1
     }
 
     /// A title without bracketed tags, copy numbers, "(Unabridged)" and underscores.
