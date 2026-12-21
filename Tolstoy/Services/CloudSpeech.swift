@@ -121,7 +121,10 @@ enum CloudSpeechPlan {
             .sorted { ($0.openedAt ?? .distantPast) > ($1.openedAt ?? .distantPast) }
         for book in reading { ahead(book, cap: perBook, paced: true); done.insert(book.id) }
         let wanted = usable.filter { $0.wantRank != nil }.sorted { ($0.wantRank ?? 0) < ($1.wantRank ?? 0) }
-        for book in wanted.filter({ !done.contains($0.id) }).prefix(3) { ahead(book, cap: perBook, paced: true); done.insert(book.id) }
+        for book in wanted where (book.wantRank ?? .max) < 3 && !done.contains(book.id) {
+            ahead(book, cap: perBook, paced: true)
+            done.insert(book.id)
+        }
         if endOfMonth {
             // Already-listed passages are skipped as saved when the run reaches them again.
             for book in reading + wanted { ahead(book, cap: nil, paced: true) }
