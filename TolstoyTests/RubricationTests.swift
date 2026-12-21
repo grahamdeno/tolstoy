@@ -14,6 +14,13 @@ final class RubricationTests: XCTestCase {
         XCTAssertNil(marks[3])
     }
 
+    func testHeadingOnItsOwnLineIsSetApart() {
+        let chunk = "CHAPTER I The Meaning of Life\nHuman beings live in the realm of meanings. We do not experience pure circumstances."
+        let marks = Rubrication.marks(for: [chunk])
+        XCTAssertEqual(marks[0], .headed(("CHAPTER I The Meaning of Life" as NSString).length + 1))
+        XCTAssertNil(Rubrication.headedSplit("Short\ntext"))
+    }
+
     func testSentenceIsNotAHeading() {
         XCTAssertFalse(Rubrication.isHeading("He stood in the doorway and said nothing at all."))
         XCTAssertTrue(Rubrication.isHeading("CHAPTER 1"))

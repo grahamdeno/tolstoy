@@ -402,27 +402,69 @@ struct BookView: View {
 
     /// While reading: one quiet line and a hairline of progress, with Pause (or Play) always one tap away
     /// (0.69.3). Tap the line for the bars.
+    /// The controls that are always there (0.73.0, Graham, 2026-12-20: "hard to use and small"): where you are and
+    /// how long is left, a thicker progress bar, and back 30 seconds, a large Play or Pause, forward 30 seconds and
+    /// More (the full bar). Tapping the page still shows or hides the rest.
     private func quietFooter(_ book: Book) -> some View {
         let here = currentPosition(book)
         let playingHere = listeningHere && player.isPlaying
-        return HStack(spacing: 0) {
+        return VStack(spacing: 6) {
             quietLine(book)
-            Button {
-                Haptics.tap()
-                if listeningHere { player.toggle(bookID: player.bookID ?? bookID) }
-                else { player.play(bookID: bookID, from: here) }
-            } label: {
-                Image(systemName: playingHere ? "pause.fill" : "play.fill")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(theme.accent.color)
-                    .frame(width: 52, height: 44)
+            HStack {
+                footerSkip(-SpeechPlayer.remoteSkip)
+                Spacer()
+                Button {
+                    Haptics.tap()
+                    if listeningHere { player.toggle(bookID: player.bookID ?? bookID) }
+                    else { player.play(bookID: bookID, from: here) }
+                } label: {
+                    Image(systemName: playingHere ? "pause.fill" : "play.fill")
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(theme.paper.color)
+                        .frame(width: 64, height: 64)
+                        .background(Circle().fill(theme.accent.color))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(playingHere ? "Pause" : "Listen from here")
+                Spacer()
+                footerSkip(SpeechPlayer.remoteSkip)
+                Spacer()
+                Button { withAnimation(.snappy) { chrome = true } } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: "ellipsis").font(.title3.weight(.semibold))
+                        Text("More").font(.caption2)
+                    }
+                    .foregroundStyle(theme.ink.color.opacity(0.8))
+                    .frame(width: 56, height: 56)
                     .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("More controls")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(playingHere ? "Pause" : "Listen from here")
-            .padding(.trailing, 10)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 4)
         }
-        .background(theme.paper.color)
+        .background(theme.paper.color.overlay(alignment: .top) { Rectangle().fill(theme.ink.color.opacity(0.08)).frame(height: 1) })
+    }
+
+    /// Back or forward 30 seconds while this book is being read aloud.
+    private func footerSkip(_ seconds: Double) -> some View {
+        Button {
+            Haptics.tap()
+            player.skip(seconds: seconds)
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: seconds < 0 ? "gobackward.30" : "goforward.30").font(.title2)
+                Text("30 s").font(.caption2)
+            }
+            .foregroundStyle(theme.ink.color.opacity(listeningHere ? 0.85 : 0.3))
+            .frame(width: 56, height: 56)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!listeningHere)
+        .accessibilityLabel(seconds < 0 ? "Back 30 seconds" : "Forward 30 seconds")
     }
 
     private func quietLine(_ book: Book) -> some View {
@@ -430,7 +472,7 @@ struct BookView: View {
         let here = currentPosition(book)
         let fraction = Double(here.page + 1) / Double(max(book.pageCount, 1))
         return Button { chrome = true } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: 8) {
                 HStack(spacing: 8) {
                     if listeningHere && player.isPlaying {
                         Circle().fill(theme.accent.color).frame(width: 7, height: 7).accessibilityHidden(true)
@@ -441,20 +483,18 @@ struct BookView: View {
                     Spacer()
                     if let left { Text(left) }
                 }
-                .font(.caption)
-                .foregroundStyle(theme.ink.color.opacity(0.6))
+                .font(.subheadline)
+                .foregroundStyle(theme.ink.color.opacity(0.7))
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(theme.ink.color.opacity(0.1))
-                        Capsule().fill(theme.accent.color).frame(width: max(3, geo.size.width * fraction))
+                        Capsule().fill(theme.gold.color).frame(width: max(6, geo.size.width * fraction))
                     }
                 }
-                .frame(height: 3)
+                .frame(height: 6)
             }
-            .padding(.leading, 24)
-            .padding(.trailing, 4)
-            .padding(.top, 8)
-            .padding(.bottom, 6)
+            .padding(.horizontal, 24)
+            .padding(.top, 10)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -699,9 +739,26 @@ private struct ParagraphRow: View {
         return NarratorFollow.range(in: follow.chunks, chunk: follow.chunk, word: hit.word)
     }
 
+    @ViewBuilder
     private func styledText(_ marked: NSRange?) -> some View {
+        if case .headed(let n) = rubric, n <= (text as NSString).length {
+            VStack(spacing: 12) {
+                Text((text as NSString).substring(to: n - 1))
+                    .font(.system(size: style.fontSize * 1.3, weight: .semibold, design: .serif))
+                    .foregroundStyle(style.theme.accent.color)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityAddTraits(.isHeader)
+                bodyText((text as NSString).substring(from: n), marked: marked.flatMap { $0.location >= n ? NSRange(location: $0.location - n, length: $0.length) : nil }, initial: true)
+            }
+        } else {
+            bodyText(text, marked: marked, initial: rubric == .initial)
+        }
+    }
+
+    private func bodyText(_ text: String, marked: NSRange?, initial: Bool) -> some View {
         Text(ReadAlong.rubricated(text, current: marked, red: style.theme.accent.color, gold: style.theme.gold.color,
-                                  initialSize: rubric == .initial ? style.fontSize * 2.4 : nil))
+                                  initialSize: initial ? style.fontSize * 2.4 : nil))
             .font(textFont)
             .lineSpacing(style.lineSpacing)
             .foregroundStyle(rubric == .heading ? style.theme.accent.color : style.theme.ink.color)

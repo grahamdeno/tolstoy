@@ -5,6 +5,10 @@ import SwiftUI
 /// gold underline, in place of a coloured box).
 enum Rubric: Equatable {
     case none, heading, initial
+    /// A paragraph that starts with its chapter's heading on its own line (0.73.0: "CHAPTER I The Meaning of Life"
+    /// then the text): the heading is set apart and the text after it takes the raised initial. The number is the
+    /// heading's length with its line break, in UTF-16 units.
+    case headed(Int)
 }
 
 enum Rubrication {
@@ -18,6 +22,15 @@ enum Rubrication {
         return true
     }
 
+    /// A paragraph whose first line is a heading and whose rest is prose: the heading's length with its line break.
+    static func headedSplit(_ chunk: String) -> Int? {
+        guard let newline = chunk.firstIndex(of: "\n") else { return nil }
+        let first = String(chunk[..<newline])
+        let rest = chunk[chunk.index(after: newline)...].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isHeading(first), rest.count >= 60, rest.first?.isLetter == true else { return nil }
+        return (first as NSString).length + 1
+    }
+
     /// For the first page of a chapter: its leading headings (at most two) and the first prose paragraph after them,
     /// which takes the raised initial when it opens with a letter.
     static func marks(for chunks: [String], isFigure: (String) -> Bool = { _ in false }) -> [Int: Rubric] {
@@ -28,6 +41,10 @@ enum Rubrication {
             i += 1
         }
         while i < chunks.count, isFigure(chunks[i]) { i += 1 }
+        if i < chunks.count, let split = headedSplit(chunks[i]) {
+            result[i] = .headed(split)
+            return result
+        }
         if i < chunks.count, chunks[i].count >= 60,
            let first = chunks[i].trimmingCharacters(in: .whitespacesAndNewlines).first, first.isLetter {
             result[i] = .initial

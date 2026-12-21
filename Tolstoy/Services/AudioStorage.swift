@@ -852,11 +852,26 @@ extension AudioStorage {
             return FolderScanner.documents(under: base)
         }.value
         var seen: Set<String> = []
-        return found.filter { url in
+        let byTitle = found.filter { url in
             let title = FolderScanner.title(of: url)
             guard !known.contains(where: { FolderScanner.sameBook($0, title) }) else { return false }
             return seen.insert(title.lowercased()).inserted
         }
+        // 0.73.0 (Graham, 2026-12-21: books he'd already added kept coming back as new): a file whose name doesn't
+        // look like its title ("2015.234444.What-Life.epub") is matched by its contents, the same fingerprint the
+        // library keeps of every file it took in. Downloaded files only; read on the phone, remembered by path,
+        // size and date so each file is read once.
+        let prints = Set(library.fingerprints.values)
+        guard !prints.isEmpty, !byTitle.isEmpty else { return byTitle }
+        let cache = FolderPrintCache.shared
+        return await Task.detached(priority: .utility) { () -> [URL] in
+            let scoped = base.startAccessingSecurityScopedResource()
+            defer { if scoped { base.stopAccessingSecurityScopedResource() } }
+            return byTitle.filter { url in
+                guard FolderScanner.realURL(url) == url, let print = cache.print(of: url) else { return true }
+                return !prints.contains(print)
+            }
+        }.value
     }
 
     func scanFolder() async -> FolderScan? {
@@ -864,6 +879,24 @@ extension AudioStorage {
         let audio = await folderCandidates().found
         let docs = await folderDocuments()
         return FolderScan(audiobooks: audio, documents: docs)
+    }
+}
+
+/// Fingerprints of folder files, kept for the session by path, size and modification date (0.73.0).
+final class FolderPrintCache: @unchecked Sendable {
+    static let shared = FolderPrintCache()
+    private let lock = NSLock()
+    private var prints: [String: (size: Int, date: Date, print: String)] = [:]
+
+    func print(of url: URL) -> String? {
+        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        guard let size = values?.fileSize, let date = values?.contentModificationDate else { return nil }
+        lock.lock()
+        if let hit = prints[url.path], hit.size == size, hit.date == date { lock.unlock(); return hit.print }
+        lock.unlock()
+        guard let print = FileFingerprint.of(url) else { return nil }
+        lock.lock(); prints[url.path] = (size, date, print); lock.unlock()
+        return print
     }
 }
 

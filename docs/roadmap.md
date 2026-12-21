@@ -578,6 +578,24 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.74.0 Check editions you can act on, bigger reader controls, no repeat folder books
+
+- Check editions (Graham, 2026-12-20: "I wish the solution was more self evident"; mockup approved): each mismatch
+  says what's wrong in plain words ("Your recording is shortened"), what it means ("It runs 4 h; the full book runs
+  about 35 h"), one main action that fits (Find the full recording, through Find another narrator, which keeps place
+  and notes on Switch; Find the full ebook; Find the matching ebook) and one way to keep things ("Keep the short one",
+  "Keep both"). Check words, Find another edition, Ask Claude and Find a cheap copy are under ⋯; "Check all words"
+  is gone from the top bar.
+- Reader (Graham: "the controls at the bottom of the page are hard to use and small"; mockup): always there, back 30
+  seconds, a 64-point Play or Pause, forward 30 seconds and More; the place and time left are larger, and the
+  progress bar is 6 points and gold. Tapping the page still shows the full bar.
+- A chapter's first paragraph that starts with its heading on its own line ("CHAPTER I The Meaning of Life", then the
+  text) shows the heading apart, in oxblood, and the raised initial on the text, not on the heading's first letter.
+- Books in your folder (Graham, 2026-12-21: books already added kept coming back as new): an ebook or PDF whose file
+  name doesn't look like its title is matched by its contents (the fingerprint the library keeps of every file it
+  took in), read on the phone once per file and date.
+- Tests: EditionProblemTests, RubricationTests (headed paragraph).
+
 ## v0.73.0 Loose parts, Select, and a clearer reading-order question
 
 - Graham, 2026-12-20: nearly 200 audiobooks came in as "Part 092" and so on from his folder, and the question after
