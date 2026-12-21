@@ -211,14 +211,19 @@ struct ChatView: View {
     private var inputBar: some View {
         VStack(spacing: 6) {
             HStack(alignment: .bottom, spacing: 10) {
-                TextField("Ask \(persona.displayName(authorName: authorName))", text: $draft, axis: .vertical)
-                    // 0.60.0: put the keyboard away to read or follow a reply being read aloud.
-                    .toolbar {
-                        ToolbarItemGroup(placement: .keyboard) {
-                            Spacer()
-                            Button("Hide keyboard", systemImage: "keyboard.chevron.compact.down") { inputFocused = false }
-                        }
+                // 0.72.0: Hide keyboard sits beside the field while typing, not floating over Send (Graham, 2026-12-20).
+                // Swiping down on the conversation also puts it away.
+                if inputFocused {
+                    Button { inputFocused = false } label: {
+                        Image(systemName: "keyboard.chevron.compact.down")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Theme.secondary)
+                            .frame(width: 36, height: 44)
+                            .contentShape(Rectangle())
                     }
+                    .accessibilityLabel("Hide keyboard")
+                }
+                TextField("Ask \(persona.displayName(authorName: authorName))", text: $draft, axis: .vertical)
                     .lineLimit(1...5)
                     .focused($inputFocused)
                     .padding(.horizontal, 12)

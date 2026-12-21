@@ -593,6 +593,8 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Settings > Google voices shows today's use against today's share and the days left; each run is in the listening log.
 - Ready before you leave (0.71.0) now uses any network too (the Wi-Fi only setting still applies).
 - Tests: CloudPacingTests.
+- Chats (author and Jung, notes, library): Hide keyboard sits to the left of the field while typing, instead of
+  floating over Send (Graham, 2026-12-20: "always overlaps the send button"). Swiping down still puts it away.
 
 ## v0.71.0 Listening you can count on (Audible parity), and the colour clouds back
 

@@ -65,14 +65,19 @@ struct NotesChatView: View {
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: 8) {
-                TextField("Ask about your notes", text: $draft, axis: .vertical)
-                    // 0.60.0: put the keyboard away to read or follow a reply being read aloud.
-                    .toolbar {
-                        ToolbarItemGroup(placement: .keyboard) {
-                            Spacer()
-                            Button("Hide keyboard", systemImage: "keyboard.chevron.compact.down") { typing = false }
-                        }
+                // 0.72.0: Hide keyboard sits beside the field while typing, not floating over Send (Graham, 2026-12-20).
+                // Swiping down on the conversation also puts it away.
+                if typing {
+                    Button { typing = false } label: {
+                        Image(systemName: "keyboard.chevron.compact.down")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Theme.secondary)
+                            .frame(width: 36, height: 44)
+                            .contentShape(Rectangle())
                     }
+                    .accessibilityLabel("Hide keyboard")
+                }
+                TextField("Ask about your notes", text: $draft, axis: .vertical)
                     .lineLimit(1...5)
                     .focused($typing)
                     .padding(.horizontal, 14).padding(.vertical, 10)
