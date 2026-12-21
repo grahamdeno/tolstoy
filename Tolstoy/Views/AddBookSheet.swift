@@ -109,7 +109,11 @@ final class PlacementAsk {
     }
 
     func ask(_ ids: [UUID], library: Library, settings: AppSettings) {
-        var fresh = ids.filter { library.book(id: $0) != nil && !library.isFinished($0) }
+        // 0.73.0: numbered pieces ("Part 092") aren't books to place; they're asked about in Loose parts instead.
+        var fresh = ids.filter { id in
+            guard let book = library.book(id: id) else { return false }
+            return !library.isFinished(id) && !(library.isAudio(id) && LooseParts.isPartTitle(book.title))
+        }
         // 0.69.0: another recording of an audiobook already here asks Switch instead (the first one only).
         if let id = fresh.first(where: { SwitchAsk.existing(for: $0, in: library) != nil }),
            let old = SwitchAsk.existing(for: id, in: library) {
@@ -145,6 +149,10 @@ struct PlaceBookSheet: View {
                     Text(bookIDs.count == 1 ? "Where does it go in your reading order?" : "Where do they go in your reading order?")
                         .font(.headline)
                         .foregroundStyle(Theme.ink)
+                    // 0.73.0 (Graham: "I didn't understand what I was selecting"): say plainly what this changes.
+                    Text("This only sets where \(bookIDs.count == 1 ? "it sits" : "they sit") in your reading order, the list of what to read next. Nothing is played, moved or deleted.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondary)
                     Button(WantList.Placement.next.title) { choose(.next) }.buttonStyle(.tolstoyPrimary)
                     Button(WantList.Placement.middle.title) { choose(.middle) }.buttonStyle(.tolstoySecondary)
                     Button(WantList.Placement.last.title) { choose(.last) }.buttonStyle(.tolstoySecondary)
@@ -184,7 +192,12 @@ struct PlaceBookSheet: View {
                 }
             }
         } else {
-            Text("\(bookIDs.count) new books").font(.system(.title3, design: .serif).weight(.semibold)).foregroundStyle(Theme.ink)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(bookIDs.count) new books").font(.system(.title3, design: .serif).weight(.semibold)).foregroundStyle(Theme.ink)
+                let names = bookIDs.prefix(3).compactMap { library.book(id: $0)?.title }
+                Text(names.joined(separator: ", ") + (bookIDs.count > 3 ? " and \(bookIDs.count - 3) more" : ""))
+                    .font(.subheadline).foregroundStyle(Theme.secondary).lineLimit(3)
+            }
         }
     }
 }

@@ -64,7 +64,8 @@ struct RootTabs: View {
         .overlay(alignment: .bottom) {
             if let held = library.heldDelete {
                 HStack(spacing: 12) {
-                    Text(held.trashFolderCopy ? "Switched to the new recording" : "Deleted “\(held.book.title)”")
+                    Text(held.trashFolderCopy ? "Switched to the new recording"
+                         : held.others.isEmpty ? "Deleted “\(held.book.title)”" : "Deleted \(held.others.count + 1) books")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.ink)
                         .lineLimit(2)
@@ -85,7 +86,7 @@ struct RootTabs: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 96)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
-                .onAppear { UIAccessibility.post(notification: .announcement, argument: (held.trashFolderCopy ? "Switched to the new recording" : "Deleted \(held.book.title)") + ". Undo is available.") }
+                .onAppear { UIAccessibility.post(notification: .announcement, argument: (held.trashFolderCopy ? "Switched to the new recording" : held.others.isEmpty ? "Deleted \(held.book.title)" : "Deleted \(held.others.count + 1) books") + ". Undo is available.") }
             }
         }
         .animation(.snappy, value: library.heldDelete)

@@ -36,6 +36,9 @@ struct HomeView: View {
     @State private var linkReady = 0
     /// 0.68.0: books in the reader's folder that aren't in Tolstoy, found when Home opens.
     @State private var folderFound: AudioStorage.FolderScan?
+    /// 0.73.0: numbered pieces that came in as books of their own.
+    @State private var looseParts = 0
+    @State private var showingParts = false
     @State private var showingFolderScan: AudioStorage.FolderScan?
     @State private var linkedNow: [(audio: UUID, text: UUID)] = []
     @State private var unsolvedEditions = 0
@@ -164,6 +167,7 @@ struct HomeView: View {
             .onChange(of: goMissing) { _, open in if !open { Task { await lookForWork() } } }
             .sheet(isPresented: $tidying) { TidyTitlesSheet() }
             .sheet(item: $showingFolderScan, onDismiss: { Task { await lookForWork() } }) { FolderScanSheet(scan: $0) }
+            .sheet(isPresented: $showingParts, onDismiss: { Task { await lookForWork() } }) { LoosePartsSheet() }
             .sheet(isPresented: $showingTidy) {
                 NavigationStack {
                     ScrollView { needsYou.padding(.vertical, 12) }
@@ -202,6 +206,7 @@ struct HomeView: View {
                 try? await Task.sleep(for: .milliseconds(600))
                 guard !Task.isCancelled else { return }
                 notBackedUp = library.audibleNotBackedUp.count
+        looseParts = LooseParts.groups(library: library, storage: AudioStorage.shared).reduce(0) { $0 + $1.bookIDs.count }
             }
             .onAppear { route = AudioRoute.current(); loadChat() }
         }
@@ -563,6 +568,7 @@ struct HomeView: View {
     private var tidyCount: Int {
         var count = 0
         if folderFound != nil { count += 1 }
+        if looseParts > 0 { count += 1 }
         if linkReady > 0 { count += 1 }
         if !linkedNow.isEmpty { count += 1 }
         if notBackedUp > 0 { count += 1 }
@@ -604,6 +610,12 @@ struct HomeView: View {
                     needRow("folder", "\(Plural.count(scan.count, "book", "books")) in your folder \(scan.count == 1 ? "isn't" : "aren't") in Tolstoy yet", "Add") {
                         showingTidy = false
                         showingFolderScan = scan
+                    }
+                }
+                if looseParts > 0 {
+                    needRow("square.stack.3d.up.slash", "\(Plural.count(looseParts, "numbered part", "numbered parts")) came in as separate books", "Review") {
+                        showingTidy = false
+                        showingParts = true
                     }
                 }
                 if linkReady > 0 {

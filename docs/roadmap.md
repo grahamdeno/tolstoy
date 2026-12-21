@@ -578,6 +578,21 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.73.0 Loose parts, Select, and a clearer reading-order question
+
+- Graham, 2026-12-20: nearly 200 audiobooks came in as "Part 092" and so on from his folder, and the question after
+  it ("Where do they go in your reading order?") wasn't clear about what it was choosing.
+- Loose parts (Home's Needs you, and Library ⋯ > Loose parts): numbered pieces that came in as books are grouped by
+  the folder they came from, or by when they were added. Tolstoy's own folder copies ("Tolstoy - Title - 1a2b3c4d")
+  are named as pieces of that book. Each group: play the first part, join into one audiobook (when every part is on
+  the phone), or delete all with the ten-second Undo. The reader's folder is never touched.
+- Select books (Library ⋯): tick any books, with search and "tick these", then delete them together with Undo.
+- The folder list never offers Tolstoy's own folder copies, even if their record was lost, and leaves out folders of
+  numbered pieces with a note to add each as one audiobook from Files.
+- Where new books go: numbered pieces aren't asked about; the question says it only sets the place in the reading
+  order (nothing is played, moved or deleted) and names the books.
+- Tests: LoosePartsTests.
+
 ## v0.72.0 The free Google month, used every day
 
 - Graham, 2026-12-20: "I have so many free ones each [month] and I don't want them to go without being used. But

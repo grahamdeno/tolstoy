@@ -1777,6 +1777,8 @@ final class Library {
     /// 0.68.0 (audit D-63): a book deleted with Undo. It leaves the library at once but nothing on disk changes for
     /// ten seconds; Undo puts it back where it was. If the app closes first, it is simply still there next time.
     struct HeldDelete: Equatable { let book: Book; let index: Int; var trashFolderCopy = false; let id = UUID()
+        /// More books deleted together (0.73.0: a group of loose parts, or a selection), restored together by Undo.
+        var others: [Book] = []
         static func == (a: HeldDelete, b: HeldDelete) -> Bool { a.id == b.id } }
     private(set) var heldDelete: HeldDelete?
 
@@ -1797,6 +1799,23 @@ final class Library {
         guard let held = heldDelete else { return }
         heldDelete = nil
         books.insert(held.book, at: min(held.index, books.count))
+        books.append(contentsOf: held.others)
+    }
+
+    /// Several books at once, with the same ten-second Undo (0.73.0). Nothing in the reader's folder is touched.
+    func deleteManyWithUndo(_ ids: [UUID]) {
+        commitHeldDelete()
+        let doomed = Set(ids)
+        guard let first = ids.first, let i = books.firstIndex(where: { $0.id == first }) else { return }
+        let lead = books.remove(at: i)
+        let others = books.filter { doomed.contains($0.id) && $0.id != first }
+        books.removeAll { doomed.contains($0.id) }
+        let held = HeldDelete(book: lead, index: i, others: others)
+        heldDelete = held
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            if self?.heldDelete == held { self?.commitHeldDelete() }
+        }
     }
 
     /// Deletes the held book for good (after ten seconds, or when another delete starts).
@@ -1806,6 +1825,7 @@ final class Library {
         // Before delete(), which forgets the folder record.
         if held.trashFolderCopy { AudioStorage.shared.trashFolderCopy(of: held.book.id) }
         delete(bookID: held.book.id)
+        for other in held.others { delete(bookID: other.id) }
     }
 
     /// Switch (0.69.0): the new recording takes the old one's place. Its links with the ebook and paper copy, the

@@ -666,17 +666,38 @@ extension AudioStorage {
             return (found.books, found.problems, base.resolvingSymlinksInPath().standardizedFileURL.path)
         }.value
         var out: [FolderCandidate] = []
+        // 0.73.0: Tolstoy's own folder copies ("Tolstoy - Title - 1a2b3c4d/part-001.mp3") are never new books, even
+        // when their record was lost; and a folder of numbered pieces is one audiobook, never 200, so it's left to
+        // Add a book › From Files (pick all its files) and named in the note.
+        func relative(_ url: URL) -> String {
+            let full = url.resolvingSymlinksInPath().standardizedFileURL.path
+            return full.hasPrefix(listed.root + "/") ? String(full.dropFirst(listed.root.count + 1)) : url.lastPathComponent
+        }
+        func bookTitle(of book: SplitBook) -> String { (SplitImport.outputName(for: book.name) as NSString).deletingPathExtension }
+        var partsPerFolder: [String: Int] = [:]
+        for book in listed.books where LooseParts.isPartTitle(bookTitle(of: book)) {
+            partsPerFolder[((book.pieces.first.map(relative) ?? "") as NSString).deletingLastPathComponent, default: 0] += 1
+        }
+        var leftOut = Set<String>()
         for book in listed.books where !added.contains(book.id) {
-            let paths = book.pieces.map { url -> String in
-                let full = url.resolvingSymlinksInPath().standardizedFileURL.path
-                return full.hasPrefix(listed.root + "/") ? String(full.dropFirst(listed.root.count + 1)) : url.lastPathComponent
-            }
+            let paths = book.pieces.map(relative)
             guard !paths.contains(where: ownPaths.contains) else { continue }
-            let title = (SplitImport.outputName(for: book.name) as NSString).deletingPathExtension
+            let folderPath = ((paths.first ?? "") as NSString).deletingLastPathComponent
+            if folderPath.split(separator: "/").contains(where: { LooseParts.tolstoyCopy(String($0)) != nil }) { continue }
+            let title = bookTitle(of: book)
+            if LooseParts.isPartTitle(title), partsPerFolder[folderPath, default: 0] >= 2 {
+                leftOut.insert(folderPath.isEmpty ? (folder.name ?? "your folder") : (folderPath as NSString).lastPathComponent)
+                continue
+            }
             guard !audiobookTitles.contains(where: { TitleMatch.same($0, title) }) else { continue }
             out.append(FolderCandidate(book: book, paths: paths, title: title))
         }
-        return (out, listed.problems, out.isEmpty && listed.problems.isEmpty ? "Every audiobook in \(folder.name ?? "your folder") is already in your library." : nil)
+        var note: String? = out.isEmpty && listed.problems.isEmpty ? "Every audiobook in \(folder.name ?? "your folder") is already in your library." : nil
+        if !leftOut.isEmpty {
+            let names = leftOut.sorted().prefix(3).map { "“\($0)”" }.joined(separator: ", ")
+            note = "Left out numbered pieces in \(names)\(leftOut.count > 3 ? " and \(leftOut.count - 3) more" : ""): each folder is probably one audiobook. To add one as a single book, use Add a book › From Files, open the folder and pick all its files."
+        }
+        return (out, listed.problems, note)
     }
 
     /// Adds the chosen books to the library as audiobooks that stay in the folder until played. Returns a line.

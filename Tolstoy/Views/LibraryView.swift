@@ -95,6 +95,9 @@ struct LibraryView: View {
     @State private var homePlayer: BookPageView.PlayerTarget?
     @State private var showSuggestions = false
     @State private var findingFree = false
+    /// 0.73.0: Select (tick books, delete together) and Loose parts.
+    @State private var selectingBooks = false
+    @State private var showingParts = false
     @State private var askTidy = false
     @State private var addingPaper = false
     /// 0.67.0: the + opens Add a book; its choice runs after the sheet closes.
@@ -197,6 +200,8 @@ struct LibraryView: View {
                 }
             }
             .sheet(isPresented: $findingFree) { FindEditionSheet(bookID: nil) }
+            .sheet(isPresented: $selectingBooks) { SelectBooksSheet() }
+            .sheet(isPresented: $showingParts) { LoosePartsSheet() }
             .confirmationDialog("Re-sort every book?", isPresented: $askTidy, titleVisibility: .visible) {
                 Button("Re-sort") {
                     claudeAccess(.use(.sortShelves) { shelfSuggestions.suggest(includeDeclined: true, resort: true) })
@@ -385,6 +390,8 @@ struct LibraryView: View {
     private var organizeMenu: some View {
         Menu {
             Button("All books", systemImage: "books.vertical") { path.append(.collection(.all)) }
+            Button("Select books", systemImage: "checkmark.circle") { selectingBooks = true }
+            Button("Loose parts", systemImage: "square.stack.3d.up.slash") { showingParts = true }
             Button("New shelf", systemImage: "folder.badge.plus") { startNewShelf() }
             if library.shelves.count > 1 {
                 Button("Reorder shelves", systemImage: "arrow.up.arrow.down") { dialogs.reorderingShelves = true }
