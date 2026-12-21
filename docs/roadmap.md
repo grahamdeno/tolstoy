@@ -591,6 +591,12 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
   numbered pieces with a note to add each as one audiobook from Files.
 - Where new books go: numbered pieces aren't asked about; the question says it only sets the place in the reading
   order (nothing is played, moved or deleted) and names the books.
+- Speed (Graham, 2026-12-20: "it now takes forever to change in between tabs", after ~200 books came in): finding a
+  book by id, the ebook-to-audiobook lookup and the reading order were full scans, and the reading order ran both for
+  every book, so every screen slowed with the square of the library. Each is now worked out once per change. Home's
+  checks (links, editions, the folder listing) run at most every two minutes when coming back to it, unless the
+  library changed; Google voice planning on opening runs at most every 15 minutes, and splits books into passages
+  off the main thread.
 - Tests: LoosePartsTests.
 
 ## v0.72.0 The free Google month, used every day

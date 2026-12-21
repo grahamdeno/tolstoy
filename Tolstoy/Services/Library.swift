@@ -18,15 +18,37 @@ enum LibraryError: LocalizedError {
 @MainActor
 @Observable
 final class Library {
-    private(set) var books: [Book] = []
+    private(set) var books: [Book] = [] { didSet { bookIndexStale = true; orderStale = true } }
     let store: BookStore
+
+    // 0.73.1 (Graham, 2026-12-20: tabs became slow with ~200 more books): lookups that every screen makes many times
+    // a render, done once per change instead of by scanning every book each time. `book(id:)`, the ebook-to-audiobook
+    // lookup and the reading order were each a full scan, and the reading order called both for every book.
+    @ObservationIgnored private var bookIndexStale = true
+    @ObservationIgnored private var bookIndexCache: [UUID: Int] = [:]
+    @ObservationIgnored private var orderStale = true
+    @ObservationIgnored private var orderCache: [UUID] = []
+    @ObservationIgnored private var rankCache: [UUID: Int] = [:]
+    @ObservationIgnored private var audioForTextStale = true
+    @ObservationIgnored private var audioForTextCache: [UUID: UUID] = [:]
+
+    private var bookIndex: [UUID: Int] {
+        if bookIndexStale {
+            var index: [UUID: Int] = [:]
+            index.reserveCapacity(books.count)
+            for (i, b) in books.enumerated() where index[b.id] == nil { index[b.id] = i }
+            bookIndexCache = index
+            bookIndexStale = false
+        }
+        return bookIndexCache
+    }
 
     private(set) var shelves: [Shelf] = []
     private(set) var kindOverrides: [UUID: LibraryKind] = [:]
     /// Books being converted again with pictures, and the next page to redo.
     private(set) var reconvertProgress: [UUID: Int] = [:]
     /// The want-to-read list in the reader's order: first is the book they want to read most.
-    private(set) var wantOrder: [UUID] = []
+    private(set) var wantOrder: [UUID] = [] { didSet { orderStale = true } }
     private var authors: [UUID: String] = [:]
     @ObservationIgnored private var authorsLoaded = false
     @ObservationIgnored private var findingAuthors = false
@@ -35,6 +57,17 @@ final class Library {
     /// The reading order: every unfinished book. From 0.61.8 books not placed yet come first, newest added first,
     /// so a book just added is in view; the reader's saved order follows. Finished books leave it; a damaged book.json keeps its place in the saved order.
     var visibleWantOrder: [UUID] {
+        // Reading `books`, `wantOrder` and `activity` here keeps views observing them, so they still redraw on change.
+        _ = books.count; _ = wantOrder.count; _ = activity.finished.count
+        if orderStale {
+            orderCache = computeWantOrder()
+            rankCache = Dictionary(orderCache.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+            orderStale = false
+        }
+        return orderCache
+    }
+
+    private func computeWantOrder() -> [UUID] {
         let unfinished = books.filter { !isFinished($0.id) }
         let known = Set(unfinished.map(\.id))
         let placed = wantOrder.filter { known.contains($0) }
@@ -63,7 +96,7 @@ final class Library {
     /// Linked books whose different editions the reader marked as fine (edition check, from 0.49.0).
     var editionOK: Set<UUID> = []
     /// Listening and reading time per day, and finished books. Only on the phone; no streaks.
-    private(set) var activity = ReadingActivity()
+    private(set) var activity = ReadingActivity() { didSet { orderStale = true } }
     /// Highlights and saved moments, loaded per book when first asked for. Loading doesn't count as a change;
     /// `notesVersion` changes when a note is added or removed, so views redraw then.
     @ObservationIgnored private var notesByBook: [UUID: [ReadingNote]] = [:]
@@ -134,7 +167,7 @@ final class Library {
     // MARK: Audiobooks, pairs and fingerprints
 
     /// Audiobook id to the ebook or PDF it's paired with. A paired audiobook is shown through its text book.
-    private(set) var pairs: [UUID: UUID] = [:]
+    private(set) var pairs: [UUID: UUID] = [:] { didSet { audioForTextStale = true; orderStale = true } }
     /// Each book's source file fingerprint, for spotting duplicates.
     @ObservationIgnored private(set) var fingerprints: [UUID: String] = [:]
     @ObservationIgnored private var audioCache: [UUID: AudioInfo?] = [:]
@@ -178,7 +211,15 @@ final class Library {
 
     /// The audiobook paired with this ebook or PDF.
     func pairedAudio(forText textID: UUID) -> UUID? {
-        pairs.first { $0.value == textID && book(id: $0.key) != nil }?.key
+        _ = pairs.count
+        if audioForTextStale {
+            var reverse: [UUID: UUID] = [:]
+            for (audio, text) in pairs where reverse[text] == nil { reverse[text] = audio }
+            audioForTextCache = reverse
+            audioForTextStale = false
+        }
+        guard let audio = audioForTextCache[textID], book(id: audio) != nil else { return nil }
+        return audio
     }
 
     /// The other half of a pair, either way round.
@@ -1127,7 +1168,10 @@ final class Library {
     var wantCountOnList: Int { visibleWantOrder.count }
 
     /// 1 for the book wanted most. Nil when the book isn't on the list.
-    func wantRank(_ bookID: UUID) -> Int? { visibleWantOrder.firstIndex(of: bookID).map { $0 + 1 } }
+    func wantRank(_ bookID: UUID) -> Int? {
+        _ = visibleWantOrder
+        return rankCache[bookID].map { $0 + 1 }
+    }
 
     /// The book just above this one on the want-to-read list, if any.
     func wantAbove(_ bookID: UUID) -> UUID? { WantList.above(bookID, in: visibleWantOrder) }
@@ -1590,7 +1634,9 @@ final class Library {
     }
 
     func book(id: UUID) -> Book? {
-        books.first { $0.id == id }
+        _ = books.count
+        guard let i = bookIndex[id], i < books.count, books[i].id == id else { return books.first { $0.id == id } }
+        return books[i]
     }
 
     /// Imports a PDF or an EPUB picked from Files.

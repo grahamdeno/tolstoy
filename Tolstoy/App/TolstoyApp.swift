@@ -63,7 +63,7 @@ struct TolstoyApp: App {
                     if phase == .active {
                         CloudSpeechWorker.shared.schedule()
                         // 0.72.0: today's share of Google voice is prepared whenever the app opens, on any network.
-                        CloudSpeechWorker.shared.kick()
+                        CloudSpeechWorker.shared.kickOnOpen()
                         VoiceList.refresh()
                         VoiceList.tidy(settings)
                         conversion.resumeIfPaused()

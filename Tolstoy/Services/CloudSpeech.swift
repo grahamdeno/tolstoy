@@ -267,6 +267,16 @@ final class CloudSpeechWorker {
     }
 
     /// Start (or keep) making audio for the book being read, then the others recently opened.
+    /// When the app last asked on opening (0.73.1): at most every 15 minutes, so switching apps doesn't redo the plan.
+    private var lastOpenKick = Date.distantPast
+
+    /// From the app opening: kicks only if a voice is chosen and it's been a while.
+    func kickOnOpen() {
+        guard settings?.cloudVoice != nil, Date().timeIntervalSince(lastOpenKick) > 15 * 60 else { return }
+        lastOpenKick = Date()
+        kick()
+    }
+
     func kick() {
         guard task == nil else { return }
         task = Task { [weak self] in
@@ -298,7 +308,15 @@ final class CloudSpeechWorker {
         let endOfMonth = daysLeft <= CloudPacing.endOfMonthDays
         let target = CloudPacing.todayTarget(remainingMonth: GoogleVoice.remaining, usedToday: GoogleVoice.usedToday,
                                              daysLeft: daysLeft)
-        let plans = plans(library: library, voice: voice.name, readsCaptions: settings.readsCaptions)
+        // 0.73.1: splitting every book into passages is heavy with a big library, so it happens off the main thread.
+        var plans = plans(library: library, voice: voice.name, readsCaptions: settings.readsCaptions)
+        let books = library.books.filter { b in plans.contains { $0.id == b.id && $0.voiced && !$0.finished } }
+        let readsCaptions = settings.readsCaptions
+        let split = await Task.detached(priority: .utility) {
+            Dictionary(books.map { ($0.id, CloudSpeechWorker.passages(of: $0, readsCaptions: readsCaptions)) },
+                       uniquingKeysWith: { a, _ in a })
+        }.value
+        for i in plans.indices { plans[i].passages = split[plans[i].id] ?? [] }
         let jobs = CloudSpeechPlan.paced(books: plans, current: PlayerHub.player?.bookID ?? SpeechPlayer.lastBook(library: library),
                                          endOfMonth: endOfMonth)
         let startedWith = GoogleVoice.usedToday
@@ -386,16 +404,16 @@ final class CloudSpeechWorker {
                 openedAt: library.notNow.contains(book.id) ? nil : library.lastOpened[book.id],
                 position: book.position,
                 finished: library.isFinished(book.id),
-                passages: Self.passages(of: book, readsCaptions: readsCaptions),
+                passages: [],
                 readingNow: library.isReadingNow(book.id),
-                wantRank: library.visibleWantOrder.firstIndex(of: book.id),
+                wantRank: library.wantRank(book.id).map { $0 - 1 },
                 voiced: library.audioInfo(for: book.id) == nil && library.pairedAudio(forText: book.id) == nil
                     && !library.isPaperOnly(book.id)
             )
         }
     }
 
-    static func passages(of book: Book, readsCaptions: Bool) -> [CloudPassage] {
+    nonisolated static func passages(of book: Book, readsCaptions: Bool) -> [CloudPassage] {
         var out: [CloudPassage] = []
         for page in book.pages {
             guard let text = page.text else { continue }

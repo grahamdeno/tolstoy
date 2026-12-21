@@ -201,7 +201,7 @@ struct HomeView: View {
                 route = AudioRoute.current()
             }
             .task(id: placeKey) { await measure() }
-            .task(id: library.books.count) { await lookForWork() }
+            .task(id: library.books.count) { await lookForWork(onAppear: true) }
             .task(id: library.audible?.imported) {
                 try? await Task.sleep(for: .milliseconds(600))
                 guard !Task.isCancelled else { return }
@@ -683,7 +683,13 @@ struct HomeView: View {
         .accessibilityLabel("\(title). \(action)")
     }
 
-    private func lookForWork() async {
+    /// 0.73.1: coming back to Home doesn't redo this every time (it reads the whole library and lists the folder);
+    /// at most every two minutes unless the library changed or a sheet that fixes something just closed.
+    @MainActor private static var lastLook: (at: Date, books: Int)?
+
+    private func lookForWork(onAppear: Bool = false) async {
+        if onAppear, let last = Self.lastLook, last.books == library.books.count, Date().timeIntervalSince(last.at) < 120 { return }
+        Self.lastLook = (Date(), library.books.count)
         // 0.61.11: after the tab has finished switching, so the work below doesn't stall the tab bar's animation.
         try? await Task.sleep(for: .milliseconds(600))
         guard !Task.isCancelled else { return }
