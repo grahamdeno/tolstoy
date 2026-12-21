@@ -57,7 +57,8 @@ final class SpeechPlayer: NSObject {
     /// Set while the sleep timer pauses, so the log shows "Sleep timer stopped" rather than a pause as well.
     @ObservationIgnored private var pausingForTimer = false
 
-    private let synthesizer = AVSpeechSynthesizer()
+    /// Rebuilt if iOS resets its audio services (0.71.0), so a reset never leaves the voice silent until a relaunch.
+    private var synthesizer = AVSpeechSynthesizer()
     /// Cloud voice audio for the current passage, when it is already on the phone.
     @ObservationIgnored private var cloudPlayer: AVAudioPlayer?
     /// Set when a saved Cloud file fails to play, so the same passage is read by the iPhone's voice instead of looping.
@@ -86,6 +87,11 @@ final class SpeechPlayer: NSObject {
     /// True while an audiobook's own recording is loaded.
     var isNarrating: Bool { narrator != nil }
     @ObservationIgnored private var currentUtterance: AVSpeechUtterance?
+    /// 0.71.0: set when a call, Siri or directions paused the book, so it carries on when they end (if iOS says to).
+    @ObservationIgnored private var interruptedWhilePlaying = false
+    @ObservationIgnored fileprivate var narratorStatusObservers: [NSKeyValueObservation] = []
+    @ObservationIgnored fileprivate var narratorFailObserver: NSObjectProtocol?
+    @ObservationIgnored fileprivate var narratorStallObserver: NSObjectProtocol?
     /// The next paragraph, already handed to the voice so it follows on without a gap.
     @ObservationIgnored private var queued: (utterance: AVSpeechUtterance, position: ReadingPosition, text: String)?
     private let library: Library
@@ -102,10 +108,12 @@ final class SpeechPlayer: NSObject {
             forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
         ) { [weak self] note in
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-            MainActor.assumeIsolated {
-                // A phone call or alarm stops speech; show it as paused so Play resumes from the same place.
-                if raw == AVAudioSession.InterruptionType.began.rawValue { self?.pause() }
-            }
+            let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            let suspended = (note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt)
+                == AVAudioSession.InterruptionReason.appWasSuspended.rawValue
+            MainActor.assumeIsolated { self?.interrupted(began: raw == AVAudioSession.InterruptionType.began.rawValue,
+                                                         shouldResume: options & AVAudioSession.InterruptionOptions.shouldResume.rawValue != 0,
+                                                         suspended: suspended) }
         }
         NotificationCenter.default.addObserver(
             forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
@@ -115,10 +123,26 @@ final class SpeechPlayer: NSObject {
                 .outputs.map(\.portType) ?? []
             let current = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType)
             MainActor.assumeIsolated {
+                ListeningLog.shared.add("Sound moved: \(ListeningLog.ports(previous)) → \(ListeningLog.ports(current))")
                 // Headphones, Bluetooth, the car or AirPlay went away: pause rather than carry on through the
                 // phone's speaker. 0.69.2: decided by the outputs before and after, not only by the reason iOS
                 // gives (a car or some Bluetooth devices disconnect with another reason, and the book kept going).
-                if Self.shouldPauseOnRouteChange(reason: raw, previous: previous, current: current) { self?.pause() }
+                if Self.shouldPauseOnRouteChange(reason: raw, previous: previous, current: current) {
+                    self?.interruptedWhilePlaying = false
+                    if self?.isPlaying == true { ListeningLog.shared.add("Paused: headphones or car disconnected") }
+                    self?.pause()
+                }
+            }
+        }
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.audioServicesReset() }
+        }
+        // 0.71.0: the place is saved the moment the app leaves the screen or iOS ends it, not up to ten seconds later.
+        for name in [UIApplication.didEnterBackgroundNotification, UIApplication.willTerminateNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.savePlaceNow() }
             }
         }
         NotificationCenter.default.addObserver(forName: .deviceDidShake, object: nil, queue: .main) { [weak self] _ in
@@ -200,6 +224,8 @@ final class SpeechPlayer: NSObject {
     /// Saves the narrator's place now (and a paired ebook's), such as before opening the ebook.
     func savePlaceNow() {
         saveNarratorPlace(force: true)
+        // A book read by a voice: its paragraph (0.71.0, also when the app leaves the screen).
+        if narrator == nil, let bookID, library.audioInfo(for: bookID) == nil { library.setPosition(bookID: bookID, position: position) }
     }
 
     /// Moves to a time in an audiobook: the narrator if it's loaded, otherwise the saved place.
@@ -233,6 +259,7 @@ final class SpeechPlayer: NSObject {
             notice = nil
         }
         guard isPlaying else { return }
+        ListeningLog.shared.add("Paused")
         if !pausingForTimer { answeredDrift() }
         if let narrator {
             narrator.pause()
@@ -250,6 +277,16 @@ final class SpeechPlayer: NSObject {
     }
 
     func resume() {
+        interruptedWhilePlaying = false
+        // 0.71.0, the most recent place wins: the ebook was read on since the narrator paused, so Play starts the
+        // narrator where the reading stopped (as starting from the ebook does), not at the old listening place.
+        if narrator != nil, let id = bookID, let textID = library.pairedText(forAudio: id),
+           let audio = library.audioInfo(for: id), let synced = audio.syncedTextPosition,
+           let text = library.book(id: textID), text.position != synced, !library.isPaperOnly(textID) {
+            ListeningLog.shared.add("Play: the ebook was read on, so the narrator starts there")
+            play(bookID: textID, from: text.position)
+            return
+        }
         // An ebook that got its audiobook while the Apple voice had it: hand over to the narrator.
         if narrator == nil, let id = bookID, library.audioInfo(for: id) == nil, let audio = library.pairedAudio(forText: id),
            library.audioInfo(for: audio) != nil {
@@ -949,40 +986,200 @@ final class SpeechPlayer: NSObject {
     @discardableResult
     private func activateAudioSession() -> Bool {
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .spokenAudio, options: [])
+        // 0.71.0: long-form audio, as audiobook and podcast apps declare, so iOS treats Tolstoy as the Now Playing app
+        // and AirPods and AirPlay route it the way they route Audible.
+        do {
+            try session.setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio, options: [])
+        } catch {
+            try? session.setCategory(.playback, mode: .spokenAudio, options: [])
+        }
         do {
             try session.setActive(true)
             return true
         } catch {
+            ListeningLog.shared.add("iOS refused the sound: \(error.localizedDescription)")
             return false
         }
     }
 
+    /// The Lock Screen, Control Center, AirPods, the car and Siri (0.71.0, as Audible does them): Play starts the last
+    /// book even when nothing is loaded; skip is 30 seconds back and forward (AirPods' double and triple press and the
+    /// car's buttons send these), not a whole chapter; the scrubber, speed and Bookmark work.
     private func configureRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()
         center.playCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.resume() }
+            Task { @MainActor in self?.remotePlay() }
             return .success
         }
         center.pauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.pause() }
+            Task { @MainActor in
+                ListeningLog.shared.add("Pause from the Lock Screen, AirPods or car")
+                self?.interruptedWhilePlaying = false
+                self?.pause()
+            }
             return .success
         }
         center.togglePlayPauseCommand.addTarget { [weak self] _ in
             Task { @MainActor in
-                guard let self, let id = self.bookID else { return }
-                self.toggle(bookID: id)
+                guard let self else { return }
+                if self.isPlaying {
+                    ListeningLog.shared.add("Pause from the Lock Screen, AirPods or car")
+                    self.pause()
+                } else {
+                    self.remotePlay()
+                }
             }
             return .success
         }
-        center.nextTrackCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.nextPage() }
+        center.skipForwardCommand.preferredIntervals = [NSNumber(value: Self.remoteSkip)]
+        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: Self.remoteSkip)]
+        center.skipForwardCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.skip(seconds: Self.remoteSkip) }
             return .success
         }
-        center.previousTrackCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.previousPage() }
+        center.skipBackwardCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.skip(seconds: -Self.remoteSkip) }
             return .success
         }
+        // Track buttons off, so the car and AirPods offer the 30-second skips; chapters are in the car's Chapters list.
+        center.nextTrackCommand.isEnabled = false
+        center.previousTrackCommand.isEnabled = false
+        center.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            Task { @MainActor in
+                guard let self, let id = self.bookID, self.narrator != nil else { return }
+                self.seek(toSeconds: event.positionTime, in: id)
+            }
+            return .success
+        }
+        center.changePlaybackRateCommand.supportedPlaybackRates = Self.remoteRates.map { NSNumber(value: $0) }
+        center.changePlaybackRateCommand.addTarget { [weak self] event in
+            guard let event = event as? MPChangePlaybackRateCommandEvent else { return .commandFailed }
+            Task { @MainActor in self?.setSpeed(Double(event.playbackRate)) }
+            return .success
+        }
+        center.bookmarkCommand.localizedTitle = "Bookmark"
+        center.bookmarkCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.bookmarkHere() }
+            return .success
+        }
+    }
+
+    /// The remote skip, in seconds (Audible's).
+    static let remoteSkip: Double = 30
+    static let remoteRates: [Double] = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
+
+    /// Play from outside the app. With nothing loaded (iOS closed Tolstoy, then the car or AirPods asked to play),
+    /// the book last listened to starts from its place, as the Keep listening widget already does.
+    func remotePlay() {
+        ListeningLog.shared.add("Play from the Lock Screen, AirPods, car or Siri")
+        if bookID != nil { resume(); return }
+        if let id = Self.lastBook(library: library) {
+            ListeningLog.shared.add("Nothing was loaded: starting the last book")
+            PlayerHub.markAskedAway(id)
+            play(bookID: id)
+        }
+    }
+
+    /// The book to start when nothing is loaded: the widget's book, else the most recently opened one that can play.
+    static func lastBook(library: Library) -> UUID? {
+        let candidates = [WidgetSnapshot.load()?.bookID, library.mostRecentlyOpened?.id].compactMap { $0 }
+        return candidates.first { library.book(id: $0) != nil && !library.isPaperOnly($0) }
+    }
+
+    /// About `seconds` back or forward. A recording moves by time; a book read by a voice moves by sentences (about
+    /// five seconds each).
+    func skip(seconds: Double) {
+        guard let id = bookID else { return }
+        ListeningLog.shared.add(seconds > 0 ? "Skip forward \(Int(seconds)) s" : "Skip back \(Int(-seconds)) s")
+        if narrator != nil {
+            seek(toSeconds: audioSeconds + seconds, in: id)
+        } else {
+            skipSentences(Int((seconds / 5).rounded()))
+        }
+    }
+
+    /// Speed from the Lock Screen or the car; the same setting as the player's Speed.
+    func setSpeed(_ rate: Double) {
+        guard rate > 0 else { return }
+        settings.speedMultiplier = rate
+        if let narrator, isPlaying { narrator.rate = Self.narratorRate(rate) }
+        updateNowPlaying()
+    }
+
+    /// Bookmark from the Lock Screen or the car: a saved moment at the place, as the player's Clip saves without
+    /// choosing sentences. On the ebook when the narrator has one.
+    func bookmarkHere() {
+        guard let id = bookID else { return }
+        savePlaceNow()
+        if narrator != nil, let textID = library.pairedText(forAudio: id), !library.isPaperOnly(textID),
+           let text = library.book(id: textID) {
+            let passage = library.passage(bookID: textID, at: text.position) ?? ""
+            _ = library.addNote(ReadingNote(kind: .moment, position: text.position, text: passage), to: textID)
+        } else if let info = library.audioInfo(for: id), narrator != nil {
+            let chapter = info.chapter(at: audioSeconds)
+            let into = Int(max(0, audioSeconds - info.start(of: chapter)))
+            let name = info.chapters[safe: chapter]?.title ?? "Chapter \(chapter + 1)"
+            _ = library.addNote(ReadingNote(kind: .moment, position: position,
+                                        text: "\(name) · \(into / 60):\(String(format: "%02d", into % 60)) in"), to: id)
+        } else {
+            _ = library.addNote(ReadingNote(kind: .moment, position: position,
+                                        text: library.passage(bookID: id, at: position) ?? ""), to: id)
+        }
+        ListeningLog.shared.add("Bookmark saved")
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    /// A call, Siri, directions or an alarm (0.71.0). They pause the book; when they end and iOS says the book should
+    /// carry on, it does, within ten minutes. Another app taking the sound (music, a video) ends without that word,
+    /// so the book stays paused. The app being suspended mid-pause isn't a real interruption and is ignored.
+    func interrupted(began: Bool, shouldResume: Bool, suspended: Bool) {
+        if began {
+            guard !suspended else { return }
+            let was = isPlaying
+            if was { ListeningLog.shared.add("Paused by a call, Siri, directions or another app") }
+            pause()
+            interruptedWhilePlaying = was
+        } else {
+            ListeningLog.shared.add(shouldResume ? "Interruption ended: carry on" : "Interruption ended: stay paused")
+            defer { interruptedWhilePlaying = false }
+            guard Self.shouldResumeAfterInterruption(wasPlaying: interruptedWhilePlaying, shouldResume: shouldResume,
+                                                     pausedFor: pausedAt.map { Date().timeIntervalSince($0) } ?? 0) else { return }
+            resume()
+        }
+    }
+
+    nonisolated static func shouldResumeAfterInterruption(wasPlaying: Bool, shouldResume: Bool, pausedFor: TimeInterval) -> Bool {
+        wasPlaying && shouldResume && pausedFor < 10 * 60
+    }
+
+    /// iOS restarted its audio services: everything made before is dead. Keep the place, drop the players, and
+    /// show the book as paused so the next Play builds them again.
+    private func audioServicesReset() {
+        ListeningLog.shared.add("iOS reset its audio: rebuilding the player")
+        savePlaceNow()
+        let wasPlaying = isPlaying
+        let seconds = audioSeconds
+        if narrator != nil, let id = bookID { library.setAudioSeconds(seconds, for: id) }
+        tearDownNarrator()
+        cloudPlayer = nil
+        currentUtterance = nil
+        queued = nil
+        synthesizer = AVSpeechSynthesizer()
+        synthesizer.delegate = self
+        configureRemoteCommandsAgain()
+        if wasPlaying { isPlaying = false; pausedAt = Date() }
+        updateNowPlaying()
+    }
+
+    private func configureRemoteCommandsAgain() {
+        let center = MPRemoteCommandCenter.shared()
+        for command in [center.playCommand, center.pauseCommand, center.togglePlayPauseCommand, center.skipForwardCommand,
+                        center.skipBackwardCommand, center.changePlaybackPositionCommand, center.changePlaybackRateCommand,
+                        center.bookmarkCommand] as [MPRemoteCommand] {
+            command.removeTarget(nil)
+        }
+        configureRemoteCommands()
     }
 
     private func updateNowPlaying() {
@@ -991,21 +1188,45 @@ final class SpeechPlayer: NSObject {
             return
         }
         WidgetBridge.update(library: library, bookID: bookID, position: position, isPlaying: isPlaying)
+        let sections = library.sections(for: bookID)
+        let sectionIndex = BookSections.index(of: position.page, in: sections)
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: book.title,
-            MPMediaItemPropertyArtist: "\(library.unitName(for: bookID)) \(position.page + 1) of \(book.pageCount)",
+            MPMediaItemPropertyArtist: sectionIndex.map { sections[$0].title }
+                ?? "\(library.unitName(for: bookID)) \(position.page + 1) of \(book.pageCount)",
+            MPMediaItemPropertyMediaType: MPMediaType.audioBook.rawValue,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: settings.speedMultiplier,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
         ]
+        if let author = library.author(of: bookID), !author.isEmpty { info[MPMediaItemPropertyAlbumTitle] = author }
+        if let sectionIndex {
+            info[MPNowPlayingInfoPropertyChapterNumber] = sectionIndex
+            info[MPNowPlayingInfoPropertyChapterCount] = sections.count
+        }
         if artwork?.bookID != bookID, let image = ThumbnailCache.image(for: library.pdfURL(for: bookID)) {
             artwork = (bookID, MPMediaItemArtwork(boundsSize: image.size) { _ in image })
         }
         if let artwork, artwork.bookID == bookID { info[MPMediaItemPropertyArtwork] = artwork.art }
+        let center = MPRemoteCommandCenter.shared()
         if narrator != nil, let audio = library.audioInfo(for: bookID) {
             info[MPMediaItemPropertyPlaybackDuration] = audio.duration
             info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = audioSeconds
             info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? settings.speedMultiplier : 0.0
+            center.changePlaybackPositionCommand.isEnabled = true
+        } else {
+            // 0.71.0: a book read by a voice shows the chapter's progress (estimated from its words), so the Lock
+            // Screen and the car aren't blank. The scrubber is off: a voice moves by sentences, not by time.
+            let span = sectionIndex.map { sections[$0].pages }
+            let times = ListeningTime.estimate(book: book, at: position, speed: settings.speedMultiplier, section: span)
+            if times.unitDone + times.unitLeft > 0 {
+                info[MPMediaItemPropertyPlaybackDuration] = times.unitDone + times.unitLeft
+                info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = times.unitDone
+            }
+            center.changePlaybackPositionCommand.isEnabled = false
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
     }
 }
 
@@ -1072,6 +1293,7 @@ extension SpeechPlayer {
             ) { [weak self] _ in
                 MainActor.assumeIsolated { self?.narratorFinished() }
             }
+            watchNarrator(player, item: item)
         }
         self.bookID = bookID
         let start = seconds >= info.duration - 1 ? 0 : max(0, seconds)
@@ -1155,7 +1377,68 @@ extension SpeechPlayer {
         tearDownNarrator()
     }
 
+    /// 0.71.0: notice when the recording can't play, stalls, or is stopped by iOS without telling the app, so the
+    /// Play button never shows "playing" over silence.
+    fileprivate func watchNarrator(_ player: AVPlayer, item: AVPlayerItem) {
+        narratorStatusObservers = [
+            item.observe(\.status, options: [.new]) { [weak self] item, _ in
+                let failed = item.status == .failed
+                let message = item.error?.localizedDescription
+                Task { @MainActor in if failed { self?.narratorFailed(message) } }
+            },
+            player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
+                let status = player.timeControlStatus
+                let waiting = player.reasonForWaitingToPlay?.rawValue
+                Task { @MainActor in self?.narratorStatusChanged(status, waiting: waiting) }
+            },
+        ]
+        narratorFailObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main
+        ) { [weak self] note in
+            let message = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription
+            MainActor.assumeIsolated { self?.narratorFailed(message) }
+        }
+        narratorStallObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemPlaybackStalled, object: item, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { ListeningLog.shared.add("The recording stalled; waiting for it") }
+        }
+    }
+
+    fileprivate func narratorFailed(_ message: String?) {
+        ListeningLog.shared.add("The recording couldn't play: \(message ?? "no reason given")")
+        guard narrator != nil else { return }
+        saveNarratorPlace(force: true)
+        narrator?.pause()
+        if isPlaying { isPlaying = false; pausedAt = Date(); accountListening() }
+        notice = "This recording stopped playing. Play tries again from the same place."
+        // Drop the player so the next Play opens the file afresh at the saved place.
+        let seconds = audioSeconds
+        if let id = bookID { library.setAudioSeconds(seconds, for: id) }
+        tearDownNarrator()
+        updateNowPlaying()
+    }
+
+    /// The recording stopped without the app asking (and not at its end): show it as paused, keep the place.
+    fileprivate func narratorStatusChanged(_ status: AVPlayer.TimeControlStatus, waiting: String?) {
+        if status == .waitingToPlayAtSpecifiedRate, let waiting { ListeningLog.shared.add("Waiting: \(waiting)") }
+        guard status == .paused, isPlaying, narrator != nil, narratorLoadToken == nil else { return }
+        // Give a seek or an end-of-chapter stop a moment to settle before deciding.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard let self, self.isPlaying, let narrator = self.narrator, narrator.timeControlStatus == .paused else { return }
+            ListeningLog.shared.add("The recording stopped without being asked; showing it as paused")
+            self.pause()
+        }
+    }
+
     fileprivate func tearDownNarrator() {
+        narratorStatusObservers.forEach { $0.invalidate() }
+        narratorStatusObservers = []
+        if let observer = narratorFailObserver { NotificationCenter.default.removeObserver(observer) }
+        if let observer = narratorStallObserver { NotificationCenter.default.removeObserver(observer) }
+        narratorFailObserver = nil
+        narratorStallObserver = nil
         if let observer = narratorTimeObserver { narrator?.removeTimeObserver(observer) }
         if let observer = narratorEndObserver { NotificationCenter.default.removeObserver(observer) }
         narratorTimeObserver = nil

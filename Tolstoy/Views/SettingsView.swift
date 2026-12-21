@@ -155,6 +155,10 @@ struct SettingsView: View {
                         Form { LockScreenSection() }.settingsPage("Lock Screen")
                     }
                     page("Privacy", systemImage: "hand.raised", tint: 0x3E4160, summary: "What leaves your iPhone, and when") { privacyPage }
+                    page("Listening log", systemImage: "waveform.path.ecg", tint: 0x5A4632,
+                         summary: "What happened to the sound, kept on this iPhone") {
+                        ListeningLogView().settingsPage("Listening log")
+                    }
                 } header: { Text("This iPhone") }
 
                 Section {
@@ -731,5 +735,48 @@ extension View {
             .background(Theme.ground)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+
+/// The listening log (0.71.0): newest first, with Share and Clear. Kept on this iPhone; shared only by the reader.
+struct ListeningLogView: View {
+    @State private var log = ListeningLog.shared
+    @State private var confirmClear = false
+
+    var body: some View {
+        Form {
+            Section {
+                if log.entries.isEmpty {
+                    Text("Nothing yet. Plays, pauses, calls, directions, headphones and the car are noted here as they happen.")
+                        .foregroundStyle(Theme.secondary)
+                } else {
+                    ForEach(Array(log.entries.reversed().enumerated()), id: \.offset) { _, entry in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.text).foregroundStyle(Theme.ink)
+                            Text(entry.at, format: .dateTime.month(.abbreviated).day().hour().minute().second())
+                                .font(.caption).foregroundStyle(Theme.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            } footer: {
+                Text("The last \(ListeningLog.limit) events, kept only on this iPhone. Share sends it only where you choose, such as to look into a problem on a drive.")
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                ShareLink(item: log.text.isEmpty ? "Tolstoy listening log: empty" : log.text) {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
+            }
+            ToolbarItem(placement: .secondaryAction) {
+                Button("Clear", role: .destructive) { confirmClear = true }.disabled(log.entries.isEmpty)
+            }
+        }
+        .confirmationDialog("Clear the listening log?", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("Clear", role: .destructive) { log.clear() }
+            Button("Cancel", role: .cancel) {}
+        }
     }
 }

@@ -63,6 +63,7 @@ enum WidgetBridge {
 enum PlayerHub {
     static weak var player: SpeechPlayer?
     static weak var library: Library?
+    static weak var settings: AppSettings?
 
     /// Whether Tolstoy is on a car's screen now (0.61.0).
     static var carPlayConnected = false

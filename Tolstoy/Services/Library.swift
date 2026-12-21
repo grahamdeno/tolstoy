@@ -223,7 +223,12 @@ final class Library {
         guard !sections.isEmpty else { return }
         let (chapter, fraction) = PairedPlace.chapterAndFraction(at: audio.seconds, in: audio)
         let section = sections[min(chapter, sections.count - 1)]
-        let target = PairedPlace.position(at: fraction, in: section.pages) { chunkCount(text, page: $0) }
+        var target = PairedPlace.position(at: fraction, in: section.pages) { chunkCount(text, page: $0) }
+        // 0.71.0: where the chapter has been matched word by word, the exact paragraph being spoken.
+        if let map = store.loadNarration(for: audioID, chapter: chapter), let hit = map.word(at: audio.seconds),
+           let page = text.pages[safe: hit.page]?.text {
+            target = ReadingPosition(page: hit.page, chunk: Self.chunkIndex(in: page, word: hit.word))
+        }
         if target != text.position { setPosition(bookID: textID, position: target) }
         guard audio.syncedTextPosition != target else { return }
         audio.syncedTextPosition = target
@@ -261,6 +266,17 @@ final class Library {
     }
 
     /// The number of words on a page before a paragraph and character: how the narration map counts printed words.
+    /// The paragraph holding a printed word (counted as `wordIndex` counts them). The inverse of `wordIndex`.
+    nonisolated static func chunkIndex(in page: String, word: Int) -> Int {
+        let chunks = TextChunker.chunks(from: page)
+        var words = 0
+        for (i, c) in chunks.enumerated() where FigureMarkup.token(in: c) == nil {
+            words += Anchoring.words(in: c).count
+            if word < words { return i }
+        }
+        return max(0, chunks.count - 1)
+    }
+
     nonisolated static func wordIndex(in page: String, chunk: Int, character offset: Int) -> Int {
         // Counted the way the narration map counts: printed words of chunks that aren't pictures.
         let chunks = TextChunker.chunks(from: page)

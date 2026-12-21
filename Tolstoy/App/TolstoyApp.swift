@@ -30,6 +30,7 @@ struct TolstoyApp: App {
         _player = State(initialValue: player)
         PlayerHub.player = player
         PlayerHub.library = library
+        PlayerHub.settings = settings
         ListeningHooks.player = player
         ListeningHooks.library = library
         ListeningHooks.settings = settings
@@ -67,8 +68,13 @@ struct TolstoyApp: App {
                         player.resumeIfWaiting()
                         backup.backUpIfDue(library: library)
                         AudioStorage.shared.removeFinishedIfAsked()
+                        AudioStorage.shared.prepareAhead()
                     }
-                    if phase != .active { library.flushPositions() }
+                    if phase != .active {
+                        player.savePlaceNow()
+                        library.flushPositions()
+                    }
+                    if phase == .background { AudioStorage.shared.prepareAhead() }
                 }
                 .environment(library)
                 .environment(settings)

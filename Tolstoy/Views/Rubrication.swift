@@ -58,3 +58,27 @@ extension ReadAlong {
         return result
     }
 }
+
+/// Following the narrator word by word in the converted text (0.71.0), where the chapter has been matched word by
+/// word on the phone (`NarrationMap`). Words are counted as the map counts them (`Anchoring.words`, pictures left out).
+struct NarratorFollow: Equatable {
+    var audioID: UUID
+    var page: Int
+    var chunk: Int
+    var chunks: [String]
+
+    /// The word's range in its paragraph, or nil when the word isn't in this paragraph.
+    static func range(in chunks: [String], chunk: Int, word: Int) -> NSRange? {
+        var before = 0
+        for (i, c) in chunks.enumerated() where FigureMarkup.token(in: c) == nil {
+            let words = Anchoring.words(in: c)
+            if i == chunk {
+                let local = word - before
+                guard local >= 0, local < words.count else { return nil }
+                return NSRange(location: words[local].offset, length: (words[local].word as NSString).length)
+            }
+            before += words.count
+        }
+        return nil
+    }
+}

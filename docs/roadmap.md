@@ -578,6 +578,42 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.71.0 Listening you can count on (Audible parity), and the colour clouds back
+
+- Graham, 2026-12-20: "more parity with Audible" for how reliably listening works, by itself and with the text,
+  "even when moving to CarPlay and off, and on from AirPods". Audit read back and approved ("I want everything").
+- Calls, Siri and directions: the book pauses and, when they end and iOS says to carry on (within ten minutes),
+  carries on. Another app taking the sound (music, a video) ends without that word, so the book stays paused.
+- Play from the car, AirPods, the Lock Screen or Siri starts the last book when nothing is loaded (after iOS closed
+  the app), as the Keep listening widget already did.
+- Skip is 30 seconds back and forward from the Lock Screen, AirPods and the car (it was a whole chapter); a book read
+  by a voice moves about six sentences. Chapters are a list in the car (Now Playing > Chapters). The Lock Screen and
+  car scrubber works for recordings; speed works from the Lock Screen, and the car has a Speed button. Bookmark from
+  the Lock Screen saves a moment at the place (on the ebook when there is one).
+- Now Playing shows the chapter, the author, chapter number and count, and for books read by a voice the chapter's
+  progress, estimated from its words.
+- The sound is declared long-form audio (as audiobook and podcast apps do), so iOS keeps Tolstoy as the Now Playing
+  app and AirPods and AirPlay route it as they route Audible.
+- When a recording can't play, stalls, or is stopped by iOS without telling the app, the player shows it paused at
+  the same place (never "playing" over silence) and the next Play opens it afresh. If iOS resets its audio, the players
+  are rebuilt.
+- The place is saved the moment the app leaves the screen or iOS ends it, for recordings and voices alike.
+- The most recent place wins: read on in the ebook while the narrator is paused, and Play starts the narrator where
+  the reading stopped.
+- Where a chapter has been matched word by word on the phone, the ebook follows the narrator to the exact paragraph,
+  and the reader lights each word as it's spoken (in oxblood with the gold underline).
+- Siri and Shortcuts: "Play <book> in Tolstoy", "Resume my book in Tolstoy", "Skip back in Tolstoy", "Skip forward
+  in Tolstoy". Books are matched on the phone by title.
+- Ready before you leave: on Wi-Fi, the recordings of the last book and of the first book in the reading order come
+  back to the phone if they were removed to save space or kept only in the reader's folder.
+- Listening log (Settings > This iPhone): what happened to the sound (plays, pauses and where they came from, calls,
+  directions, headphones and the car, stalls and failures), the last 400 events, kept on the phone and shared only
+  from its Share button.
+- Graham, 2026-12-20: the book's cover behind Home, the book page and the player is gone; colour clouds from the
+  cover are back (as before 0.65.0), now in the leather-and-gilt colours.
+- Tests: AudioReliabilityTests. How these behave with a real car, AirPods and calls is checked on Graham's phone
+  (checklist in the release notes for this build).
+
 ## v0.70.0 Leather and gilt, rubricated
 
 - Graham, 2026-12-20: with the 5B icon (oxblood leather, gold ribbon) he wanted the app's colours to match. Chose

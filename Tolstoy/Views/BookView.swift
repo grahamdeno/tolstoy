@@ -10,6 +10,8 @@ struct BookView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(ConversionQueue.self) private var conversion
     @Environment(SpeechPlayer.self) private var player
+    @Environment(Library.self) private var library
+    @Environment(NarrationSync.self) private var narration
     @Environment(\.claudeAccess) private var claudeAccess
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -315,6 +317,7 @@ struct BookView: View {
                     .padding(.vertical, 8)
                     .id(anchorID(ReadingPosition(page: page.index, chunk: 0)))
             } else {
+                let followAudio = narrating ? library.pairedAudio(forText: bookID) : nil
                 let marks = startsChapter(page.index)
                     ? Rubrication.marks(for: chunks, isFigure: { FigureMarkup.token(in: $0) != nil }) : [:]
                 ForEach(Array(chunks.enumerated()), id: \.offset) { offset, chunk in
@@ -336,6 +339,7 @@ struct BookView: View {
                             isHighlighted: library.highlight(bookID: bookID, at: here, text: chunk) != nil,
                             bookTitle: book.title,
                             rubric: marks[offset] ?? .none,
+                            follow: followAudio.map { NarratorFollow(audioID: $0, page: page.index, chunk: offset, chunks: chunks) },
                             style: style,
                             listen: { player.play(bookID: bookID, from: here) },
                             listenFromWord: { offset in player.play(bookID: bookID, from: here, atCharacter: offset) },
@@ -631,6 +635,8 @@ private struct ParagraphRow: View {
     var bookTitle = ""
     /// Rubrication at a chapter's start (0.70.0): its heading, or the paragraph with the raised initial.
     var rubric: Rubric = .none
+    /// While the narrator reads this book's audiobook: what's needed to light the word being spoken (0.71.0).
+    var follow: NarratorFollow? = nil
     let style: ReaderStyle
     let listen: () -> Void
     /// Double-tap a word: listen from that word (a character offset into `text`).
@@ -682,8 +688,17 @@ private struct ParagraphRow: View {
 
     /// The paragraph as it's drawn: text, current-sentence mark, highlight and listening bar. Kept apart from the
     /// gestures so each part compiles quickly (0.69.6).
-    private var styledText: some View {
-        Text(ReadAlong.rubricated(text, current: spokenRange, red: style.theme.accent.color, gold: style.theme.gold.color,
+    /// The word the narrator is on, when this paragraph holds it.
+    private func narratorRange(_ follow: NarratorFollow) -> NSRange? {
+        guard let info = library.audioInfo(for: follow.audioID) else { return nil }
+        let time = player.narratorTime
+        guard let hit = narration.map(audioID: follow.audioID, chapter: info.chapter(at: time))?.word(at: time),
+              hit.page == follow.page else { return nil }
+        return NarratorFollow.range(in: follow.chunks, chunk: follow.chunk, word: hit.word)
+    }
+
+    private func styledText(_ marked: NSRange?) -> some View {
+        Text(ReadAlong.rubricated(text, current: marked, red: style.theme.accent.color, gold: style.theme.gold.color,
                                   initialSize: rubric == .initial ? style.fontSize * 2.4 : nil))
             .font(textFont)
             .lineSpacing(style.lineSpacing)
@@ -747,7 +762,17 @@ private struct ParagraphRow: View {
     private var highlightName: String { isHighlighted ? "Remove highlight" : "Highlight" }
 
     var body: some View {
-        styledText
+        if let follow, isCurrent, player.isPlaying {
+            TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                gestures(styledText(narratorRange(follow)))
+            }
+        } else {
+            gestures(styledText(spokenRange))
+        }
+    }
+
+    private func gestures(_ content: some View) -> some View {
+        content
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .contentShape(Rectangle())
             .sensoryFeedback(.selection, trigger: taps)

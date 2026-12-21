@@ -124,13 +124,15 @@ struct CoverBackdrop: View {
 
     var body: some View {
         if light {
-            // 0.65.0: the book page shows the cover itself, faded and cropped, fading to the ground below the fold.
-            FadedCover(bookID: bookID, title: title, fadeFrom: 0.62)
+            // 0.71.0: colour clouds from the cover, fading to the ground below the fold (the cover itself, 0.65.0 to
+            // 0.70.0, competed with the page; Graham asked for the clouds back).
+            TitleClouds(bookID: bookID, title: title, fadeFrom: 0.62)
         } else if Look.shared.paper {
             // Matte: plain paper, no blurred cover.
             Theme.ground.ignoresSafeArea().accessibilityHidden(true)
         } else {
-            standard
+            // Behind a book's sheets (under frosted glass): the same colour clouds, never the blurred cover (0.71.0).
+            TitleClouds(bookID: bookID, title: title, fadeFrom: 1).ignoresSafeArea()
         }
     }
 
@@ -508,11 +510,11 @@ struct PlayerView: View {
             ZStack {
                 // 0.65.0: the cover, faded, cropped and drifting. Mood colours (a setting) keep the colour clouds and
                 // the sitting layers instead.
+                // 0.71.0 (Graham, 2026-12-20): colour clouds again, not the faded cover. Mood colours (a setting) add
+                // the passage's mood and the sitting layers.
+                CloudBackdrop(bookID: bookID, title: book.title, mood: settings.moodColours ? moodScore(at: here) : nil)
                 if settings.moodColours {
-                    CloudBackdrop(bookID: bookID, title: book.title, mood: moodScore(at: here))
                     StrataBackdrop(sittings: library.sittings(for: bookID), playing: active && player.isPlaying)
-                } else {
-                    FadedCover(bookID: bookID, title: book.title)
                 }
                 // 0.63.0: washed light toward the ground from the middle down, where the text and controls sit.
                 // 0.64.1: only the lower half, so the clouds behind the cover keep their colour.

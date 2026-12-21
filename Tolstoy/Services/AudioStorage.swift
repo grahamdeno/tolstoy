@@ -720,6 +720,29 @@ extension AudioStorage {
 
     /// First play of a folder audiobook: copies (or joins) it from the folder, checks the size against the folder's
     /// listing and that it opens with a length, puts it in place, fills in length and chapters. The folder is only read.
+    /// Ready before you leave (0.71.0): on Wi-Fi, the recordings of the book last listened to and of the first book in
+    /// the reading order come back to the phone if they were removed to save space or kept only in the reader's
+    /// folder, so starting one in the car never waits on a download. Only on Wi-Fi, never on cellular.
+    func prepareAhead() {
+        guard let library, Connection.isOnline, !Connection.isExpensive else { return }
+        for id in Self.aheadCandidates(last: SpeechPlayer.lastBook(library: library),
+                                       firstWanted: library.visibleWantOrder.first,
+                                       audioFor: { library.isAudio($0) ? $0 : library.pairedAudio(forText: $0) })
+        where isRemoved(id) && !busy.contains(id) {
+            ListeningLog.shared.add("Getting \(library.book(id: id)?.title ?? "a book") ready on Wi-Fi")
+            _ = downloadAgain(id, play: false)
+        }
+    }
+
+    /// The recordings to have on the phone: the last book's and the first wanted book's, each once.
+    nonisolated static func aheadCandidates(last: UUID?, firstWanted: UUID?, audioFor: (UUID) -> UUID?) -> [UUID] {
+        var result: [UUID] = []
+        for id in [last, firstWanted].compactMap({ $0 }) {
+            if let audio = audioFor(id), !result.contains(audio) { result.append(audio) }
+        }
+        return result
+    }
+
     func fetchFolderBook(_ bookID: UUID, play: Bool) -> String {
         guard let library, let book = library.book(id: bookID), let entry = folderBooks[bookID],
               let info = library.audioInfo(for: bookID) else { return "This audiobook isn't in your folder." }

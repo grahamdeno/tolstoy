@@ -4,7 +4,7 @@ import UIKit
 /// Tolstoy in the car: lists to choose a book (Continue, Up next, Audiobooks, Library) and Apple's Now Playing screen.
 /// Only books that can be listened to are shown: converted pages, EPUBs and audiobooks. Nothing to read on the
 /// car's screen, nothing asks the driver to use the phone, and nothing goes anywhere: it drives the same player.
-final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
+final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPNowPlayingTemplateObserver {
     private var interface: CPInterfaceController?
     /// The four tabs, kept so their rows can be updated in place (the chosen tab stays chosen).
     private var tabs: [CPListTemplate] = []
@@ -16,10 +16,51 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         interface = interfaceController
         PlayerHub.carPlayConnected = true
         interfaceController.setRootTemplate(rootTemplate(), animated: false, completion: nil)
+        setUpNowPlaying()
     }
+
+    // MARK: Now Playing (0.71.0): Speed and Chapters, as Audible has them
+
+    private func setUpNowPlaying() {
+        let nowPlaying = CPNowPlayingTemplate.shared
+        nowPlaying.add(self)
+        nowPlaying.isUpNextButtonEnabled = true
+        nowPlaying.upNextTitle = "Chapters"
+        let speed = CPNowPlayingPlaybackRateButton { _ in
+            guard let player = PlayerHub.player, let settings = PlayerHub.settings else { return }
+            let rates = SpeechPlayer.remoteRates
+            let next = rates.first { $0 > settings.speedMultiplier + 0.001 } ?? rates[0]
+            player.setSpeed(next)
+            ListeningLog.shared.add("Speed from the car: \(next)×")
+        }
+        nowPlaying.updateNowPlayingButtons([speed])
+    }
+
+    func nowPlayingTemplateUpNextButtonTapped(_ nowPlayingTemplate: CPNowPlayingTemplate) {
+        guard let player = PlayerHub.player, let library = PlayerHub.library, let id = player.bookID else { return }
+        let sections = library.sections(for: id)
+        let current = BookSections.index(of: player.position.page, in: sections)
+        let items = sections.prefix(CPListTemplate.maximumItemCount).enumerated().map { index, section -> CPListItem in
+            let item = CPListItem(text: section.title, detailText: nil)
+            item.isPlaying = index == current
+            item.handler = { [weak self] _, completion in
+                ListeningLog.shared.add("Chapter from the car: \(section.title)")
+                player.go(to: ReadingPosition(page: section.pages.lowerBound, chunk: 0), in: id)
+                if !player.isPlaying { player.resume() }
+                self?.interface?.popTemplate(animated: true, completion: nil)
+                completion()
+            }
+            return item
+        }
+        let list = CPListTemplate(title: "Chapters", sections: [CPListSection(items: Array(items))])
+        interface?.pushTemplate(list, animated: true, completion: nil)
+    }
+
+    func nowPlayingTemplateAlbumArtistButtonTapped(_ nowPlayingTemplate: CPNowPlayingTemplate) {}
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene,
                                   didDisconnectInterfaceController interfaceController: CPInterfaceController) {
+        CPNowPlayingTemplate.shared.remove(self)
         interface = nil
         tabs = []
         PlayerHub.carPlayConnected = false
