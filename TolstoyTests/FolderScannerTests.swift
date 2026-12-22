@@ -17,12 +17,14 @@ final class FolderScannerTests: XCTestCase {
         XCTAssertEqual(Set(names), ["The Overcoat", "Notes from Underground", "Taras Bulba", "Fathers and Sons"])
     }
 
-    func testDeeperThanTwoLevelsIsLeftOut() throws {
+    /// 0.74.1: four levels down (Books/Author/Title/book.epub), not further.
+    func testFourLevelsDownIsFoundButNotFive() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        try FileManager.default.createDirectory(at: root.appendingPathComponent("a/b/c"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("a/b/c/d/e"), withIntermediateDirectories: true)
         FileManager.default.createFile(atPath: root.appendingPathComponent("a/b/c/Deep.pdf").path, contents: Data())
-        XCTAssertTrue(FolderScanner.documents(under: root).isEmpty)
+        FileManager.default.createFile(atPath: root.appendingPathComponent("a/b/c/d/e/Deeper.pdf").path, contents: Data())
+        XCTAssertEqual(FolderScanner.documents(under: root).map { FolderScanner.title(of: $0) }, ["Deep"])
     }
 
     func testICloudPlaceholderStandsForTheRealFile() {
