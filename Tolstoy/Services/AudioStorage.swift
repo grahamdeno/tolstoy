@@ -159,6 +159,8 @@ enum StorageSuggestions {
 
 @Observable @MainActor
 final class AudioStorage {
+    /// Folders of numbered tracks found by the last folder listing (0.74.1).
+    @ObservationIgnored var trackFolders: [TrackFolder] = []
     static let shared = AudioStorage()
 
     private(set) var sources: [UUID: AudioSource] = [:]
@@ -653,9 +655,6 @@ extension AudioStorage {
     /// Audiobooks in the folder that aren't in the library: listing only, nothing is downloaded. Leaves out Tolstoy's
     /// own copies, books already added (from the folder or from backup folders) and titles already in the library as
     /// audiobooks.
-    /// Folders of numbered tracks found by the last folder listing (0.74.1).
-    @ObservationIgnored private(set) var trackFolders: [TrackFolder] = []
-
     func folderCandidates() async -> (found: [FolderCandidate], problems: [(name: String, reason: String)], note: String?) {
         guard let library else { return ([], [], nil) }
         guard let base = resolvedFolder() else { return ([], [], (hasFolder ? FolderIO.Failure.noAccess : .noFolder).errorDescription) }
