@@ -653,6 +653,9 @@ extension AudioStorage {
     /// Audiobooks in the folder that aren't in the library: listing only, nothing is downloaded. Leaves out Tolstoy's
     /// own copies, books already added (from the folder or from backup folders) and titles already in the library as
     /// audiobooks.
+    /// Folders of numbered tracks found by the last folder listing (0.74.1).
+    @ObservationIgnored private(set) var trackFolders: [TrackFolder] = []
+
     func folderCandidates() async -> (found: [FolderCandidate], problems: [(name: String, reason: String)], note: String?) {
         guard let library else { return ([], [], nil) }
         guard let base = resolvedFolder() else { return ([], [], (hasFolder ? FolderIO.Failure.noAccess : .noFolder).errorDescription) }
@@ -679,6 +682,7 @@ extension AudioStorage {
             partsPerFolder[((book.pieces.first.map(relative) ?? "") as NSString).deletingLastPathComponent, default: 0] += 1
         }
         var leftOut = Set<String>()
+        var trackGroups: [String: [URL]] = [:]
         for book in listed.books where !added.contains(book.id) {
             let paths = book.pieces.map(relative)
             guard !paths.contains(where: ownPaths.contains) else { continue }
@@ -686,13 +690,25 @@ extension AudioStorage {
             if folderPath.split(separator: "/").contains(where: { LooseParts.tolstoyCopy(String($0)) != nil }) { continue }
             let title = bookTitle(of: book)
             if LooseParts.isPartTitle(title), partsPerFolder[folderPath, default: 0] >= 2 {
-                leftOut.insert(folderPath.isEmpty ? (folder.name ?? "your folder") : (folderPath as NSString).lastPathComponent)
+                if folderPath.isEmpty {
+                    leftOut.insert(folder.name ?? "your folder")
+                } else {
+                    trackGroups[folderPath, default: []].append(contentsOf: book.pieces)
+                }
                 continue
             }
             guard !audiobookTitles.contains(where: { TitleMatch.same($0, title) }) else { continue }
             out.append(FolderCandidate(book: book, paths: paths, title: title))
         }
-        var note: String? = out.isEmpty && listed.problems.isEmpty ? "Every audiobook in \(folder.name ?? "your folder") is already in your library." : nil
+        // 0.74.1: a folder of numbered tracks is offered as one audiobook (copied in and joined when added).
+        trackFolders = trackGroups.compactMap { path, urls -> TrackFolder? in
+            let title = FolderScanner.clean((path as NSString).lastPathComponent)
+            guard !audiobookTitles.contains(where: { FolderScanner.sameBook($0, title) }) else { return nil }
+            let ordered = urls.sorted { LooseParts.number(in: ($0.lastPathComponent as NSString).deletingPathExtension)
+                < LooseParts.number(in: ($1.lastPathComponent as NSString).deletingPathExtension) }
+            return TrackFolder(id: path, title: title, files: ordered)
+        }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        var note: String? = out.isEmpty && listed.problems.isEmpty && trackFolders.isEmpty ? "Every audiobook in \(folder.name ?? "your folder") is already in your library." : nil
         if !leftOut.isEmpty {
             let names = leftOut.sorted().prefix(3).map { "“\($0)”" }.joined(separator: ", ")
             note = "Left out numbered pieces in \(names)\(leftOut.count > 3 ? " and \(leftOut.count - 3) more" : ""): each folder is probably one audiobook. To add one as a single book, use Add a book › From Files, open the folder and pick all its files."
@@ -835,9 +851,19 @@ extension AudioStorage {
         let id = UUID()
         var audiobooks: [FolderCandidate] = []
         var documents: [URL] = []
-        var count: Int { audiobooks.count + documents.count }
+        var tracks: [TrackFolder] = []
+        var count: Int { audiobooks.count + documents.count + tracks.count }
         /// Names in the scan, so a "Not now" holds until something new appears.
-        var signature: String { (audiobooks.map(\.id) + documents.map(\.lastPathComponent)).sorted().joined(separator: "|") }
+        var signature: String {
+            (audiobooks.map(\.id) + documents.map(\.lastPathComponent) + tracks.map(\.id)).sorted().joined(separator: "|")
+        }
+    }
+
+    /// A folder of numbered tracks ("Track 01.mp3" …): one audiobook (0.74.1).
+    struct TrackFolder: Identifiable, Equatable {
+        var id: String
+        var title: String
+        var files: [URL]
     }
 
     /// EPUBs and PDFs in the folder (two levels down at most) whose names don't match a book already in the library.
@@ -880,7 +906,7 @@ extension AudioStorage {
         guard hasFolder else { return nil }
         let audio = await folderCandidates().found
         let docs = await folderDocuments()
-        return FolderScan(audiobooks: audio, documents: docs)
+        return FolderScan(audiobooks: audio, documents: docs, tracks: trackFolders)
     }
 }
 
@@ -907,7 +933,8 @@ final class FolderPrintCache: @unchecked Sendable {
 enum FolderScanner {
     static let documentExtensions: Set<String> = ["epub", "pdf"]
 
-    static func documents(under base: URL, maxDepth: Int = 2) -> [URL] {
+    /// 0.74.1: four levels down (was two), for folders like Books/Author/Title/book.epub.
+    static func documents(under base: URL, maxDepth: Int = 4) -> [URL] {
         var out: [URL] = []
         func walk(_ dir: URL, depth: Int) {
             guard let items = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey],

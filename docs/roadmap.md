@@ -578,6 +578,16 @@ their own narrator, sheet redesign, more home screen changes (proposed to Graham
 - Audible import now keeps each title's average speed and whether it was returned (Content Returns).
 - Nothing new is stored beyond those two fields in audible.json; worked out on the phone.
 
+## v0.74.1 Books in your folder finds what was added from another device
+
+- Graham, 2026-12-22: about 30 books added to his iCloud folder overnight weren't offered.
+- Audiobooks not yet downloaded to the iPhone (iCloud lists them as `.Name.m4b.icloud`) were skipped as hidden files;
+  they now count under their real name, with the size iCloud recorded, and download through Files on first play.
+- Ebooks and PDFs are looked for four folder levels down (was two).
+- A folder of numbered tracks ("Track 01.mp3" …) is offered as one audiobook named after the folder; Add copies the
+  tracks in and joins them, a chapter each (0.73.0 had only left them out with a note).
+- Tests: LoosePartsTests (placeholder).
+
 ## v0.74.0 Check editions you can act on, bigger reader controls, no repeat folder books
 
 - Check editions (Graham, 2026-12-20: "I wish the solution was more self evident"; mockup approved): each mismatch

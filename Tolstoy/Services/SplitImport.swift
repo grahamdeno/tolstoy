@@ -89,7 +89,7 @@ enum SplitImport {
         var groups: [String: (dir: String, files: [(url: URL, size: Int64)])] = [:]   // key: dir + "/" + base
         var singles: [(url: URL, size: Int64)] = []
         var covers: [String: URL] = [:]                                                  // dir → first picture
-        let keys: [URLResourceKey] = [.fileSizeKey, .isRegularFileKey]
+        let keys: [URLResourceKey] = [.fileSizeKey, .isRegularFileKey, .isDirectoryKey]
 
         func consider(_ url: URL, size: Int64) {
             let name = url.lastPathComponent
@@ -108,10 +108,21 @@ enum SplitImport {
             var isFolder: ObjCBool = false
             FileManager.default.fileExists(atPath: item.path, isDirectory: &isFolder)
             if isFolder.boolValue {
-                let walker = FileManager.default.enumerator(at: item, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
+                // 0.74.1: hidden files aren't skipped wholesale any more. A book added to iCloud Drive from another
+                // device and not downloaded to this iPhone yet can be listed as `.Name.m4b.icloud`; it counts under
+                // its real name and the size iCloud recorded for it. Other hidden files and folders are skipped.
+                let walker = FileManager.default.enumerator(at: item, includingPropertiesForKeys: keys, options: [])
                 while let url = walker?.nextObject() as? URL {
-                    guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
-                    consider(url, size: Int64(values.fileSize ?? 0))
+                    let name = url.lastPathComponent
+                    let values = try? url.resourceValues(forKeys: Set(keys))
+                    if name.hasPrefix(".") {
+                        if values?.isDirectory == true { walker?.skipDescendants(); continue }
+                        guard let placeholder = ICloudPlaceholder.real(url) else { continue }
+                        consider(placeholder.url, size: placeholder.size)
+                        continue
+                    }
+                    guard values?.isRegularFile == true else { continue }
+                    consider(url, size: Int64(values?.fileSize ?? 0))
                 }
             } else {
                 consider(item, size: Int64((try? item.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0))
@@ -336,5 +347,24 @@ final class SplitImporter {
         guard background != .invalid else { return }
         UIApplication.shared.endBackgroundTask(background)
         background = .invalid
+    }
+}
+
+
+/// iCloud Drive's stand-in for a file not downloaded to this iPhone yet: `.Name.ext.icloud`, a small property list
+/// holding the real name and size (0.74.1).
+enum ICloudPlaceholder {
+    static func real(_ url: URL) -> (url: URL, size: Int64)? {
+        let name = url.lastPathComponent
+        guard name.hasPrefix("."), name.hasSuffix(".icloud") else { return nil }
+        let realName = String(name.dropFirst().dropLast(".icloud".count))
+        guard !realName.isEmpty else { return nil }
+        let realURL = url.deletingLastPathComponent().appendingPathComponent(realName)
+        var size: Int64 = 0
+        if let data = try? Data(contentsOf: url),
+           let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
+            size = (plist["NSURLFileSizeKey"] as? NSNumber)?.int64Value ?? 0
+        }
+        return (realURL, size)
     }
 }

@@ -23,6 +23,10 @@ struct FolderScanSheet: View {
                         tick(key: url.lastPathComponent, title: FolderScanner.title(of: url),
                              detail: FolderScanner.realURL(url).pathExtension.lowercased() == "epub" ? "EPUB" : "PDF")
                     }
+                    ForEach(scan.tracks) { folder in
+                        tick(key: folder.id, title: folder.title,
+                             detail: "Audiobook · \(folder.files.count) numbered tracks, joined into one book")
+                    }
                     ForEach(scan.audiobooks) { item in
                         tick(key: item.id, title: item.title,
                              detail: "Audiobook · \(Plural.count(item.paths.count, "file", "files")) · \(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))")
@@ -30,7 +34,9 @@ struct FolderScanSheet: View {
                 } header: {
                     Text("In \(folderName), not in Tolstoy yet")
                 } footer: {
-                    Text("Audiobooks are added without downloading; ebooks and PDFs are copied in. Your folder is only read.")
+                    Text(scan.tracks.isEmpty
+                         ? "Audiobooks are added without downloading; ebooks and PDFs are copied in. Your folder is only read."
+                         : "Audiobooks are added without downloading; ebooks, PDFs and folders of tracks are copied in (tracks are joined into one book, a chapter each). Your folder is only read.")
                 }
                 if let note { Text(note).foregroundStyle(Theme.secondary) }
             }
@@ -99,6 +105,26 @@ struct FolderScanSheet: View {
                 } catch {
                     failed += 1
                 }
+            }
+        }
+        // 0.74.1: each folder of numbered tracks is copied in and joined into one audiobook named after the folder.
+        let tracks = scan.tracks.filter { !skipped.contains($0.id) }
+        if !tracks.isEmpty, let base = AudioStorage.shared.resolvedFolder() {
+            let scoped = base.startAccessingSecurityScopedResource()
+            defer { if scoped { base.stopAccessingSecurityScopedResource() } }
+            for folder in tracks {
+                var copies: [URL] = []
+                do {
+                    for url in folder.files {
+                        copies.append(try await Task.detached(priority: .userInitiated) { try FolderScanner.copyIn(url) }.value)
+                    }
+                    let files = copies.map { (url: $0, path: folder.title + "/" + $0.lastPathComponent) }
+                    let book = try await library.importAudiobookParts(files, fallbackTitle: folder.title, fingerprint: nil, known: [:])
+                    library.rename(bookID: book.id, to: folder.title)
+                } catch {
+                    failed += 1
+                }
+                for copy in copies { try? FileManager.default.removeItem(at: copy.deletingLastPathComponent()) }
             }
         }
         adding = false

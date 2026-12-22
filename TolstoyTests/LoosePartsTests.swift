@@ -29,4 +29,19 @@ final class LoosePartsTests: XCTestCase {
         XCTAssertFalse(FolderScanner.sameBookWithAuthor(title: "Dune", author: "Frank Herbert", fileTitle: "Dune Messiah"))
         XCTAssertFalse(FolderScanner.sameBookWithAuthor(title: "War and Peace", author: "Leo Tolstoy", fileTitle: "War and Peace Volume Two"))
     }
+
+    func testICloudPlaceholderCountsUnderItsRealName() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let placeholder = dir.appendingPathComponent(".Middlemarch.m4b.icloud")
+        let plist = try PropertyListSerialization.data(fromPropertyList: ["NSURLFileSizeKey": 123_456_789], format: .binary, options: 0)
+        try plist.write(to: placeholder)
+        let real = ICloudPlaceholder.real(placeholder)
+        XCTAssertEqual(real?.url.lastPathComponent, "Middlemarch.m4b")
+        XCTAssertEqual(real?.size, 123_456_789)
+        let found = SplitImport.find(in: [dir])
+        XCTAssertEqual(found.books.count, 1)
+        XCTAssertNil(ICloudPlaceholder.real(dir.appendingPathComponent(".DS_Store")))
+    }
 }
