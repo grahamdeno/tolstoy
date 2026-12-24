@@ -1,0 +1,13 @@
+{
+  "comment": "Public-domain scans with volunteer-proofread text on English Wikisource. The pages are the first 10 in a row, at or after 40 percent of the way through, that volunteers have proofread. The rule is fixed so nobody picks easy pages.",
+  "pages_per_book": 10,
+  "start_at": 0.4,
+  "books": [
+    {"file": "Austen - Mansfield Park, vol. I, 1814.djvu", "name": "Mansfield Park, 1814"},
+    {"file": "Ahalya Baee (1849).djvu", "name": "Ahalya Baee, 1849"},
+    {"file": "Gaskell - North and South, vol. II, 1855.djvu", "name": "North and South, 1855"},
+    {"file": "Nostromo (1904).djvu", "name": "Nostromo, 1904"},
+    {"file": "The House of Mirth (1905).djvu", "name": "The House of Mirth, 1905"},
+    {"file": "Winesburg, Ohio (1919).djvu", "name": "Winesburg, Ohio, 1919"}
+  ]
+}
