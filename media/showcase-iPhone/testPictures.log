@@ -1,0 +1,435 @@
+Command line invocation:
+    /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project Tolstoy.xcodeproj -scheme TolstoyShowcase -destination id=7A172B30-AD2E-4494-8112-619322CFD0E2 -derivedDataPath dd -resultBundlePath testPictures.xcresult "-only-testing:TolstoyUITests/ShowcaseTests/testPictures"
+
+Resolve Package Graph
+
+Fetching from https://github.com/apple/swift-http-structured-headers.git (cached)
+
+Fetching from https://github.com/modelcontextprotocol/swift-sdk.git (cached)
+
+Fetching from https://github.com/apple/swift-service-context.git (cached)
+
+Fetching from https://github.com/swift-server/swift-service-lifecycle (cached)
+
+Fetching from https://github.com/hummingbird-project/hummingbird-websocket.git (cached)
+
+Fetching from https://github.com/apple/swift-nio-ssl.git (cached)
+
+Fetching from https://github.com/ibireme/yyjson.git (cached)
+
+Fetching from https://github.com/huggingface/swift-transformers (cached)
+
+Fetching from https://github.com/mlc-ai/xgrammar (cached)
+
+Fetching from https://github.com/soniqo/speech-swift (cached)
+
+Fetching from https://github.com/apple/swift-algorithms.git (cached)
+
+Fetching from https://github.com/apple/swift-atomics.git (cached)
+
+Fetching from https://github.com/apple/swift-http-types.git (cached)
+
+Fetching from https://github.com/hummingbird-project/hummingbird.git (cached)
+
+Fetching from https://github.com/ml-explore/mlx-swift (cached)
+
+Fetching from https://github.com/apple/swift-nio-extras.git (cached)
+
+Fetching from https://github.com/apple/swift-system.git (cached)
+
+Fetching from https://github.com/argmaxinc/WhisperKit (cached)
+
+Fetching from https://github.com/apple/swift-nio.git (cached)
+
+Fetching from https://github.com/apple/swift-nio-http2.git (cached)
+
+Fetching from https://github.com/apple/swift-nio-transport-services.git (cached)
+
+Fetching from https://github.com/ml-explore/mlx-swift-lm (cached)
+
+Fetching from https://github.com/adam-fowler/compress-nio.git (cached)
+
+Fetching from https://github.com/apple/swift-configuration.git (cached)
+
+Fetching from https://github.com/apple/swift-distributed-tracing.git (cached)
+
+Fetching from https://github.com/apple/swift-collections.git (cached)
+
+Fetching from https://github.com/mattt/eventsource.git (cached)
+
+Fetching from https://github.com/swiftlang/swift-syntax.git (cached)
+
+Fetching from https://github.com/apple/swift-certificates.git (cached)
+
+Fetching from https://github.com/apple/swift-crypto.git (cached)
+
+Fetching from https://github.com/apple/swift-log.git (cached)
+
+Fetching from https://github.com/apple/swift-numerics (cached)
+
+Fetching from https://github.com/hummingbird-project/swift-websocket.git (cached)
+
+Fetching from https://github.com/apple/swift-async-algorithms.git (cached)
+
+Fetching from https://github.com/apple/swift-argument-parser (cached)
+
+Fetching from https://github.com/huggingface/swift-huggingface.git (cached)
+
+Fetching from https://github.com/apple/swift-metrics.git (cached)
+
+Fetching from https://github.com/huggingface/swift-jinja.git (cached)
+
+Fetching from https://github.com/apple/swift-asn1.git (cached)
+
+Fetching from https://github.com/swift-server/async-http-client.git (cached)
+
+Creating working copy of package ‘swift-service-context’
+
+Creating working copy of package ‘hummingbird-websocket’
+
+Creating working copy of package ‘swift-service-lifecycle’
+
+Checking out 2.6.0 of package ‘hummingbird-websocket’
+
+Checking out 1.5.1 of package ‘swift-service-context’
+
+Creating working copy of package ‘swift-http-structured-headers’
+
+Creating working copy of package ‘swift-nio-ssl’
+
+Checking out 2.13.0 of package ‘swift-service-lifecycle’
+
+Checking out 1.7.1 of package ‘swift-http-structured-headers’
+
+Checking out 2.39.1 of package ‘swift-nio-ssl’
+
+Creating working copy of package ‘xgrammar’
+
+Creating working copy of package ‘yyjson’
+
+Creating working copy of package ‘swift-transformers’
+
+Checking out 0.13.0 of package ‘yyjson’
+
+Checking out 0.2.7 of package ‘xgrammar’
+
+Checking out 1.4.0 of package ‘swift-transformers’
+
+Creating working copy of package ‘speech-swift’
+
+Checking out e2fbb6d3de66ab5cb60440608ce1567e12778e87 of package ‘speech-swift’
+
+Creating working copy of package ‘swift-algorithms’
+
+Checking out 1.2.1 of package ‘swift-algorithms’
+
+Creating working copy of package ‘hummingbird’
+
+Checking out 2.16.0 of package ‘hummingbird’
+
+Creating working copy of package ‘swift-atomics’
+
+Checking out 1.3.1 of package ‘swift-atomics’
+
+Creating working copy of package ‘swift-http-types’
+
+Checking out 1.9.0 of package ‘swift-http-types’
+
+Creating working copy of package ‘mlx-swift’
+
+Checking out 0.31.4 of package ‘mlx-swift’
+
+Creating working copy of package ‘swift-nio-extras’
+
+Checking out 1.35.6 of package ‘swift-nio-extras’
+
+Creating working copy of package ‘swift-system’
+
+Checking out 1.9.1 of package ‘swift-system’
+
+Creating working copy of package ‘WhisperKit’
+
+Checking out 1.2.0 of package ‘WhisperKit’
+
+Creating working copy of package ‘swift-nio’
+
+Checking out 2.106.1 of package ‘swift-nio’
+
+Creating working copy of package ‘swift-nio-transport-services’
+
+Checking out 1.28.1 of package ‘swift-nio-transport-services’
+
+Creating working copy of package ‘compress-nio’
+
+Checking out 1.5.0 of package ‘compress-nio’
+
+Creating working copy of package ‘swift-configuration’
+
+Checking out 1.6.0 of package ‘swift-configuration’
+
+Creating working copy of package ‘swift-distributed-tracing’
+
+Checking out 1.8.0 of package ‘swift-distributed-tracing’
+
+Creating working copy of package ‘swift-collections’
+
+Checking out 1.7.8 of package ‘swift-collections’
+
+Creating working copy of package ‘eventsource’
+
+Checking out 1.6.1 of package ‘eventsource’
+
+Creating working copy of package ‘swift-certificates’
+
+Checking out 1.23.1 of package ‘swift-certificates’
+
+Creating working copy of package ‘swift-syntax’
+
+Checking out 603.0.2 of package ‘swift-syntax’
+
+Creating working copy of package ‘mlx-swift-lm’
+
+Checking out 3.31.4 of package ‘mlx-swift-lm’
+
+Creating working copy of package ‘swift-async-algorithms’
+
+Checking out 1.1.7 of package ‘swift-async-algorithms’
+
+Creating working copy of package ‘swift-numerics’
+
+Checking out 1.1.1 of package ‘swift-numerics’
+
+Creating working copy of package ‘swift-websocket’
+
+Checking out 1.5.0 of package ‘swift-websocket’
+
+Creating working copy of package ‘swift-crypto’
+
+Checking out 4.5.2 of package ‘swift-crypto’
+
+Creating working copy of package ‘swift-huggingface’
+
+Checking out 1.0.2 of package ‘swift-huggingface’
+
+Creating working copy of package ‘swift-metrics’
+
+Checking out 2.13.1 of package ‘swift-metrics’
+
+Creating working copy of package ‘swift-jinja’
+
+Checking out 3.4.0 of package ‘swift-jinja’
+
+Creating working copy of package ‘async-http-client’
+
+Checking out 1.37.1 of package ‘async-http-client’
+
+Creating working copy of package ‘swift-asn1’
+
+Checking out 1.8.1 of package ‘swift-asn1’
+
+Creating working copy of package ‘swift-log’
+
+Checking out 1.18.0 of package ‘swift-log’
+
+Creating working copy of package ‘swift-argument-parser’
+
+Checking out 1.8.2 of package ‘swift-argument-parser’
+
+Creating working copy of package ‘swift-sdk’
+
+Checking out 0.12.1 of package ‘swift-sdk’
+
+Creating working copy of package ‘swift-nio-http2’
+
+Checking out 1.47.0 of package ‘swift-nio-http2’
+
+
+Resolved source packages:
+  swift-huggingface: https://github.com/huggingface/swift-huggingface.git @ 1.0.2
+  swift-asn1: https://github.com/apple/swift-asn1.git @ 1.8.1
+  swift-argument-parser: https://github.com/apple/swift-argument-parser @ 1.8.2
+  mcp-swift-sdk: https://github.com/modelcontextprotocol/swift-sdk.git @ 0.12.1
+  EventSource: https://github.com/mattt/eventsource.git @ 1.6.1
+  async-http-client: https://github.com/swift-server/async-http-client.git @ 1.37.1
+  swift-collections: https://github.com/apple/swift-collections.git @ 1.7.8
+  swift-nio-http2: https://github.com/apple/swift-nio-http2.git @ 1.47.0
+  swift-atomics: https://github.com/apple/swift-atomics.git @ 1.3.1
+  Qwen3Speech: https://github.com/soniqo/speech-swift @ e2fbb6d
+  swift-algorithms: https://github.com/apple/swift-algorithms.git @ 1.2.1
+  swift-syntax: https://github.com/swiftlang/swift-syntax.git @ 603.0.2
+  swift-configuration: https://github.com/apple/swift-configuration.git @ 1.6.0
+  swift-crypto: https://github.com/apple/swift-crypto.git @ 4.5.2
+  argmax-oss-swift: https://github.com/argmaxinc/WhisperKit @ 1.2.0
+  swift-nio: https://github.com/apple/swift-nio.git @ 2.106.1
+  mlx-swift: https://github.com/ml-explore/mlx-swift @ 0.31.4
+  Jinja: https://github.com/huggingface/swift-jinja.git @ 3.4.0
+  swift-service-lifecycle: https://github.com/swift-server/swift-service-lifecycle @ 2.13.0
+  swift-system: https://github.com/apple/swift-system.git @ 1.9.1
+  swift-transformers: https://github.com/huggingface/swift-transformers @ 1.4.0
+  swift-nio-extras: https://github.com/apple/swift-nio-extras.git @ 1.35.6
+  swift-distributed-tracing: https://github.com/apple/swift-distributed-tracing.git @ 1.8.0
+  swift-numerics: https://github.com/apple/swift-numerics @ 1.1.1
+  xgrammar: https://github.com/mlc-ai/xgrammar @ 0.2.7
+  swift-http-structured-headers: https://github.com/apple/swift-http-structured-headers.git @ 1.7.1
+  yyjson: https://github.com/ibireme/yyjson.git @ 0.13.0
+  swift-log: https://github.com/apple/swift-log.git @ 1.18.0
+  compress-nio: https://github.com/adam-fowler/compress-nio.git @ 1.5.0
+  swift-metrics: https://github.com/apple/swift-metrics.git @ 2.13.1
+  swift-certificates: https://github.com/apple/swift-certificates.git @ 1.23.1
+  mlx-swift-lm: https://github.com/ml-explore/mlx-swift-lm @ 3.31.4
+  swift-nio-transport-services: https://github.com/apple/swift-nio-transport-services.git @ 1.28.1
+  hummingbird: https://github.com/hummingbird-project/hummingbird.git @ 2.16.0
+  swift-websocket: https://github.com/hummingbird-project/swift-websocket.git @ 1.5.0
+  swift-service-context: https://github.com/apple/swift-service-context.git @ 1.5.1
+  swift-nio-ssl: https://github.com/apple/swift-nio-ssl.git @ 2.39.1
+  hummingbird-websocket: https://github.com/hummingbird-project/hummingbird-websocket.git @ 2.6.0
+  swift-http-types: https://github.com/apple/swift-http-types.git @ 1.9.0
+  swift-async-algorithms: https://github.com/apple/swift-async-algorithms.git @ 1.1.7
+
+Writing result bundle at path:
+	/Users/runner/work/tolstoy/tolstoy/testPictures.xcresult
+
+2026-12-24 02:16:53.661681+0000 TolstoyUITests-Runner[91259:219698] [Default] Running tests...
+2026-12-24 02:16:53.935308+0000 TolstoyUITests-Runner[91259:220739] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+2026-12-24 02:16:54.044287+0000 TolstoyUITests-Runner[91259:220739] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'Selected tests' started at 2026-12-24 02:17:18.118.
+Test Suite 'TolstoyUITests.xctest' started at 2026-12-24 02:17:18.124.
+Test Suite 'ShowcaseTests' started at 2026-12-24 02:17:18.126.
+Test Case '-[TolstoyUITests.ShowcaseTests testPictures]' started.
+    t =     0.01s Start Test at 2026-12-24 02:17:18.133
+    t =     1.20s Set Up
+    t =     1.20s     Open com.grahamdeno.tolstoy
+    t =     1.20s         Launch com.grahamdeno.tolstoy
+    t =    34.58s             Setting up automation session
+    t =    48.55s             Wait for com.grahamdeno.tolstoy to idle
+    t =    65.72s Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    67.61s Added attachment named 'home'
+    t =    67.66s Tap "Library" Button
+    t =    67.66s     Wait for com.grahamdeno.tolstoy to idle
+    t =    67.67s     Find the "Library" Button
+    t =    67.92s     Check for interrupting elements affecting "Library" Button
+    t =    68.17s     Synthesize event
+    t =    68.67s     Wait for com.grahamdeno.tolstoy to idle
+    t =    81.93s Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    84.23s Added attachment named 'library'
+    t =    84.24s Tap "Notes" Button
+    t =    84.24s     Wait for com.grahamdeno.tolstoy to idle
+    t =    84.25s     Find the "Notes" Button
+    t =    84.63s     Check for interrupting elements affecting "Notes" Button
+    t =    85.00s     Synthesize event
+    t =    85.36s     Wait for com.grahamdeno.tolstoy to idle
+    t =    91.81s Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    92.22s Added attachment named 'notes'
+    t =    92.22s Tap "You" Button
+    t =    92.22s     Wait for com.grahamdeno.tolstoy to idle
+    t =    92.23s     Find the "You" Button
+    t =    92.39s     Check for interrupting elements affecting "You" Button
+    t =    92.53s     Synthesize event
+    t =    92.90s     Wait for com.grahamdeno.tolstoy to idle
+    t =    99.75s Find the Target Application 'com.grahamdeno.tolstoy'
+    t =   100.91s Added attachment named 'you'
+    t =   100.92s Tap "Home" Button
+    t =   100.92s     Wait for com.grahamdeno.tolstoy to idle
+    t =   100.93s     Find the "Home" Button
+    t =   101.18s     Check for interrupting elements affecting "Home" Button
+    t =   101.44s     Synthesize event
+    t =   101.86s     Wait for com.grahamdeno.tolstoy to idle
+    t =   105.23s Get all elements bound by index for: Elements matching predicate 'label == "Read"'
+    t =   105.55s Checking existence of `Button (Element at index 0)`
+    t =   105.96s Find the Button (Element at index 0)
+    t =   106.55s Tap "Read" Button
+    t =   106.55s     Wait for com.grahamdeno.tolstoy to idle
+    t =   106.58s     Find the "Read" Button
+    t =   106.97s     Check for interrupting elements affecting "Read" Button
+    t =   107.18s     Synthesize event
+    t =   107.52s     Wait for com.grahamdeno.tolstoy to idle
+    t =   111.61s Find the Target Application 'com.grahamdeno.tolstoy'
+    t =   112.09s Added attachment named 'reader'
+    t =   112.09s Requesting snapshot of accessibility hierarchy for app with pid 92956
+    t =   112.83s Requesting snapshot of accessibility hierarchy for app with pid 92956
+Attributes: Application, 0x10a649280, pid: 92956, label: 'Tolstoy'
+Element subtree:
+ →Application, 0x10a649280, pid: 92956, label: 'Tolstoy'
+    Window (Main), 0x10a64c760, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x10a6495b0, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x10a649c80, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x10a60be90, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x10a64a1c0, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x10a649910, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x10a60a400, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x10a64a530, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x10a64a8a0, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x10a64ac20, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x10a64af70, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x10a64b2e0, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x10a64b660, {{0.0, 0.0}, {402.0, 874.0}}
+                              Other, 0x10a64ce20, {{0.0, 0.0}, {402.0, 874.0}}
+                                Other, 0x10a64bd30, {{0.0, 0.0}, {402.0, 874.0}}
+                                  Other, 0x10a64cac0, {{0.0, 0.0}, {402.0, 874.0}}
+                                    ScrollView, 0x10a64d180, {{0.0, 0.0}, {402.0, 874.0}}
+                                      Other, 0x10a64d860, {{0.0, -9618.7}, {402.0, 19305.0}}
+                                        Other, 0x10a64d4d0, {{22.0, -660.3}, {372.0, 2242.7}}
+                                          Button, 0x10a64dbd0, {{22.0, -660.3}, {358.0, 98.7}}, label: '"Well, what is it, Matrona?" queried Stepan Arkadyevitch, going up to her at the door.'
+                                          Button, 0x10a64df20, {{22.0, -561.7}, {358.0, 182.7}}, label: 'Although Stepan Arkadyevitch was completely in the wrong as regards his wife, and was conscious of this himself, almost every one in the house (even the nurse, Darya Alexandrovna's chief ally) was on his side.'
+                                          Button, 0x10a64e2a0, {{22.0, -379.0}, {358.0, 71.0}}, label: '"Well, what now?" he asked disconsolately.'
+                                          Button, 0x10a64e5f0, {{22.0, -308.0}, {358.0, 238.7}}, label: '"Go to her, sir; own your fault again. Maybe God will aid you. She is suffering so, it's sad to see her; and besides, everything in the house is topsy-turvy. You must have pity, sir, on the children. Beg her forgiveness, sir. There's no help for it! One must take the consequences..."'
+                                          Button, 0x10a64eca0, {{22.0, -69.3}, {358.0, 43.0}}, label: '"But she won't see me."'
+                                          Button, 0x10a64eff0, {{22.0, -26.3}, {358.0, 71.0}}, label: '"You do your part. God is merciful; pray to God, sir, pray to God."'
+                                          StaticText, 0x10a64f380, {{381.0, 48.8}, {13.0, 13.3}}, label: 'Page 10'
+                                          Button, 0x10a64f6e0, {{22.0, 62.0}, {358.0, 154.7}}, label: '"Come, that'll do, you can go," said Stepan Arkadyevitch, blushing suddenly. "Well now, do dress me." He turned to Matvey and threw off his dressing-gown decisively.'
+                                          Button, 0x10a64fa30, {{22.0, 216.7}, {358.0, 154.7}}, label: 'Matvey was already holding up the shirt like a horse's collar, and, blowing off some invisible speck, he slipped it with obvious pleasure over the well-groomed body of his master.'
+                                          Button, 0x10a64fdb0, {{22.0, 371.3}, {358.0, 43.0}}, label: 'Chapter 3'
+                                          Button, 0x10a650150, {{22.0, 414.3}, {358.0, 406.7}}, label: 'When he was dressed, Stepan Arkadyevitch sprinkled some scent on himself, pulled down his shirt-cuffs, distributed into his pockets his cigarettes, pocketbook, matches, and watch with its double chain and seals, and shaking out his handkerchief, feeling himself clean, fragrant, healthy, and physically at ease, in spite of his unhappiness, he walked with a slight swing on each leg into the dining-room, where coffee was already waiting for him, and beside the coffee, letters and papers from the office.'
+                                          Button, 0x10a6504c0, {{22.0, 821.0}, {358.0, 462.7}}, label: 'He read the letters. One was very unpleasant, from a merchant who was buying a forest on his wife's property. To sell this forest was absolutely essential; but at present, until he was reconciled with his wife, the subject could not be discussed. The most unpleasant thing of all was that his pecuniary interests should in this way enter into the question of his reconciliation with his wife. And the idea that he might be led on by his interests, that he might seek a reconciliation with his wife on account of the sale of the forest—that idea hurt him.'
+                                          Button, 0x10a650820, {{22.0, 1283.7}, {358.0, 154.7}}, label: 'When he had finished his letters, Stepan Arkadyevitch moved the office-papers close to him, rapidly looked through two pieces of business, made a few notes with a big pencil,'
+                                          StaticText, 0x10a650b80, {{381.0, 1442.4}, {13.0, 13.3}}, label: 'Page 11'
+                                          Button, 0x10a650ef0, {{22.0, 1455.7}, {358.0, 126.7}}, label: 'and pushing away the papers, turned to his coffee. As he sipped his coffee, he opened a still damp morning paper, and began reading it.'
+                                      Other, 0x10a651400, {{369.0, 62.0}, {30.0, 652.0}}, label: 'Vertical scroll bar, 30 pages', value: 52%
+                                        Other, 0x10a651760, {{396.0, 381.7}, {3.0, 36.0}}
+                                      Other, 0x10a651ae0, {{369.0, 62.0}, {30.0, 652.0}}, label: 'Vertical scroll bar, 30 pages', value: 52%
+                                        Other, 0x10a651e60, {{396.0, 381.7}, {3.0, 36.0}}
+                                    Button, 0x10a6521d0, {{0.0, 722.0}, {402.0, 44.0}}, label: 'page 10 of 17, 10 min left in chapter. Show the reader's controls'
+                                      StaticText, 0x10a652550, {{24.0, 733.0}, {91.3, 18.0}}, label: 'Page 10 of 17'
+                                      StaticText, 0x10a6528e0, {{234.3, 733.0}, {143.7, 18.0}}, label: '10 min left in chapter'
+                                    Button, 0x10a652c30, {{24.0, 776.0}, {56.0, 56.0}}, label: 'Back 30 seconds', Disabled
+                                      Image, 0x10a652fd0, {{41.0, 784.3}, {22.0, 24.3}}, identifier: 'gobackward.30', label: 'Go Backward 30 Seconds', Disabled
+                                      StaticText, 0x10a653350, {{40.5, 812.2}, {23.0, 13.3}}, label: '30 s', Disabled
+                                    Button, 0x10a6536e0, {{120.7, 772.0}, {64.0, 64.0}}, identifier: 'play.fill', label: 'Listen from here'
+                                    Button, 0x10a653a40, {{225.3, 776.0}, {56.0, 56.0}}, label: 'Forward 30 seconds', Disabled
+                                      Image, 0x10a60a940, {{242.3, 784.3}, {22.0, 24.3}}, identifier: 'goforward.30', label: 'Go Forward 30 Seconds', Disabled
+                                      StaticText, 0x10a653fb0, {{241.8, 812.2}, {23.0, 13.3}}, label: '30 s', Disabled
+                                    Button, 0x10a654320, {{322.0, 776.0}, {56.0, 56.0}}, label: 'More controls'
+                                      Image, 0x10a6546a0, {{340.7, 794.3}, {19.0, 4.3}}, identifier: 'ellipsis', label: 'More'
+                                      StaticText, 0x10a654a10, {{336.5, 802.2}, {27.0, 13.3}}, label: 'More'
+                            Other, 0x10a654d70, {{0.0, 0.0}, {402.0, 874.0}}
+                              Other, 0x10a6550c0, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x10a655440, {{0.0, 791.0}, {402.0, 83.0}}
+                  Other, 0x10a6557c0, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x10a655b10, {{0.0, 791.0}, {402.0, 83.0}}
+Path to element:
+ →Application, 0x10a649280, pid: 92956, label: 'Tolstoy'
+Query chain:
+ →Find: Target Application 'com.grahamdeno.tolstoy'
+  Output: {
+    Application, 0x10a747b30, pid: 92956, label: 'Tolstoy'
+  }
+
+    t =   112.99s Tear Down
+Test Case '-[TolstoyUITests.ShowcaseTests testPictures]' passed (114.345 seconds).
+Test Suite 'ShowcaseTests' passed at 2026-12-24 02:19:12.477.
+	 Executed 1 test, with 0 failures (0 unexpected) in 114.345 (114.351) seconds
+Test Suite 'TolstoyUITests.xctest' passed at 2026-12-24 02:19:12.478.
+	 Executed 1 test, with 0 failures (0 unexpected) in 114.345 (114.355) seconds
+Test Suite 'Selected tests' passed at 2026-12-24 02:19:12.480.
+	 Executed 1 test, with 0 failures (0 unexpected) in 114.345 (114.362) seconds
+2026-12-24 02:19:13.972 xcodebuild[82433:198415] [MT] IDETestOperationsObserverDebug: 160.026 elapsed -- Testing started completed.
+2026-12-24 02:19:13.972 xcodebuild[82433:198415] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-24 02:19:13.972 xcodebuild[82433:198415] [MT] IDETestOperationsObserverDebug: 160.026 sec, +160.026 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/tolstoy/tolstoy/testPictures.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started

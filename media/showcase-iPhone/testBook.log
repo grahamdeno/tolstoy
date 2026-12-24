@@ -1,0 +1,157 @@
+Command line invocation:
+    /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project Tolstoy.xcodeproj -scheme TolstoyShowcase -destination id=7A172B30-AD2E-4494-8112-619322CFD0E2 -derivedDataPath dd -resultBundlePath testBook.xcresult "-only-testing:TolstoyUITests/ShowcaseTests/testBook"
+
+Resolve Package Graph
+
+
+Resolved source packages:
+  async-http-client: https://github.com/swift-server/async-http-client.git @ 1.37.1
+  swift-nio-extras: https://github.com/apple/swift-nio-extras.git @ 1.35.6
+  swift-service-lifecycle: https://github.com/swift-server/swift-service-lifecycle @ 2.13.0
+  swift-configuration: https://github.com/apple/swift-configuration.git @ 1.6.0
+  EventSource: https://github.com/mattt/eventsource.git @ 1.6.1
+  swift-crypto: https://github.com/apple/swift-crypto.git @ 4.5.2
+  Jinja: https://github.com/huggingface/swift-jinja.git @ 3.4.0
+  swift-http-types: https://github.com/apple/swift-http-types.git @ 1.9.0
+  swift-argument-parser: https://github.com/apple/swift-argument-parser @ 1.8.2
+  hummingbird: https://github.com/hummingbird-project/hummingbird.git @ 2.16.0
+  mcp-swift-sdk: https://github.com/modelcontextprotocol/swift-sdk.git @ 0.12.1
+  swift-algorithms: https://github.com/apple/swift-algorithms.git @ 1.2.1
+  swift-service-context: https://github.com/apple/swift-service-context.git @ 1.5.1
+  swift-nio: https://github.com/apple/swift-nio.git @ 2.106.1
+  Qwen3Speech: https://github.com/soniqo/speech-swift @ e2fbb6d
+  swift-huggingface: https://github.com/huggingface/swift-huggingface.git @ 1.0.2
+  swift-transformers: https://github.com/huggingface/swift-transformers @ 1.4.0
+  compress-nio: https://github.com/adam-fowler/compress-nio.git @ 1.5.0
+  yyjson: https://github.com/ibireme/yyjson.git @ 0.13.0
+  swift-nio-ssl: https://github.com/apple/swift-nio-ssl.git @ 2.39.1
+  argmax-oss-swift: https://github.com/argmaxinc/WhisperKit @ 1.2.0
+  swift-certificates: https://github.com/apple/swift-certificates.git @ 1.23.1
+  swift-asn1: https://github.com/apple/swift-asn1.git @ 1.8.1
+  xgrammar: https://github.com/mlc-ai/xgrammar @ 0.2.7
+  hummingbird-websocket: https://github.com/hummingbird-project/hummingbird-websocket.git @ 2.6.0
+  swift-syntax: https://github.com/swiftlang/swift-syntax.git @ 603.0.2
+  swift-websocket: https://github.com/hummingbird-project/swift-websocket.git @ 1.5.0
+  swift-nio-transport-services: https://github.com/apple/swift-nio-transport-services.git @ 1.28.1
+  swift-numerics: https://github.com/apple/swift-numerics @ 1.1.1
+  swift-system: https://github.com/apple/swift-system.git @ 1.9.1
+  mlx-swift-lm: https://github.com/ml-explore/mlx-swift-lm @ 3.31.4
+  swift-nio-http2: https://github.com/apple/swift-nio-http2.git @ 1.47.0
+  swift-collections: https://github.com/apple/swift-collections.git @ 1.7.8
+  swift-http-structured-headers: https://github.com/apple/swift-http-structured-headers.git @ 1.7.1
+  swift-distributed-tracing: https://github.com/apple/swift-distributed-tracing.git @ 1.8.0
+  swift-metrics: https://github.com/apple/swift-metrics.git @ 2.13.1
+  swift-log: https://github.com/apple/swift-log.git @ 1.18.0
+  mlx-swift: https://github.com/ml-explore/mlx-swift @ 0.31.4
+  swift-atomics: https://github.com/apple/swift-atomics.git @ 1.3.1
+  swift-async-algorithms: https://github.com/apple/swift-async-algorithms.git @ 1.1.7
+
+Writing result bundle at path:
+	/Users/runner/work/tolstoy/tolstoy/testBook.xcresult
+
+2026-12-24 02:20:26.457609+0000 TolstoyUITests-Runner[97643:235860] [Default] Running tests...
+2026-12-24 02:20:32.941779+0000 TolstoyUITests-Runner[97643:236223] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'Selected tests' started at 2026-12-24 02:20:38.820.
+Test Suite 'TolstoyUITests.xctest' started at 2026-12-24 02:20:38.821.
+Test Suite 'ShowcaseTests' started at 2026-12-24 02:20:38.821.
+Test Case '-[TolstoyUITests.ShowcaseTests testBook]' started.
+    t =     0.00s Start Test at 2026-12-24 02:20:38.825
+    t =     0.16s Set Up
+    t =     0.21s     Open com.grahamdeno.tolstoy
+    t =     0.22s         Launch com.grahamdeno.tolstoy
+2026-12-24 02:20:39.360840+0000 TolstoyUITests-Runner[97643:237644] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+    t =    16.65s             Setting up automation session
+    t =    27.20s             Wait for com.grahamdeno.tolstoy to idle
+    t =    38.72s Open com.grahamdeno.tolstoy with URL tolstoy://book/374EA2E6-0BED-5A5D-9980-CCFF7B16A382
+    t =    38.72s     Launch com.grahamdeno.tolstoy
+    t =    41.24s         Setting up automation session
+    t =    47.17s         Wait for com.grahamdeno.tolstoy to idle
+    t =    64.03s Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    65.41s Added attachment named 'book-1'
+    t =    65.42s Press Target Application 'com.grahamdeno.tolstoy'[0.50, 0.70] for 0.1 seconds, then drag to Target Application 'com.grahamdeno.tolstoy'[0.50, 0.35] with velocity of 280.00 pixels per second, and then hold for 0.1 seconds 
+    t =    65.42s     Wait for com.grahamdeno.tolstoy to idle
+    t =    65.43s     Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    65.71s     Check for interrupting elements affecting "Tolstoy" Application
+    t =    66.21s     Synthesize event
+    t =    66.21s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    66.59s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    67.04s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    67.48s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    67.95s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    69.83s     Wait for com.grahamdeno.tolstoy to idle
+    t =    71.94s Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    72.50s Added attachment named 'book-2'
+    t =    72.50s Press Target Application 'com.grahamdeno.tolstoy'[0.50, 0.70] for 0.1 seconds, then drag to Target Application 'com.grahamdeno.tolstoy'[0.50, 0.35] with velocity of 280.00 pixels per second, and then hold for 0.1 seconds 
+    t =    72.50s     Wait for com.grahamdeno.tolstoy to idle
+    t =    72.51s     Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    72.73s     Check for interrupting elements affecting "Tolstoy" Application
+    t =    72.99s     Synthesize event
+    t =    73.00s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    73.27s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    73.57s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    73.92s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    74.21s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    76.12s     Wait for com.grahamdeno.tolstoy to idle
+    t =    77.84s Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    78.39s Added attachment named 'book-3'
+    t =    78.39s Press Target Application 'com.grahamdeno.tolstoy'[0.50, 0.70] for 0.1 seconds, then drag to Target Application 'com.grahamdeno.tolstoy'[0.50, 0.35] with velocity of 280.00 pixels per second, and then hold for 0.1 seconds 
+    t =    78.39s     Wait for com.grahamdeno.tolstoy to idle
+    t =    78.40s     Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    78.58s     Check for interrupting elements affecting "Tolstoy" Application
+    t =    78.84s     Synthesize event
+    t =    78.85s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    79.09s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    79.39s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    79.74s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    80.10s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    81.91s     Wait for com.grahamdeno.tolstoy to idle
+    t =    83.42s Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    84.34s Added attachment named 'book-4'
+    t =    84.36s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "Talks"'
+    t =    84.73s Checking existence of `Button (Element at index 0)`
+    t =    85.21s Find the Button (Element at index 0)
+    t =    85.99s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "Talks"'
+    t =    86.52s Checking existence of `StaticText (Element at index 0)`
+    t =    86.97s Find the StaticText (Element at index 0)
+    t =    87.51s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "Talks"'
+    t =    87.87s Press Target Application 'com.grahamdeno.tolstoy'[0.50, 0.70] for 0.1 seconds, then drag to Target Application 'com.grahamdeno.tolstoy'[0.50, 0.35] with velocity of 280.00 pixels per second, and then hold for 0.1 seconds 
+    t =    87.87s     Wait for com.grahamdeno.tolstoy to idle
+    t =    87.88s     Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    88.32s     Check for interrupting elements affecting "Tolstoy" Application
+    t =    88.76s     Synthesize event
+    t =    88.77s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    89.17s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    89.77s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    90.19s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    90.60s         Find the Target Application 'com.grahamdeno.tolstoy'
+    t =    92.46s     Wait for com.grahamdeno.tolstoy to idle
+    t =    93.81s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "Talks"'
+    t =    94.59s Checking existence of `Button (Element at index 0)`
+    t =    95.01s Find the Button (Element at index 0)
+    t =    95.63s Tap "Talks, 1 with Leo Tolstoy · last Dec 23, 2026" Button
+    t =    95.63s     Wait for com.grahamdeno.tolstoy to idle
+    t =    95.64s     Find the "Talks, 1 with Leo Tolstoy · last Dec 23, 2026" Button
+    t =    96.14s     Check for interrupting elements affecting "Talks, 1 with Leo Tolstoy · last Dec 23, 2026" Button
+    t =    96.56s     Synthesize event
+    t =    96.92s     Wait for com.grahamdeno.tolstoy to idle
+    t =   102.81s Find the Target Application 'com.grahamdeno.tolstoy'
+    t =   103.89s Added attachment named 'chat'
+    t =   103.89s Tear Down
+Test Case '-[TolstoyUITests.ShowcaseTests testBook]' passed (104.683 seconds).
+Test Suite 'ShowcaseTests' passed at 2026-12-24 02:22:23.507.
+	 Executed 1 test, with 0 failures (0 unexpected) in 104.683 (104.686) seconds
+Test Suite 'TolstoyUITests.xctest' passed at 2026-12-24 02:22:23.509.
+	 Executed 1 test, with 0 failures (0 unexpected) in 104.683 (104.688) seconds
+Test Suite 'Selected tests' passed at 2026-12-24 02:22:23.510.
+	 Executed 1 test, with 0 failures (0 unexpected) in 104.683 (104.690) seconds
+2026-12-24 02:22:25.982 xcodebuild[95582:230836] [MT] IDETestOperationsObserverDebug: 131.578 elapsed -- Testing started completed.
+2026-12-24 02:22:25.982 xcodebuild[95582:230836] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-24 02:22:25.982 xcodebuild[95582:230836] [MT] IDETestOperationsObserverDebug: 131.578 sec, +131.578 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/tolstoy/tolstoy/testBook.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started

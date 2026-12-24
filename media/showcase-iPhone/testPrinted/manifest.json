@@ -1,0 +1,26 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7A172B30-AD2E-4494-8112-619322CFD0E2",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "B0974229-C35B-4816-BBF4-F2DD327A913B.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "missing-The printed pages_0_E5CF2351-8AF5-444A-8755-E8AFA740DC5C.png",
+        "timestamp" : 1798079042.439
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7A172B30-AD2E-4494-8112-619322CFD0E2",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "7EC80035-9228-44E9-90F0-7D0BB6EDE3A2.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "reader-menu_0_9D697D02-3511-4E5C-B2E5-BB140E40FC46.png",
+        "timestamp" : 1798079041.864
+      }
+    ],
+    "testIdentifier" : "ShowcaseTests/testPrinted()",
+    "testIdentifierURL" : "test://com.apple.xcode/Tolstoy/TolstoyUITests/ShowcaseTests/testPrinted"
+  }
+]

@@ -1,0 +1,53 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7A172B30-AD2E-4494-8112-619322CFD0E2",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "43250189-2B2D-4188-BBCF-143138282237.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "reader_0_09A9EB39-7F11-4BA5-B667-91CD607B7A31.png",
+        "timestamp" : 1798078750.216
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7A172B30-AD2E-4494-8112-619322CFD0E2",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "0EBE3DF9-C84E-4792-94C7-2357648A8A85.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "you_0_B77AA0F1-0C14-4E88-B985-9E0FAB22113C.png",
+        "timestamp" : 1798078739.039
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7A172B30-AD2E-4494-8112-619322CFD0E2",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "786A6EDA-AEAB-4297-81BC-A90970DAA150.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "notes_0_82986EF3-61B6-4D6D-B822-68FBEB40790F.png",
+        "timestamp" : 1798078730.344
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7A172B30-AD2E-4494-8112-619322CFD0E2",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "2F96BF31-1A78-4139-97E9-719D8BB4E39A.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "library_0_54392C52-068A-484E-8225-051A3709F60F.png",
+        "timestamp" : 1798078722.358
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7A172B30-AD2E-4494-8112-619322CFD0E2",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "8B7DFD52-0104-407A-BC03-8C1130CF8B12.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "home_0_9C18CE82-68CC-4B81-AADA-98355BA24FFE.png",
+        "timestamp" : 1798078705.737
+      }
+    ],
+    "testIdentifier" : "ShowcaseTests/testPictures()",
+    "testIdentifierURL" : "test://com.apple.xcode/Tolstoy/TolstoyUITests/ShowcaseTests/testPictures"
+  }
+]
