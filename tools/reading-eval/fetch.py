@@ -9,15 +9,16 @@ AGENT = {"User-Agent": "reading-accuracy-test/1.0 (automated test of page readin
 
 
 def get(url, data=None):
-    for attempt in range(6):
+    for attempt in range(8):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=AGENT), timeout=60) as r:
                 return r.read()
         except Exception as e:
-            if attempt == 5:
+            if attempt == 7:
                 raise
             print("  retry:", e, file=sys.stderr)
-            time.sleep(3 * 2 ** attempt)
+            wait = getattr(e, "headers", None) and e.headers.get("Retry-After")
+            time.sleep(int(wait) + 1 if wait and wait.isdigit() else 3 * 2 ** attempt)
 
 
 def api(**p):

@@ -10,4 +10,5 @@ Scores how well Tolstoy reads scanned pages: the iPhone's own reading and both C
   `ANTHROPIC_API_KEY`; without it, that half fails and says so.
 - **Score:** word error rate, in `score.py`.
 
-It runs on GitHub when the `eval-reading` branch is pushed. Results are in the run's log.
+It runs on GitHub when the `eval-reading` branch is pushed. Results are in the run's log. The Claude half runs only when the commit
+message contains `[claude]`, because each run costs a little.
