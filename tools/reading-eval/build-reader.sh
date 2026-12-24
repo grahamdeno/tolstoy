@@ -2,8 +2,9 @@
 # Builds the app's own page reader (Apple's Vision, plus the app's rules for paragraphs, joined words and running
 # heads) as a Mac command. The code is taken from the app's files, so the test can't drift from the app.
 set -euo pipefail
+mkdir -p "${1:?build folder}"; B=$(cd "$1" && pwd)
 cd "$(dirname "$0")"
-S=../../Tolstoy/Services; B=${1:?build folder}; mkdir -p "$B"
+S=../../Tolstoy/Services
 { echo 'import CoreGraphics'; echo 'import Foundation'; echo 'import Vision'
   sed -n '/^\/\/\/ Reading a scanned page on the iPhone itself/,/^}/p' $S/OnDeviceReader.swift; } > "$B/OnDeviceReader.swift"
 { echo 'import CoreGraphics'; echo 'import Foundation'
