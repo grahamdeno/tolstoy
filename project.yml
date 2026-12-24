@@ -144,7 +144,27 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.grahamdeno.tolstoy.tests
+  TolstoyUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - TolstoyUITests
+    dependencies:
+      - target: Tolstoy
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.grahamdeno.tolstoy.uitests
+        TEST_TARGET_NAME: Tolstoy
 schemes:
+  TolstoyShowcase:
+    build:
+      targets:
+        Tolstoy: all
+        TolstoyUITests: [test]
+    test:
+      targets:
+        - TolstoyUITests
   Tolstoy:
     build:
       targets:
