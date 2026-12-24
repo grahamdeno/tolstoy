@@ -36,8 +36,8 @@ def selftest():
 
 def main(d):
     pages = json.loads((d / "pages.json").read_text())
-    conf = json.loads((d / "confidence.json").read_text())
-    readers = ["iphone"] + sorted({f.name.split(".", 1)[1][:-4] for f in d.glob("*.claude-*.txt")})
+    conf = json.loads((d / "confidence.json").read_text()) if (d / "confidence.json").exists() else {}
+    readers = ["iphone"] * bool(conf) + sorted({f.name.split(".", 1)[1][:-4] for f in d.glob("*.claude-*.txt")})
     out = {}
     for r in readers:
         rows = []
@@ -45,7 +45,7 @@ def main(d):
             ref, got = words((d / f"{p['id']}.truth.txt").read_text()), words((d / f"{p['id']}.{r}.txt").read_text())
             w, m, a = edits(ref, got)
             rows.append({**p, "words": len(ref), "wrong": w, "missing": m, "added": a,
-                         "rate": (w + m + a) / max(len(ref), 1), "unsure": conf[p["id"]] < 0.6})
+                         "rate": (w + m + a) / max(len(ref), 1), "unsure": conf.get(p["id"], 1) < 0.6})
         out[r] = rows
         n = sum(x["words"] for x in rows)
         print(f"\n## {r}: {n} words on {len(rows)} pages")

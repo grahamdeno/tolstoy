@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 jobs:
-  score:
+  iphone:
     runs-on: macos-15-intel
     timeout-minutes: 30
     defaults:
@@ -15,19 +15,31 @@ jobs:
         shell: bash   # stops when any part of a pipe fails
     steps:
       - uses: actions/checkout@v4
-      - name: Check the scoring
-        run: python3 tools/reading-eval/score.py
+      - run: python3 tools/reading-eval/score.py
       - name: Build the app's reader
         run: bash tools/reading-eval/build-reader.sh build-eval
       - name: Get the pages
         run: python3 tools/reading-eval/fetch.py pages
       - name: Read on the device
         run: build-eval/reader pages
+      - name: Score
+        run: python3 tools/reading-eval/score.py pages | tee -a "$GITHUB_STEP_SUMMARY"
+  claude:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/reading-eval/score.py && pip install -q pillow
+      - name: Get the pages
+        run: python3 tools/reading-eval/fetch.py pages
       - name: Read with Claude
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          if [ -z "$ANTHROPIC_API_KEY" ]; then echo "::notice::No ANTHROPIC_API_KEY secret, so Claude was not tested."; exit 0; fi
+          if [ -z "$ANTHROPIC_API_KEY" ]; then echo "No ANTHROPIC_API_KEY secret, so Claude was not tested."; exit 1; fi
           python3 tools/reading-eval/claude.py pages
       - name: Score
         run: python3 tools/reading-eval/score.py pages | tee -a "$GITHUB_STEP_SUMMARY"

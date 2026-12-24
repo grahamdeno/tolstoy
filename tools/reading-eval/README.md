@@ -7,7 +7,7 @@ Scores how well Tolstoy reads scanned pages: the iPhone's own reading and both C
 - **iPhone reading:** the app's own code, taken from `OnDeviceReader.swift` when the test runs, on a Mac. Apple's text
   recognition is the same framework there, but an iPhone could differ slightly.
 - **Claude:** the app's own instructions and models, read from `ClaudeTranscriber.swift`. Needs the repository secret
-  `ANTHROPIC_API_KEY`; without it, that half is skipped and says so.
+  `ANTHROPIC_API_KEY`; without it, that half fails and says so.
 - **Score:** word error rate, in `score.py`.
 
 It runs on GitHub when the `eval-reading` branch is pushed. Results are in the run's log.
