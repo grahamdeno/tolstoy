@@ -10,6 +10,9 @@ jobs:
   score:
     runs-on: macos-15
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash   # stops when any part of a pipe fails
     steps:
       - uses: actions/checkout@v4
       - name: Check the scoring
